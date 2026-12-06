@@ -7,6 +7,7 @@ import type {
   BacktestRunSummary,
   DuelEquityCurveResponse,
   DuelOverviewResponse,
+  DuelTopUpResponse,
   EquityCurveResponse,
   EquityPoint,
   EquityRange,
@@ -349,6 +350,12 @@ export const apiClient = {
     request<QuickAllocateResponse>('/api/duel/quick-allocate', {
       method: 'POST',
       body: JSON.stringify({ preset }),
+    }),
+
+  topUpBothPortfolios: (amountUsd: number) =>
+    request<DuelTopUpResponse>('/api/duel/top-up', {
+      method: 'POST',
+      body: JSON.stringify({ amount_usd: amountUsd }),
     }),
 
   runAiTurn: async (): Promise<AIDecisionLog> => {

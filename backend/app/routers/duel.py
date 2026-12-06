@@ -4,9 +4,10 @@ from typing import Any
 
 from fastapi import APIRouter, Query, Request
 
+from app.db.database import utc_now_iso
 from app.errors import AppError, InsufficientFundsError
 from app.portfolio.spot import is_valid_spot_symbol
-from app.schemas import QuickAllocateRequest
+from app.schemas import DuelTopUpRequest, QuickAllocateRequest
 
 router = APIRouter(prefix="/api/duel", tags=["duel"])
 
@@ -78,6 +79,62 @@ async def duel_equity_curve(
     range: str = Query(default="7d", pattern="^(1d|7d|30d|all)$"),
 ) -> dict[str, Any]:
     return await request.app.state.summary_service.get_duel_equity_curve(range)
+
+
+@router.post("/top-up")
+async def duel_top_up(
+    body: DuelTopUpRequest,
+    request: Request,
+) -> dict[str, Any]:
+    db = request.app.state.db
+    summary_svc = request.app.state.summary_service
+    added = round(float(body.amount_usd), 2)
+    now_iso = utc_now_iso()
+
+    async with db.transaction() as conn:
+        await conn.execute(
+            """
+            UPDATE portfolios
+            SET cash_usd = ROUND(cash_usd + ?, 2),
+                initial_balance_usd = ROUND(initial_balance_usd + ?, 2),
+                updated_at = ?
+            WHERE id IN ('USER', 'AI')
+            """,
+            (added, added, now_iso),
+        )
+        await conn.execute(
+            """
+            UPDATE portfolio_settings
+            SET cash_usd = ROUND(cash_usd + ?, 2),
+                initial_balance_usd = ROUND(initial_balance_usd + ?, 2),
+                updated_at = ?
+            WHERE id = 1
+            """,
+            (added, added, now_iso),
+        )
+
+    await summary_svc.record_equity_snapshot(portfolio_id="USER")
+    await summary_svc.record_equity_snapshot(portfolio_id="AI")
+
+    user_summary = await summary_svc.get_summary(portfolio_id="USER")
+    ai_summary = await summary_svc.get_summary(portfolio_id="AI")
+    user_eq = float(user_summary["equity_usd"])
+    ai_eq = float(ai_summary["equity_usd"])
+    leader = compute_duel_leader(user_eq, ai_eq)
+    spread_usd = round(user_eq - ai_eq, 2)
+    spread_pct = round(
+        float(user_summary["total_return_pct"]) - float(ai_summary["total_return_pct"]),
+        2,
+    )
+
+    return {
+        "added_usd": added,
+        "user": user_summary,
+        "ai": ai_summary,
+        "leader": leader,
+        "spread_usd": spread_usd,
+        "spread_pct": spread_pct,
+    }
 
 
 @router.post("/quick-allocate")

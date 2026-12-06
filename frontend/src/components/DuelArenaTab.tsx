@@ -42,6 +42,13 @@ const INTERVAL_OPTIONS: Array<{ value: number; label: string }> = [
   { value: 1440, label: 'Günlük' },
 ];
 
+const TOP_UP_PRESETS: Array<{ amount: number; label: string }> = [
+  { amount: 1000, label: '+$1.000' },
+  { amount: 5000, label: '+$5.000' },
+  { amount: 10000, label: '+$10.000' },
+  { amount: 50000, label: '+$50.000' },
+];
+
 const QUICK_TEMPLATES: Array<{
   id: QuickAllocateTemplate;
   title: string;
@@ -146,6 +153,8 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
   const [localAiBusy, setLocalAiBusy] = useState(false);
   const [configBusy, setConfigBusy] = useState(false);
   const [quickAllocBusy, setQuickAllocBusy] = useState<QuickAllocateTemplate | null>(null);
+  const [topUpAmount, setTopUpAmount] = useState<string>('5000');
+  const [topUpBusy, setTopUpBusy] = useState(false);
 
   const loadArenaData = useCallback(
     async (rangeOverride?: EquityRange) => {
@@ -217,6 +226,40 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
     } finally {
       setQuickAllocBusy(null);
     }
+  };
+
+  const handleTopUp = async (amountUsd: number) => {
+    if (!Number.isFinite(amountUsd) || amountUsd < 10 || amountUsd > 10_000_000) {
+      onActionError('Sermaye ekleme tutarı $10 ile $10,000,000 arasında olmalıdır.');
+      return;
+    }
+    setTopUpBusy(true);
+    try {
+      const res = await apiClient.topUpBothPortfolios(amountUsd);
+      setOverview((prev) =>
+        prev
+          ? {
+              ...prev,
+              user: res.user,
+              ai: res.ai,
+              leader: res.leader,
+              spread_usd: res.spread_usd,
+              spread_pct: res.spread_pct,
+            }
+          : prev,
+      );
+      onActionSuccess(`Her iki portföye +${formatUsd(res.added_usd, { decimals: 0 })} eklendi`);
+      await loadArenaData();
+    } catch (err) {
+      onActionError(err instanceof ApiError ? err.message : 'Sermaye eklenemedi');
+    } finally {
+      setTopUpBusy(false);
+    }
+  };
+
+  const handleTopUpSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void handleTopUp(Number(topUpAmount));
   };
 
   const handleUpdateAiConfig = async (patch: Partial<AIConfig>) => {
@@ -483,6 +526,54 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
             </div>
           </div>
         </article>
+      </div>
+
+      {/* 1.5 Eşit Sermaye Ekle (Sen + YZ) */}
+      <div className="duel-topup-strip" aria-label="Eşit Sermaye Ekle">
+        <div className="duel-topup-row">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: 13 }}>Eşit Sermaye Ekle (Sen + YZ)</strong>
+            <div className="filter-chips" role="group" aria-label="Hızlı sermaye tutarları">
+              {TOP_UP_PRESETS.map((p) => (
+                <button
+                  key={p.amount}
+                  type="button"
+                  className="chip mono"
+                  disabled={topUpBusy}
+                  onClick={() => {
+                    setTopUpAmount(String(p.amount));
+                    void handleTopUp(p.amount);
+                  }}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <form className="duel-topup-form" onSubmit={handleTopUpSubmit}>
+            <label htmlFor="duelTopUpInput" className="sr-only">
+              Özel sermaye tutarı (USD)
+            </label>
+            <input
+              id="duelTopUpInput"
+              type="number"
+              className="duel-topup-input"
+              min={10}
+              max={10000000}
+              step="any"
+              value={topUpAmount}
+              disabled={topUpBusy}
+              onChange={(e) => setTopUpAmount(e.target.value)}
+            />
+            <button type="submit" className="btn btn-auto" disabled={topUpBusy}>
+              {topUpBusy ? 'Ekleniyor...' : 'İkisine de Ekle'}
+            </button>
+          </form>
+        </div>
+        <p className="duel-topup-note">
+          Her iki portföyün nakit ve başlangıç bakiyesi aynı tutarda artar; getiri yarışı adil kalır.
+        </p>
       </div>
 
       {/* 2. Çift Çizgili Karşılaştırmalı Equity Curve + YZ Kontrol & Karar Günlüğü */}

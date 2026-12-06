@@ -250,4 +250,35 @@ describe('DuelArenaTab', () => {
       ai_schedule_minutes: 15,
     });
   });
+
+  it('calls topUpBothPortfolios from quick preset and custom form', async () => {
+    const topUpSpy = vi.spyOn(apiClient, 'topUpBothPortfolios').mockResolvedValue({
+      added_usd: 5000,
+      user: { ...mockOverview.user, equity_usd: 6125.5, cash_usd: 5420, initial_balance_usd: 6000 },
+      ai: { ...mockOverview.ai, equity_usd: 6080.0, cash_usd: 5350, initial_balance_usd: 6000 },
+      leader: 'USER',
+      spread_usd: 45.5,
+      spread_pct: 0.75,
+    });
+    const onSuccess = vi.fn();
+
+    render(
+      <DuelArenaTab
+        onJumpMarkets={vi.fn()}
+        onActionSuccess={onSuccess}
+        onActionError={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('duel-leader-badge')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'İkisine de Ekle' }));
+    await waitFor(() => {
+      expect(topUpSpy).toHaveBeenCalledWith(5000);
+    });
+
+    expect(onSuccess).toHaveBeenCalledWith(expect.stringContaining('+$5,000'));
+  });
 });

@@ -409,6 +409,15 @@ export interface DuelEquityCurveResponse {
   ai: EquityPoint[];
 }
 
+export interface DuelTopUpResponse {
+  added_usd: number;
+  user: DuelPortfolioSnapshot;
+  ai: DuelPortfolioSnapshot;
+  leader: 'USER' | 'AI' | 'TIE';
+  spread_usd: number;
+  spread_pct: number;
+}
+
 export interface QuickAllocateResponse {
   status?: string;
   preset?: QuickAllocateTemplate | string;

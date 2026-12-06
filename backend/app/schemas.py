@@ -139,6 +139,10 @@ class QuickAllocateRequest(BaseModel):
         return self
 
 
+class DuelTopUpRequest(BaseModel):
+    amount_usd: float = Field(..., ge=10.0, le=10_000_000.0)
+
+
 class ErrorResponse(BaseModel):
     detail: str
     code: str

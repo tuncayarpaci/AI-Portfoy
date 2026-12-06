@@ -407,3 +407,33 @@ async def test_duel_overview_equity_curve_quick_allocate_and_ws_brief(app_client
     snap = (await client.get("/api/market/snapshot")).json()
     assert "duel" in snap
     assert {"user_equity_usd", "ai_equity_usd", "leader", "spread_pct"}.issubset(snap["duel"].keys())
+
+
+@pytest.mark.asyncio
+async def test_duel_top_up_equal_for_both(app_client) -> None:
+    client, app = app_client
+
+    # Below minimum ($10) rejected with 422
+    bad = await client.post("/api/duel/top-up", json={"amount_usd": 5.0})
+    assert bad.status_code == 422
+
+    # Top up $5,000 for both USER and AI without resetting
+    resp = await client.post("/api/duel/top-up", json={"amount_usd": 5000.0})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["added_usd"] == 5000.0
+    assert data["leader"] == "TIE"
+    assert data["spread_usd"] == 0.0
+    assert data["spread_pct"] == 0.0
+
+    for side in ("user", "ai"):
+        assert data[side]["cash_usd"] == 6000.0
+        assert data[side]["initial_balance_usd"] == 6000.0
+        assert data[side]["equity_usd"] == 6000.0
+        assert data[side]["total_return_usd"] == 0.0
+        assert data[side]["total_return_pct"] == 0.0
+
+    # portfolio_settings stays synchronized with USER
+    settings_row = await app.state.db.get_settings()
+    assert float(settings_row["cash_usd"]) == 6000.0
+    assert float(settings_row["initial_balance_usd"]) == 6000.0
