@@ -61,12 +61,13 @@ class SpotOrderRequest(BaseModel):
 class WatchlistAddRequest(BaseModel):
     symbol: str = Field(..., min_length=1, max_length=20)
     display_name: str | None = Field(default=None, max_length=80)
+    market_hint: Literal["AUTO", "BIST", "TEFAS", "US"] = "AUTO"
 
     @field_validator("symbol")
     @classmethod
     def validate_symbol(cls, v: str) -> str:
         if not is_valid_yahoo_symbol(v):
-            raise ValueError("Geçersiz Yahoo sembol formatı")
+            raise ValueError("Geçersiz sembol formatı")
         return v.upper().strip()
 
 

@@ -79,4 +79,63 @@ describe('SpotMarketTab', () => {
     expect(screen.queryByText('NVDA')).not.toBeInTheDocument();
     expect(screen.getByText('THYAO.IS')).toBeInTheDocument();
   });
+
+  it('filters TEFAS funds with 4-decimal price and submits market_hint on add', async () => {
+    const withTefas: SpotWatchlistResponse = {
+      ...mockWatchlist,
+      stocks: [
+        ...mockWatchlist.stocks,
+        {
+          symbol: 'AFT',
+          market: 'TEFAS',
+          asset_type: 'TEFAS_FUND',
+          display_name: 'Ak Portföy Yeni Teknolojiler',
+          currency: 'TRY',
+          price_local: 0.8427,
+          price_usd: 0.0237,
+          change_pct: 1.35,
+          sparkline: [0.83, 0.84, 0.8427],
+          market_open: true,
+          stale: false,
+        },
+      ],
+    };
+    vi.spyOn(apiClient, 'getSpotWatchlist').mockResolvedValue(withTefas);
+    const addSpy = vi.spyOn(apiClient, 'addWatchlistSymbol').mockResolvedValue({
+      symbol: 'MAC',
+      market: 'TEFAS',
+      currency: 'TRY',
+      display_name: 'Marmara Capital Hisse Senedi Fonu',
+      price_local: 0.5123,
+    });
+
+    render(
+      <SpotMarketTab
+        tick={null}
+        openPositions={[]}
+        cashUsd={1000}
+        spotFeePct={0.1}
+        onTradeSuccess={vi.fn()}
+        onTradeError={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('AFT')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /TEFAS Fonları \(1\)/i }));
+    expect(screen.getByText('AFT')).toBeInTheDocument();
+    expect(screen.getByText('TEFAS • TRY')).toBeInTheDocument();
+    expect(screen.getByText('₺0.8427')).toBeInTheDocument();
+    expect(screen.queryByText('NVDA')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Sembol türü'), { target: { value: 'TEFAS' } });
+    fireEvent.change(screen.getByLabelText('Yeni sembol ekle'), { target: { value: 'mac' } });
+    fireEvent.click(screen.getByRole('button', { name: /\+ Sembol Ekle/i }));
+
+    await waitFor(() => {
+      expect(addSpy).toHaveBeenCalledWith('MAC', 'TEFAS');
+    });
+  });
 });

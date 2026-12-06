@@ -22,6 +22,7 @@ type AssetFilter =
   | 'COMMODITY'
   | 'US_STOCK'
   | 'BIST_STOCK'
+  | 'TEFAS_FUND'
   | 'WORLD_STOCK';
 
 const ASSET_LABELS: Record<string, string> = {
@@ -31,6 +32,7 @@ const ASSET_LABELS: Record<string, string> = {
   COMMODITY: 'Emtia',
   US_STOCK: 'ABD Hisse',
   BIST_STOCK: 'BIST',
+  TEFAS_FUND: 'TEFAS Fon',
   WORLD_STOCK: 'Dünya',
   INTEREST: 'Faiz',
 };
@@ -278,6 +280,7 @@ export const PositionsHistoryTable: React.FC<PositionsHistoryTableProps> = ({
             [
               ['all', 'Tümü'],
               ['BIST_STOCK', 'BIST'],
+              ['TEFAS_FUND', 'TEFAS'],
               ['US_STOCK', 'ABD'],
               ['WORLD_STOCK', 'Dünya'],
               ['CRYPTO_SPOT', 'Kripto Spot'],

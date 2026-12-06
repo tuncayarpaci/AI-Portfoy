@@ -27,6 +27,7 @@ async def add_watchlist_symbol(
     return await request.app.state.spot_service.add_watchlist_symbol(
         symbol=body.symbol,
         display_name=body.display_name,
+        market_hint=body.market_hint,
     )
 
 

@@ -54,7 +54,7 @@ TAKE_PROFIT_PCT: dict[str, float] = {
 
 def map_asset_class(asset_type: str) -> str:
     at = (asset_type or "").upper()
-    if at == "BIST_STOCK":
+    if at in ("BIST_STOCK", "TEFAS_FUND"):
         return "BIST"
     if at in ("US_STOCK", "WORLD_STOCK"):
         return "US_GLOBAL"

@@ -17,6 +17,7 @@ from app.db.database import Database
 from app.errors import AppError
 from app.market.binance_ws import BinanceMarketClient
 from app.market.store import MarketStore
+from app.market.tefas_feed import TefasFeedClient
 from app.market.yahoo_feed import YahooFeedClient
 from app.portfolio.interest import InterestService
 from app.portfolio.spot import SpotService
@@ -48,10 +49,11 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         market_store = MarketStore()
         binance_client = BinanceMarketClient(settings, market_store)
         yahoo_feed = YahooFeedClient(settings, db)
+        tefas_feed = TefasFeedClient(settings, db)
         options_engine = OptionsEngine(db, market_store)
-        spot_service = SpotService(db, market_store, yahoo_feed)
+        spot_service = SpotService(db, market_store, yahoo_feed, tefas=tefas_feed)
         interest_service = InterestService(db, market_store)
-        summary_service = PortfolioSummaryService(settings, db, market_store, yahoo_feed)
+        summary_service = PortfolioSummaryService(settings, db, market_store, yahoo_feed, tefas=tefas_feed)
         backtest_service = BacktestService(settings, db)
         ai_manager = AiPortfolioManager(
             settings,
@@ -65,6 +67,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         app.state.market_store = market_store
         app.state.binance_client = binance_client
         app.state.yahoo_feed = yahoo_feed
+        app.state.tefas_feed = tefas_feed
         app.state.options_engine = options_engine
         app.state.spot_service = spot_service
         app.state.interest_service = interest_service
@@ -75,6 +78,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         if settings.enable_live_feeds:
             binance_client.start()
             yahoo_feed.start()
+            tefas_feed.start()
             options_engine.start()
             summary_service.start()
             interest_service.start()
@@ -88,6 +92,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
                 await interest_service.stop()
                 await summary_service.stop()
                 await options_engine.stop()
+                await tefas_feed.stop()
                 await yahoo_feed.stop()
                 await binance_client.stop()
             await db.close()

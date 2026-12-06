@@ -14,8 +14,9 @@ router = APIRouter(prefix="/api/duel", tags=["duel"])
 QUICK_ALLOCATE_PRESETS: dict[str, list[tuple[str, float]]] = {
     "BALANCED_TR_GLOBAL": [
         ("XAUUSD", 20.0),
-        ("AAPL", 20.0),
-        ("THYAO.IS", 20.0),
+        ("AAPL", 15.0),
+        ("THYAO.IS", 15.0),
+        ("AFT", 10.0),
         ("BTCUSDT", 15.0),
         ("VAULT_TRY", 15.0),
         ("VAULT_USD", 10.0),

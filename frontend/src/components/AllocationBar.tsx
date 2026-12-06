@@ -8,7 +8,7 @@ interface AllocationBarProps {
 }
 
 interface GroupedSegment {
-  id: 'cash' | 'options' | 'gold' | 'stocks' | 'interest';
+  id: 'cash' | 'options' | 'gold' | 'stocks' | 'funds' | 'interest';
   label: string;
   color: string;
   pct: number;
@@ -27,10 +27,13 @@ export const AllocationBar: React.FC<AllocationBarProps> = ({ allocation, onJump
   const gold = byKey.get('gold');
   const stocksUs = byKey.get('stocks_us');
   const stocksBist = byKey.get('stocks_bist');
+  const stocksWorld = byKey.get('stocks_world');
+  const funds = byKey.get('funds') ?? byKey.get('tefas_funds');
   const interest = byKey.get('interest');
 
-  const stocksPct = (stocksUs?.pct ?? 0) + (stocksBist?.pct ?? 0);
-  const stocksVal = (stocksUs?.value_usd ?? 0) + (stocksBist?.value_usd ?? 0);
+  const stocksPct = (stocksUs?.pct ?? 0) + (stocksBist?.pct ?? 0) + (stocksWorld?.pct ?? 0);
+  const stocksVal =
+    (stocksUs?.value_usd ?? 0) + (stocksBist?.value_usd ?? 0) + (stocksWorld?.value_usd ?? 0);
 
   const segments: GroupedSegment[] = [
     {
@@ -63,6 +66,14 @@ export const AllocationBar: React.FC<AllocationBarProps> = ({ allocation, onJump
       color: '#38bdf8',
       pct: stocksPct,
       valueUsd: stocksVal,
+      targetTab: 'spot',
+    },
+    {
+      id: 'funds',
+      label: 'TEFAS Fonları',
+      color: '#14b8a6',
+      pct: funds?.pct ?? 0,
+      valueUsd: funds?.value_usd ?? 0,
       targetTab: 'spot',
     },
     {

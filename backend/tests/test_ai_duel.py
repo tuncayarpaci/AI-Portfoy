@@ -24,7 +24,7 @@ async def test_migration_002_seeds_23_symbols_and_dual_portfolios(app_client) ->
         assert p["initial_balance_usd"] == 1000.0
 
     wl = await db.fetchall("SELECT symbol, asset_type, data_source FROM watchlist_symbols")
-    assert len(wl) == 23
+    assert len(wl) == 43
     by_sym = {r["symbol"]: r for r in wl}
     assert by_sym["KCHOL.IS"]["asset_type"] == "BIST_STOCK"
     assert by_sym["AKBNK.IS"]["data_source"] == "YAHOO"
@@ -47,9 +47,9 @@ async def test_migration_002_seeds_23_symbols_and_dual_portfolios(app_client) ->
     fk = await db.fetchall("PRAGMA foreign_key_check;")
     assert fk == []
 
-    # /api/spot/quotes returns all 23 assets with required fields
+    # /api/spot/quotes returns all 43 assets with required fields
     quotes = (await client.get("/api/spot/quotes")).json()
-    assert len(quotes["assets"]) == 23
+    assert len(quotes["assets"]) == 43
     assert len(quotes["crypto"]) == 4
     btc = next(a for a in quotes["assets"] if a["symbol"] == "BTCUSDT")
     assert btc["asset_type"] == "CRYPTO_SPOT"

@@ -10,6 +10,7 @@ from typing import Any
 from app.config import Settings
 from app.db.database import Database, utc_now_iso, utc_today_str
 from app.market.store import MarketStore, current_window_bounds
+from app.market.tefas_feed import TefasFeedClient
 from app.market.yahoo_feed import YahooFeedClient
 from app.quant.pricing import evaluate_option_pricing
 
@@ -34,11 +35,13 @@ class PortfolioSummaryService:
         db: Database,
         store: MarketStore,
         yahoo: YahooFeedClient,
+        tefas: TefasFeedClient | None = None,
     ) -> None:
         self.settings = settings
         self.db = db
         self.store = store
         self.yahoo = yahoo
+        self.tefas = tefas
         self._stop_event = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
 
@@ -58,6 +61,10 @@ class PortfolioSummaryService:
             st = self.store.get(sym)
             p = st.price if (st and st.price > 0) else float(pos["avg_cost_local"])
             return p, qty * p
+        if pos.get("asset_type") == "TEFAS_FUND":
+            tq = await self.tefas.get_quote(sym, allow_network=False) if self.tefas else None
+            p_try = tq.price_local if (tq and tq.price_local > 0) else float(pos["avg_cost_local"])
+            return p_try, (qty * p_try) / fx
 
         quote = await self.yahoo.get_quote(sym, allow_network=False)
         p_local = quote.price_local if (quote and quote.price_local > 0) else float(pos["avg_cost_local"])
@@ -121,6 +128,7 @@ class PortfolioSummaryService:
         gold_val_usd = 0.0
         crypto_spot_val_usd = 0.0
         commodities_val_usd = 0.0
+        funds_val_usd = 0.0
         stocks_us_val_usd = 0.0
         stocks_bist_val_usd = 0.0
         stocks_world_val_usd = 0.0
@@ -135,6 +143,8 @@ class PortfolioSummaryService:
                 crypto_spot_val_usd += val_usd
             elif at == "COMMODITY":
                 commodities_val_usd += val_usd
+            elif at == "TEFAS_FUND":
+                funds_val_usd += val_usd
             elif at == "US_STOCK":
                 stocks_us_val_usd += val_usd
             elif at == "WORLD_STOCK":
@@ -162,6 +172,7 @@ class PortfolioSummaryService:
             + crypto_spot_val_usd
             + gold_val_usd
             + commodities_val_usd
+            + funds_val_usd
             + stocks_total_usd
             + interest_val_usd
         )
@@ -185,7 +196,7 @@ class PortfolioSummaryService:
             """
             SELECT realized_pnl_usd FROM trades
             WHERE portfolio_id = ?
-              AND asset_type IN ('GOLD', 'US_STOCK', 'BIST_STOCK', 'CRYPTO_SPOT', 'WORLD_STOCK', 'COMMODITY')
+              AND asset_type IN ('GOLD', 'US_STOCK', 'BIST_STOCK', 'CRYPTO_SPOT', 'WORLD_STOCK', 'COMMODITY', 'TEFAS_FUND')
               AND action = 'SELL'
             """,
             (pid,),
@@ -207,6 +218,7 @@ class PortfolioSummaryService:
             {"key": "crypto_spot", "label": "Kripto Spot", "value_usd": round(crypto_spot_val_usd, 2), "pct": _pct(crypto_spot_val_usd)},
             {"key": "gold", "label": "Altın", "value_usd": round(gold_val_usd, 2), "pct": _pct(gold_val_usd)},
             {"key": "commodities", "label": "Emtia", "value_usd": round(commodities_val_usd, 2), "pct": _pct(commodities_val_usd)},
+            {"key": "funds", "label": "TEFAS Fonları", "value_usd": round(funds_val_usd, 2), "pct": _pct(funds_val_usd)},
             {"key": "stocks_us", "label": "ABD Hisse", "value_usd": round(stocks_us_val_usd, 2), "pct": _pct(stocks_us_val_usd)},
             {"key": "stocks_bist", "label": "BIST Hisse", "value_usd": round(stocks_bist_val_usd, 2), "pct": _pct(stocks_bist_val_usd)},
             {"key": "stocks_world", "label": "Dünya ETF", "value_usd": round(stocks_world_val_usd, 2), "pct": _pct(stocks_world_val_usd)},
@@ -224,6 +236,7 @@ class PortfolioSummaryService:
             "crypto_spot_usd": round(crypto_spot_val_usd, 2),
             "gold_usd": round(gold_val_usd, 2),
             "commodities_usd": round(commodities_val_usd, 2),
+            "funds_usd": round(funds_val_usd, 2),
             "stocks_usd": round(stocks_total_usd, 2),
             "stocks_world_usd": round(stocks_world_val_usd, 2),
             "interest_usd": round(interest_val_usd, 2),
@@ -265,9 +278,9 @@ class PortfolioSummaryService:
                     """
                     INSERT OR REPLACE INTO equity_snapshots (
                         portfolio_id, ts_ms, equity_usd, cash_usd, options_usd, gold_usd,
-                        stocks_usd, interest_usd, crypto_usd, commodities_usd,
+                        stocks_usd, interest_usd, crypto_usd, commodities_usd, funds_usd,
                         unrealized_pnl_usd, realized_pnl_usd
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         pid,
@@ -280,6 +293,7 @@ class PortfolioSummaryService:
                         summary["interest_usd"],
                         summary["crypto_spot_usd"],
                         summary["commodities_usd"],
+                        summary["funds_usd"],
                         summary["unrealized_pnl_usd"],
                         summary["realized_pnl_usd"],
                     ),
@@ -417,7 +431,7 @@ class PortfolioSummaryService:
                     }
                 )
 
-        spot_types = ("GOLD", "US_STOCK", "BIST_STOCK", "CRYPTO_SPOT", "WORLD_STOCK", "COMMODITY")
+        spot_types = ("GOLD", "US_STOCK", "BIST_STOCK", "CRYPTO_SPOT", "WORLD_STOCK", "COMMODITY", "TEFAS_FUND")
         if (at == "ALL" or at in spot_types) and st in ("open", "all"):
             if at == "ALL":
                 spot_rows = await self.db.fetchall(
@@ -609,9 +623,9 @@ class PortfolioSummaryService:
                     """
                     INSERT OR REPLACE INTO equity_snapshots (
                         portfolio_id, ts_ms, equity_usd, cash_usd, options_usd, gold_usd,
-                        stocks_usd, interest_usd, crypto_usd, commodities_usd,
+                        stocks_usd, interest_usd, crypto_usd, commodities_usd, funds_usd,
                         unrealized_pnl_usd, realized_pnl_usd
-                    ) VALUES (?, ?, ?, ?, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+                    ) VALUES (?, ?, ?, ?, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
                     """,
                     (pid, ts_ms, bal, bal),
                 )

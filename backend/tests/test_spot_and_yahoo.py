@@ -68,11 +68,11 @@ async def test_bist_stock_try_to_usd_and_market_closed_warning(app_client) -> No
     assert del_resp.status_code == 409
 
     # Add and remove custom symbol (live feeds disabled -> added cleanly)
-    add_resp = await client.post("/api/spot/watchlist", json={"symbol": "TUPRS.IS", "display_name": "Tüpraş"})
+    add_resp = await client.post("/api/spot/watchlist", json={"symbol": "PETKM.IS", "display_name": "Petkim"})
     assert add_resp.status_code == 201
     assert add_resp.json()["currency"] == "TRY"
 
-    del_ok = await client.delete("/api/spot/watchlist/TUPRS.IS")
+    del_ok = await client.delete("/api/spot/watchlist/PETKM.IS")
     assert del_ok.status_code == 200
 
 

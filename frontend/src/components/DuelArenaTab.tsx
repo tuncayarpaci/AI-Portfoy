@@ -78,6 +78,7 @@ const ASSET_CLASS_LABELS: Record<string, string> = {
   COMMODITY: 'Emtia',
   US_STOCK: 'ABD',
   BIST_STOCK: 'BIST',
+  TEFAS_FUND: 'TEFAS Fon',
   WORLD_STOCK: 'Dünya',
   INTEREST: 'Faiz',
 };
@@ -624,11 +625,11 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
               <div>
                 <h2 className="panel-title">Hızlı Portföy Tanımlama (Senin Portföyün)</h2>
                 <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-                  Tek tıkla hazır stratejiyle başla ya da Piyasalar sekmesinden tek tek al-sat yap.
+                  Tek tıkla hazır stratejiyle başla ya da 16+ BIST hissesi ve 10+ TEFAS fonundan dilediğini tek tek al.
                 </div>
               </div>
               <button type="button" className="btn" onClick={onJumpMarkets}>
-                Piyasalar Sekmesine Git →
+                Piyasalardan Tek Tek Seç (BIST • TEFAS • Kripto) →
               </button>
             </div>
 

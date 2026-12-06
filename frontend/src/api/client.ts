@@ -13,6 +13,7 @@ import type {
   EquityRange,
   HealthResponse,
   InterestAccountsResponse,
+  MarketHint,
   MarketTick,
   OptionCloseResponse,
   OptionOrderRequest,
@@ -238,7 +239,7 @@ export const apiClient = {
 
   getSpotWatchlist: () => request<SpotWatchlistResponse>('/api/spot/watchlist'),
 
-  addWatchlistSymbol: (symbol: string) =>
+  addWatchlistSymbol: (symbol: string, marketHint: MarketHint = 'AUTO') =>
     request<{
       symbol: string;
       market: string;
@@ -247,7 +248,7 @@ export const apiClient = {
       price_local: number;
     }>('/api/spot/watchlist', {
       method: 'POST',
-      body: JSON.stringify({ symbol }),
+      body: JSON.stringify({ symbol, market_hint: marketHint }),
     }),
 
   removeWatchlistSymbol: (symbol: string) =>

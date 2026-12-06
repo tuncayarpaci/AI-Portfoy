@@ -242,6 +242,12 @@ body {
   border-color: var(--ai-purple-border);
 }
 
+.pill-teal {
+  background: rgba(20, 184, 166, 0.16);
+  color: #5eead4;
+  border-color: rgba(20, 184, 166, 0.42);
+}
+
 .topbar-actions {
   display: flex;
   align-items: center;
@@ -426,6 +432,7 @@ body {
 .alloc-seg.options { background: #10b981; }
 .alloc-seg.gold { background: #f59e0b; }
 .alloc-seg.stocks { background: #38bdf8; }
+.alloc-seg.funds { background: #14b8a6; }
 .alloc-seg.interest { background: #818cf8; }
 
 .alloc-legend {

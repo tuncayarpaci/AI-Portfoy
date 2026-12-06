@@ -43,15 +43,15 @@ async def test_path_traversal_and_invalid_symbols_rejected(app_client, bad_symbo
 @pytest.mark.asyncio
 async def test_watchlist_max_50_symbol_limit(app_client) -> None:
     client, app = app_client
-    # Seeded default watchlist has 9 symbols; fill up to 50
+    # Seeded default watchlist has 43 symbols; fill up to 100
     existing = await app.state.db.fetchall("SELECT symbol FROM watchlist_symbols")
-    to_add = 50 - len(existing)
+    to_add = 100 - len(existing)
     for i in range(to_add):
         resp = await client.post("/api/spot/watchlist", json={"symbol": f"TST{i:02d}"})
         assert resp.status_code == 201
 
-    # 51st symbol must be rejected with 400
-    over = await client.post("/api/spot/watchlist", json={"symbol": "OVER51"})
+    # 101st symbol must be rejected with 400
+    over = await client.post("/api/spot/watchlist", json={"symbol": "OVER101"})
     assert over.status_code == 400
     assert over.json()["code"] == "WATCHLIST_LIMIT_REACHED"
 

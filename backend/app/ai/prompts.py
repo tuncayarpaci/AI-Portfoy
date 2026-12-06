@@ -63,6 +63,7 @@ def _short_class(asset_type: str) -> str:
         "US_STOCK": "US_STOCK",
         "WORLD_STOCK": "GLOBAL_ETF",
         "BIST_STOCK": "BIST",
+        "TEFAS_FUND": "TEFAS",
     }
     return mapping.get(asset_type, asset_type)
 

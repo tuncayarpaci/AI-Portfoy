@@ -11,6 +11,7 @@ from app.errors import (
     NotFoundError,
 )
 from app.market.store import OPTION_SYMBOLS, MarketStore
+from app.market.tefas_feed import TefasFeedClient, is_valid_tefas_code
 from app.market.yahoo_feed import YahooFeedClient, infer_stock_meta, is_valid_yahoo_symbol
 
 GOLD_SYMBOL_ALIASES: dict[str, str] = {
@@ -41,17 +42,25 @@ def _market_label_for_asset(asset_type: str) -> str:
         "COMMODITY": "COMMODITY",
         "GOLD": "GOLD",
         "CRYPTO_SPOT": "CRYPTO",
+        "TEFAS_FUND": "TEFAS",
     }
     return mapping.get(asset_type, "US")
 
 
 class SpotService:
-    """Gold (XAUUSD, XAUTRY_GR) + US/BIST stock spot trading and watchlist service."""
+    """Gold, Crypto Spot, US/BIST/World stocks, Commodities & TEFAS funds spot trading service."""
 
-    def __init__(self, db: Database, store: MarketStore, yahoo: YahooFeedClient) -> None:
+    def __init__(
+        self,
+        db: Database,
+        store: MarketStore,
+        yahoo: YahooFeedClient,
+        tefas: TefasFeedClient | None = None,
+    ) -> None:
         self.db = db
         self.store = store
         self.yahoo = yahoo
+        self.tefas = tefas
 
     async def get_quotes(self) -> dict[str, Any]:
         fx = self.store.usd_try_rate
@@ -60,6 +69,7 @@ class SpotService:
 
         stocks: list[dict[str, Any]] = []
         crypto: list[dict[str, Any]] = []
+        funds: list[dict[str, Any]] = []
         assets: list[dict[str, Any]] = []
 
         for row in rows:
@@ -67,6 +77,51 @@ class SpotService:
             atype = str(row["asset_type"])
             currency = str(row["currency"])
             data_source = str(row.get("data_source") or "YAHOO").upper()
+
+            if data_source == "TEFAS":
+                tquote = await self.tefas.get_quote(sym, allow_network=False) if self.tefas else None
+                if tquote is not None:
+                    price_local = tquote.price_local
+                    prev_close = tquote.prev_close
+                    change_pct = tquote.change_pct
+                    sparkline = tquote.sparkline
+                    is_stale = tquote.is_stale
+                    fetched_at = tquote.fetched_at_iso
+                else:
+                    price_local = float(row["last_price"]) if row["last_price"] is not None else 0.0
+                    prev_close = float(row["prev_close"]) if row["prev_close"] is not None else price_local
+                    change_pct = (
+                        round(((price_local - prev_close) / prev_close) * 100.0, 2)
+                        if prev_close > 0
+                        else 0.0
+                    )
+                    sparkline = [price_local] if price_local > 0 else []
+                    is_stale = True
+                    fetched_at = row["last_fetched_at"]
+
+                price_usd = round(price_local / fx, 6) if (fx > 0 and price_local > 0) else 0.0
+                item = {
+                    "symbol": sym,
+                    "asset_type": "TEFAS_FUND",
+                    "market": "TEFAS",
+                    "display_name": row["display_name"],
+                    "currency": "TRY",
+                    "price_local": round(price_local, 6),
+                    "price_usd": price_usd,
+                    "prev_close": round(prev_close, 6),
+                    "change_pct": change_pct,
+                    "sparkline": sparkline,
+                    "market_closed": False,
+                    "market_open": True,
+                    "is_stale": is_stale,
+                    "stale": is_stale,
+                    "source": "TEFAS",
+                    "last_fetched_at": fetched_at,
+                    "is_default": bool(row["is_default"]),
+                }
+                funds.append(item)
+                assets.append(item)
+                continue
 
             if data_source == "BINANCE":
                 if sym == "XAUUSD":
@@ -172,6 +227,7 @@ class SpotService:
             "usd_try_rate": round(fx, 4),
             "gold": gold,
             "crypto": crypto,
+            "funds": funds,
             "stocks": stocks,
             "assets": assets,
         }
@@ -202,15 +258,26 @@ class SpotService:
                 raise MarketUnavailableError(f"{sym} Binance canlı fiyatı hazır değil")
             return sym, "CRYPTO_SPOT", "USD", st.price, 1.0, False
 
+        wl_row = await self.db.fetchone(
+            "SELECT asset_type, data_source FROM watchlist_symbols WHERE symbol = ?",
+            (sym,),
+        )
+        if wl_row and (wl_row.get("data_source") == "TEFAS" or wl_row.get("asset_type") == "TEFAS_FUND"):
+            if self.tefas is None:
+                raise MarketUnavailableError(f"{sym} TEFAS veri servisi hazır değil")
+            tquote = await self.tefas.get_quote(sym, allow_network=True)
+            if tquote is None or tquote.price_local <= 0:
+                raise MarketUnavailableError(f"{sym} için TEFAS fon fiyatı alınamadı")
+            fx = self.store.usd_try_rate
+            if fx <= 0:
+                raise MarketUnavailableError("TEFAS/TRY işlemi için canlı USDTTRY kuru hazır değil")
+            return sym, "TEFAS_FUND", "TRY", tquote.price_local, fx, False
+
         quote = await self.yahoo.get_quote(sym, allow_network=True)
         if quote is None or quote.price_local <= 0:
             raise MarketUnavailableError(f"{sym} için fiyat verisi alınamadı")
 
         asset_type = quote.asset_type
-        wl_row = await self.db.fetchone(
-            "SELECT asset_type FROM watchlist_symbols WHERE symbol = ?",
-            (sym,),
-        )
         if wl_row and wl_row.get("asset_type") in ("US_STOCK", "BIST_STOCK", "WORLD_STOCK", "COMMODITY"):
             asset_type = str(wl_row["asset_type"])
 
@@ -461,10 +528,21 @@ class SpotService:
         }
 
     async def add_watchlist_symbol(
-        self, symbol: str, display_name: str | None = None
+        self,
+        symbol: str,
+        display_name: str | None = None,
+        market_hint: Literal["AUTO", "BIST", "TEFAS", "US"] = "AUTO",
     ) -> dict[str, Any]:
         sym = symbol.upper().strip()
-        if not is_valid_yahoo_symbol(sym):
+        hint = (market_hint or "AUTO").upper()
+
+        if hint == "BIST" and not sym.endswith(".IS"):
+            sym = f"{sym}.IS"
+
+        if hint == "TEFAS":
+            if not is_valid_tefas_code(sym):
+                raise AppError(f"Geçersiz TEFAS fon kodu formatı: {sym}", status_code=400, code="INVALID_SYMBOL")
+        elif not is_valid_yahoo_symbol(sym):
             raise AppError(f"Geçersiz sembol formatı: {sym}", status_code=400, code="INVALID_SYMBOL")
 
         existing = await self.db.fetchone("SELECT symbol FROM watchlist_symbols WHERE symbol = ?", (sym,))
@@ -472,27 +550,77 @@ class SpotService:
             raise ConflictError(f"{sym} zaten izleme listesinde")
 
         cnt_row = await self.db.fetchone("SELECT COUNT(*) AS cnt FROM watchlist_symbols")
-        if cnt_row is not None and int(cnt_row["cnt"]) >= 50:
+        if cnt_row is not None and int(cnt_row["cnt"]) >= 100:
             raise AppError(
-                "İzleme listesi üst sınırına ulaşıldı (maksimum 50 sembol)",
+                "İzleme listesi üst sınırına ulaşıldı (maksimum 100 sembol)",
                 status_code=400,
                 code="WATCHLIST_LIMIT_REACHED",
             )
 
+        data_source = "YAHOO"
         asset_type, currency = infer_stock_meta(sym)
         price_local: float | None = None
         prev_close: float | None = None
         name = display_name or sym
 
-        quote = await self.yahoo.get_quote(sym, allow_network=True)
-        if quote is not None:
-            asset_type = quote.asset_type
-            currency = quote.currency
-            price_local = quote.price_local
-            prev_close = quote.prev_close
-            name = display_name or quote.display_name
-        elif self.yahoo.settings.enable_live_feeds:
-            raise AppError(f"Sembol Yahoo Finance üzerinde doğrulanamadı: {sym}", status_code=400, code="SYMBOL_NOT_FOUND")
+        if hint == "TEFAS":
+            data_source = "TEFAS"
+            asset_type = "TEFAS_FUND"
+            currency = "TRY"
+            tquote = None
+            if self.tefas is not None:
+                tquote = self.tefas.get_cached(sym)
+                if tquote is None:
+                    tquote = await self.tefas.fetch_fund(sym, display_name=display_name, persist_to_db=False)
+            if tquote is not None:
+                price_local = tquote.price_local
+                prev_close = tquote.prev_close
+                name = display_name or tquote.display_name
+            elif self.yahoo.settings.enable_live_feeds:
+                raise AppError(f"TEFAS fonu doğrulanamadı: {sym}", status_code=400, code="SYMBOL_NOT_FOUND")
+        else:
+            quote = await self.yahoo.get_quote(sym, allow_network=True)
+            if quote is not None:
+                asset_type = quote.asset_type
+                currency = quote.currency
+                price_local = quote.price_local
+                prev_close = quote.prev_close
+                name = display_name or quote.display_name
+            elif hint == "AUTO" and "." not in sym and is_valid_tefas_code(sym) and self.yahoo.settings.enable_live_feeds:
+                # Auto-fallback: try BIST (.IS) first, then TEFAS fund
+                bist_sym = f"{sym}.IS"
+                bist_quote = await self.yahoo.get_quote(bist_sym, allow_network=True)
+                if bist_quote is not None:
+                    existing_bist = await self.db.fetchone(
+                        "SELECT symbol FROM watchlist_symbols WHERE symbol = ?", (bist_sym,)
+                    )
+                    if existing_bist is not None:
+                        raise ConflictError(f"{bist_sym} zaten izleme listesinde")
+                    sym = bist_sym
+                    asset_type = "BIST_STOCK"
+                    currency = "TRY"
+                    price_local = bist_quote.price_local
+                    prev_close = bist_quote.prev_close
+                    name = display_name or bist_quote.display_name
+                elif self.tefas is not None:
+                    tquote = await self.tefas.fetch_fund(sym, display_name=display_name, persist_to_db=False)
+                    if tquote is not None:
+                        data_source = "TEFAS"
+                        asset_type = "TEFAS_FUND"
+                        currency = "TRY"
+                        price_local = tquote.price_local
+                        prev_close = tquote.prev_close
+                        name = display_name or tquote.display_name
+                    else:
+                        raise AppError(
+                            f"Sembol Yahoo Finance, BIST veya TEFAS üzerinde doğrulanamadı: {sym}",
+                            status_code=400,
+                            code="SYMBOL_NOT_FOUND",
+                        )
+                else:
+                    raise AppError(f"Sembol doğrulanamadı: {sym}", status_code=400, code="SYMBOL_NOT_FOUND")
+            elif self.yahoo.settings.enable_live_feeds:
+                raise AppError(f"Sembol Yahoo Finance üzerinde doğrulanamadı: {sym}", status_code=400, code="SYMBOL_NOT_FOUND")
 
         now_iso = utc_now_iso()
         async with self.db.transaction() as conn:
@@ -501,15 +629,16 @@ class SpotService:
                 INSERT INTO watchlist_symbols (
                     symbol, asset_type, display_name, currency, data_source,
                     last_price, prev_close, last_fetched_at, is_default, created_at
-                ) VALUES (?, ?, ?, ?, 'YAHOO', ?, ?, ?, 0, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
                 """,
-                (sym, asset_type, name, currency, price_local, prev_close, now_iso if price_local else None, now_iso),
+                (sym, asset_type, name, currency, data_source, price_local, prev_close, now_iso if price_local else None, now_iso),
             )
 
         return {
             "symbol": sym,
             "asset_type": asset_type,
-            "market": "BIST" if asset_type == "BIST_STOCK" else "US",
+            "market": _market_label_for_asset(asset_type),
+            "data_source": data_source,
             "currency": currency,
             "display_name": name,
             "price_local": price_local,

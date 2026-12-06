@@ -8,9 +8,11 @@ export type AssetType =
   | 'COMMODITY'
   | 'US_STOCK'
   | 'BIST_STOCK'
+  | 'TEFAS_FUND'
   | 'WORLD_STOCK'
   | 'CRYPTO_SPOT'
   | 'INTEREST';
+export type MarketHint = 'AUTO' | 'BIST' | 'TEFAS' | 'US';
 export type AIRiskProfile = 'CONSERVATIVE' | 'BALANCED' | 'AGGRESSIVE';
 export type MarketRegime = 'RISK_ON' | 'NEUTRAL' | 'RISK_OFF';
 export type QuickAllocateTemplate =
@@ -239,6 +241,7 @@ export interface SpotGoldGram {
 export type SpotMarketCode =
   | 'US'
   | 'BIST'
+  | 'TEFAS'
   | 'WORLD'
   | 'CRYPTO_SPOT'
   | 'COMMODITY'

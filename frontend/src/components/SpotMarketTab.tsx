@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiClient, ApiError } from '../api/client';
-import type { MarketTick, PositionItem, SpotStockItem, SpotWatchlistResponse } from '../types/api';
+import type {
+  MarketHint,
+  MarketTick,
+  PositionItem,
+  SpotStockItem,
+  SpotWatchlistResponse,
+} from '../types/api';
 import { formatPct, formatTry, formatUsd } from '../utils/format';
 import { SpotOrderModal, type SpotOrderTarget } from './SpotOrderModal';
 import { SvgSparkline } from './SvgSparkline';
@@ -17,14 +23,23 @@ interface SpotMarketTabProps {
 type MarketFilter =
   | 'all'
   | 'BIST_STOCK'
+  | 'TEFAS_FUND'
   | 'US_STOCK'
   | 'WORLD_STOCK'
   | 'CRYPTO_SPOT'
   | 'GOLD_COMMODITY';
 
+const SYMBOL_PLACEHOLDERS: Record<MarketHint, string> = {
+  BIST: 'Örn: EREGL, TOASO, VESTL',
+  TEFAS: 'Örn: AFT, MAC, GMR, IPJ',
+  US: 'Örn: AMD, META, VOO',
+  AUTO: 'Örn: EREGL.IS, AFT, GOOGL',
+};
+
 function resolveStockCategory(st: SpotStockItem): Exclude<MarketFilter, 'all'> {
   const assetType = (st.asset_type ?? '').toUpperCase();
   const market = (st.market ?? '').toUpperCase();
+  if (assetType === 'TEFAS_FUND' || market === 'TEFAS') return 'TEFAS_FUND';
   if (assetType === 'BIST_STOCK' || market === 'BIST') return 'BIST_STOCK';
   if (assetType === 'WORLD_STOCK' || market === 'WORLD') return 'WORLD_STOCK';
   if (assetType === 'CRYPTO_SPOT' || market === 'CRYPTO_SPOT' || market === 'CRYPTO') {
@@ -45,6 +60,8 @@ function getCategoryBadge(cat: Exclude<MarketFilter, 'all'>): { label: string; c
   switch (cat) {
     case 'BIST_STOCK':
       return { label: 'BIST', cls: 'pill-amber' };
+    case 'TEFAS_FUND':
+      return { label: 'TEFAS • TRY', cls: 'pill-teal' };
     case 'WORLD_STOCK':
       return { label: 'Dünya', cls: 'pill-indigo' };
     case 'CRYPTO_SPOT':
@@ -67,6 +84,7 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
   const [watchlist, setWatchlist] = useState<SpotWatchlistResponse | null>(null);
   const [marketFilter, setMarketFilter] = useState<MarketFilter>('all');
   const [newSymbol, setNewSymbol] = useState('');
+  const [marketHint, setMarketHint] = useState<MarketHint>('BIST');
   const [adding, setAdding] = useState(false);
   const [orderTarget, setOrderTarget] = useState<SpotOrderTarget | null>(null);
 
@@ -116,6 +134,7 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
       )
     : [...(watchlist?.stocks ?? []), ...(watchlist?.crypto ?? [])];
   const bistCount = stocks.filter((s) => resolveStockCategory(s) === 'BIST_STOCK').length;
+  const tefasCount = stocks.filter((s) => resolveStockCategory(s) === 'TEFAS_FUND').length;
   const usCount = stocks.filter((s) => resolveStockCategory(s) === 'US_STOCK').length;
   const worldCount = stocks.filter((s) => resolveStockCategory(s) === 'WORLD_STOCK').length;
   const cryptoSpotCount = stocks.filter((s) => resolveStockCategory(s) === 'CRYPTO_SPOT').length;
@@ -132,7 +151,7 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
     if (!clean) return;
     setAdding(true);
     try {
-      const added = await apiClient.addWatchlistSymbol(clean);
+      const added = await apiClient.addWatchlistSymbol(clean, marketHint);
       setNewSymbol('');
       onTradeSuccess(`${added.symbol} (${added.display_name}) izleme listesine eklendi`);
       await loadWatchlist();
@@ -312,6 +331,14 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
               </button>
               <button
                 type="button"
+                className={`chip ${marketFilter === 'TEFAS_FUND' ? 'active' : ''}`}
+                aria-pressed={marketFilter === 'TEFAS_FUND'}
+                onClick={() => setMarketFilter('TEFAS_FUND')}
+              >
+                TEFAS Fonları ({tefasCount})
+              </button>
+              <button
+                type="button"
                 className={`chip ${marketFilter === 'US_STOCK' ? 'active' : ''}`}
                 aria-pressed={marketFilter === 'US_STOCK'}
                 onClick={() => setMarketFilter('US_STOCK')}
@@ -344,16 +371,35 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleAddSymbol} style={{ display: 'flex', gap: 6 }}>
+            <form onSubmit={handleAddSymbol} style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <select
+                aria-label="Sembol türü"
+                value={marketHint}
+                onChange={(e) => setMarketHint(e.target.value as MarketHint)}
+                style={{
+                  minHeight: 34,
+                  padding: '0 8px',
+                  borderRadius: 8,
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg-canvas)',
+                  color: 'var(--text-primary)',
+                  fontSize: 12,
+                }}
+              >
+                <option value="BIST">BIST Hisse (.IS oto)</option>
+                <option value="TEFAS">TEFAS Fonu (ör. AFT, MAC)</option>
+                <option value="US">ABD / Dünya ETF</option>
+                <option value="AUTO">Otomatik</option>
+              </select>
               <input
                 type="text"
-                placeholder="Örn: GOOGL, KCHOL.IS, SLV"
+                placeholder={SYMBOL_PLACEHOLDERS[marketHint]}
                 aria-label="Yeni sembol ekle"
                 value={newSymbol}
                 onChange={(e) => setNewSymbol(e.target.value)}
                 style={{
                   minHeight: 34,
-                  width: 170,
+                  width: 185,
                   padding: '0 10px',
                   borderRadius: 8,
                   border: '1px solid var(--border)',
@@ -398,13 +444,17 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
                   const badge = getCategoryBadge(category);
                   const freshnessLabel = st.stale
                     ? 'Gecikmeli (Önbellek)'
-                    : !st.market_open
-                      ? 'Önbellek (Piyasa Kapalı)'
-                      : category === 'CRYPTO_SPOT'
-                        ? 'Binance • 7/24'
-                        : typeof st.fetched_age_sec === 'number'
-                          ? `Yahoo • ${st.fetched_age_sec}s önce`
-                          : 'Yahoo • Güncel';
+                    : category === 'TEFAS_FUND'
+                      ? 'TEFAS • Güncel'
+                      : !st.market_open
+                        ? 'Önbellek (Piyasa Kapalı)'
+                        : category === 'CRYPTO_SPOT'
+                          ? 'Binance • 7/24'
+                          : typeof st.fetched_age_sec === 'number'
+                            ? `Yahoo • ${st.fetched_age_sec}s önce`
+                            : 'Yahoo • Güncel';
+                  const localDecimals = category === 'TEFAS_FUND' && st.price_local < 10 ? 4 : 2;
+                  const usdDecimals = category === 'TEFAS_FUND' && st.price_usd < 10 ? 4 : 2;
                   return (
                     <tr key={st.symbol}>
                       <td>
@@ -415,9 +465,13 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
                         <span className={`pill ${badge.cls}`}>{badge.label}</span>
                       </td>
                       <td className="num mono">
-                        {st.currency === 'TRY' ? formatTry(st.price_local) : formatUsd(st.price_local)}
+                        {st.currency === 'TRY'
+                          ? formatTry(st.price_local, { decimals: localDecimals })
+                          : formatUsd(st.price_local, { decimals: localDecimals })}
                       </td>
-                      <td className="num mono">{formatUsd(st.price_usd)}</td>
+                      <td className="num mono">
+                        {formatUsd(st.price_usd, { decimals: usdDecimals })}
+                      </td>
                       <td className={`num mono ${st.change_pct >= 0 ? 'pos' : 'neg'}`}>
                         {formatPct(st.change_pct, { signed: true })}
                       </td>
