@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     llm_provider: str = "gemini"
     llm_api_key: str = ""
     llm_model: str = ""
+    llm_encryption_key: str = ""
     llm_timeout_sec: float = 20.0
     ai_max_actions_per_turn: int = 4
     ai_min_trade_usd: float = 10.0

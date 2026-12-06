@@ -13,7 +13,25 @@ AIActionType = Literal[
     "INTEREST_WITHDRAW",
     "HOLD",
 ]
-EngineMode = Literal["LLM", "QUANT_FALLBACK", "QUANT_BUILTIN"]
+EngineMode = Literal[
+    "LLM",
+    "LLM_GEMINI",
+    "LLM_OPENAI",
+    "LLM_ANTHROPIC",
+    "LLM_DEEPSEEK",
+    "LLM_GROK",
+    "LLM_OPENROUTER",
+    "QUANT_FALLBACK",
+    "QUANT_BUILTIN",
+]
+LLMProviderId = Literal[
+    "gemini",
+    "openai",
+    "anthropic",
+    "deepseek",
+    "grok",
+    "openrouter",
+]
 
 RISK_PROFILE_TR: dict[str, str] = {
     "CONSERVATIVE": "DEFANSIF",

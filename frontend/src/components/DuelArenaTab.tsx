@@ -21,6 +21,7 @@ interface DuelArenaTabProps {
   aiRunBusy?: boolean;
   onRunAiTurnExternal?: () => Promise<void>;
   onJumpMarkets: () => void;
+  onOpenLlmSettings?: () => void;
   onActionSuccess: (message: string) => void;
   onActionError: (message: string) => void;
 }
@@ -211,14 +212,75 @@ const ACTION_LABELS: Record<string, { label: string; pill: string }> = {
   HOLD: { label: 'BEKLE', pill: 'pill-neutral' },
 };
 
-function formatEngineBadge(engineMode?: string | null, modelName?: string | null): string {
+const FRIENDLY_MODEL_NAMES: Record<string, string> = {
+  'gemini-2.5-flash': 'Gemini 2.5 Flash',
+  'gemini-2.5-pro': 'Gemini 2.5 Pro',
+  'gemini-2.0-flash': 'Gemini 2.0 Flash',
+  'gpt-4o': 'OpenAI GPT-4o',
+  'gpt-4o-mini': 'OpenAI GPT-4o Mini',
+  'gpt-4.1': 'OpenAI GPT-4.1',
+  'gpt-4.1-mini': 'OpenAI GPT-4.1 Mini',
+  'claude-sonnet-4-20250514': 'Claude Sonnet 4',
+  'claude-3-7-sonnet-20250219': 'Claude 3.7 Sonnet',
+  'claude-3-5-haiku-20241022': 'Claude 3.5 Haiku',
+  'deepseek-chat': 'DeepSeek V3',
+  'deepseek-reasoner': 'DeepSeek R1',
+  'grok-3': 'Grok 3',
+  'grok-3-mini': 'Grok 3 Mini',
+  'qwen/qwen3-235b-a22b': 'OpenRouter • Qwen 3',
+};
+
+const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
+  GEMINI: 'Gemini',
+  OPENAI: 'OpenAI',
+  ANTHROPIC: 'Claude',
+  CLAUDE: 'Claude',
+  DEEPSEEK: 'DeepSeek',
+  GROK: 'Grok',
+  XAI: 'Grok',
+  OPENROUTER: 'OpenRouter',
+};
+
+function formatEngineBadge(
+  engineMode?: string | null,
+  modelName?: string | null,
+  llmProvider?: string | null,
+): string {
   const mode = (engineMode ?? '').toUpperCase();
-  if (mode.includes('GEMINI')) return modelName ? `LLM Gemini (${modelName})` : 'LLM Gemini';
-  if (mode.includes('OPENAI') || mode.includes('GPT')) {
-    return modelName ? `LLM OpenAI (${modelName})` : 'LLM OpenAI';
+  const prov = (llmProvider ?? '').toUpperCase();
+  const isLlm =
+    mode.includes('LLM') ||
+    mode.includes('GEMINI') ||
+    mode.includes('OPENAI') ||
+    mode.includes('ANTHROPIC') ||
+    mode.includes('CLAUDE') ||
+    mode.includes('DEEPSEEK') ||
+    mode.includes('GROK') ||
+    mode.includes('OPENROUTER') ||
+    (prov !== '' && prov !== 'BUILTIN');
+
+  if (!isLlm) return 'Kantitatif AI';
+
+  const trimmedModel = (modelName ?? '').trim();
+  if (trimmedModel) {
+    const friendly = FRIENDLY_MODEL_NAMES[trimmedModel.toLowerCase()];
+    if (friendly) return friendly;
   }
-  if (mode.includes('LLM')) return modelName ? `LLM (${modelName})` : 'LLM';
-  return 'Kantitatif AI';
+
+  let providerLabel = PROVIDER_DISPLAY_NAMES[prov];
+  if (!providerLabel) {
+    for (const [key, label] of Object.entries(PROVIDER_DISPLAY_NAMES)) {
+      if (mode.includes(key)) {
+        providerLabel = label;
+        break;
+      }
+    }
+  }
+
+  if (providerLabel && trimmedModel) return `${providerLabel} • ${trimmedModel}`;
+  if (trimmedModel) return trimmedModel;
+  if (providerLabel) return providerLabel;
+  return 'LLM Aktif';
 }
 
 function formatRiskProfileLabel(profile?: string | null): string {
@@ -255,6 +317,7 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
   aiRunBusy = false,
   onRunAiTurnExternal,
   onJumpMarkets,
+  onOpenLlmSettings,
   onActionSuccess,
   onActionError,
 }) => {
@@ -481,6 +544,7 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
   const latestEngineLabel = formatEngineBadge(
     aiConfig.engine_mode ?? decisions[0]?.engine_mode,
     aiConfig.model_name ?? decisions[0]?.model_name,
+    aiConfig.llm_provider,
   );
 
   const renderHoldingsDetails = (
@@ -738,9 +802,20 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
               <span className="duel-legend-dot" style={{ background: '#8b5cf6' }} aria-hidden="true" />
               Yapay Zekâ Portföyü
             </h2>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               <span className="pill pill-ai">{formatRiskProfileLabel(aiConfig.risk_profile)}</span>
-              <span className="pill pill-neutral">{latestEngineLabel}</span>
+              <span className="pill pill-neutral" data-testid="ai-engine-badge">
+                {latestEngineLabel}
+              </span>
+              <button
+                type="button"
+                className="duel-engine-btn"
+                onClick={() => onOpenLlmSettings?.()}
+                aria-label="Yapay Zekâ API ve Model Ayarları"
+                title="Yapay Zekâ sağlayıcı, model ve API anahtarı ayarlarını aç"
+              >
+                ⚙ API / Model
+              </button>
             </div>
           </div>
 

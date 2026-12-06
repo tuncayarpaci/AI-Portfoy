@@ -377,8 +377,74 @@ export interface AIConfig {
   interval_minutes: number;
   engine_mode?: string;
   llm_configured?: boolean;
+  llm_provider?: string | null;
   model_name?: string | null;
   last_run_at?: string | null;
+}
+
+export type LLMProviderId =
+  | 'gemini'
+  | 'openai'
+  | 'anthropic'
+  | 'deepseek'
+  | 'grok'
+  | 'openrouter';
+
+export interface LLMModelOption {
+  id: string;
+  label: string;
+  recommended?: boolean;
+  note?: string;
+  description_tr?: string;
+}
+
+export interface LLMProviderMeta {
+  id: LLMProviderId;
+  name: string;
+  description_tr: string;
+  default_model: string;
+  models: LLMModelOption[];
+  docs_url?: string;
+  key_prefix?: string;
+}
+
+export type LLMApiKeySource = 'db' | 'env' | 'none' | string;
+
+export interface LLMSettingsResponse {
+  provider: LLMProviderId | 'builtin' | string;
+  model_name: string;
+  has_api_key: boolean;
+  api_key_masked: string | null;
+  api_key_source: LLMApiKeySource;
+  active_engine_mode?: string;
+  llm_active?: boolean;
+  updated_at?: string | null;
+  providers: LLMProviderMeta[];
+}
+
+export interface LLMSettingsUpdatePayload {
+  provider: LLMProviderId;
+  model_name?: string;
+  model?: string;
+  api_key?: string | null;
+  clear_api_key?: boolean;
+}
+
+export interface LLMTestPayload {
+  provider?: LLMProviderId;
+  model_name?: string;
+  model?: string;
+  api_key?: string | null;
+}
+
+export interface LLMTestResponse {
+  ok: boolean;
+  provider?: string;
+  model_name?: string;
+  latency_ms?: number | null;
+  message_tr?: string;
+  message?: string;
+  error?: string | null;
 }
 
 export interface DuelPortfolioSnapshot {

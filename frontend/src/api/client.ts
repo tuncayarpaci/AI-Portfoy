@@ -13,6 +13,10 @@ import type {
   EquityRange,
   HealthResponse,
   InterestAccountsResponse,
+  LLMSettingsResponse,
+  LLMSettingsUpdatePayload,
+  LLMTestPayload,
+  LLMTestResponse,
   MarketHint,
   MarketTick,
   OptionCloseResponse,
@@ -103,7 +107,13 @@ function normalizeAiConfig(raw: Record<string, unknown> | undefined | null): AIC
     interval_minutes: Number(src.ai_schedule_minutes ?? src.interval_minutes ?? 60),
     engine_mode: engineMode,
     llm_configured: llmConfigured,
-    model_name: typeof src.model_name === 'string' ? src.model_name : null,
+    llm_provider: provider ?? null,
+    model_name:
+      typeof src.llm_model === 'string'
+        ? src.llm_model
+        : typeof src.model_name === 'string'
+          ? src.model_name
+          : null,
     last_run_at:
       typeof src.ai_last_run_at === 'string'
         ? src.ai_last_run_at
@@ -163,6 +173,43 @@ function normalizeEquityPoints(rawList: unknown): EquityPoint[] {
     }
   }
   return out;
+}
+
+function normalizeLlmSettings(raw: Record<string, unknown>): LLMSettingsResponse {
+  const hasApiKey = Boolean(raw.has_api_key);
+  const masked =
+    typeof raw.api_key_hint === 'string'
+      ? raw.api_key_hint
+      : typeof raw.api_key_masked === 'string'
+        ? raw.api_key_masked
+        : null;
+  const source =
+    typeof raw.source === 'string'
+      ? raw.source
+      : typeof raw.api_key_source === 'string'
+        ? raw.api_key_source
+        : 'none';
+  const modelName =
+    typeof raw.model === 'string'
+      ? raw.model
+      : typeof raw.model_name === 'string'
+        ? raw.model_name
+        : '';
+
+  return {
+    provider: typeof raw.provider === 'string' ? raw.provider : 'gemini',
+    model_name: modelName,
+    has_api_key: hasApiKey,
+    api_key_masked: masked,
+    api_key_source: source,
+    active_engine_mode:
+      typeof raw.active_engine_mode === 'string' ? raw.active_engine_mode : undefined,
+    llm_active: Boolean(raw.llm_active ?? hasApiKey),
+    updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : null,
+    providers: Array.isArray(raw.providers)
+      ? (raw.providers as LLMSettingsResponse['providers'])
+      : [],
+  };
 }
 
 export const apiClient = {
@@ -393,5 +440,52 @@ export const apiClient = {
       body: JSON.stringify(body),
     });
     return normalizeAiConfig(raw);
+  },
+
+  getLlmSettings: async (): Promise<LLMSettingsResponse> => {
+    const raw = await request<Record<string, unknown>>('/api/ai/llm-settings');
+    return normalizeLlmSettings(raw);
+  },
+
+  updateLlmSettings: async (payload: LLMSettingsUpdatePayload): Promise<LLMSettingsResponse> => {
+    const model = payload.model_name ?? payload.model;
+    const body: Record<string, unknown> = {
+      provider: payload.provider,
+      ...(model !== undefined ? { model } : {}),
+      ...(payload.api_key ? { api_key: payload.api_key } : {}),
+      ...(payload.clear_api_key ? { clear_api_key: true } : {}),
+    };
+    const raw = await request<Record<string, unknown>>('/api/ai/llm-settings', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    });
+    return normalizeLlmSettings(raw);
+  },
+
+  testLlmConnection: async (payload?: LLMTestPayload): Promise<LLMTestResponse> => {
+    const model = payload?.model_name ?? payload?.model;
+    const body: Record<string, unknown> = {
+      ...(payload?.provider ? { provider: payload.provider } : {}),
+      ...(model ? { model } : {}),
+      ...(payload?.api_key ? { api_key: payload.api_key } : {}),
+    };
+    const raw = await request<Record<string, unknown>>('/api/ai/llm-test', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    return {
+      ok: Boolean(raw.ok),
+      provider: typeof raw.provider === 'string' ? raw.provider : undefined,
+      model_name:
+        typeof raw.model === 'string'
+          ? raw.model
+          : typeof raw.model_name === 'string'
+            ? raw.model_name
+            : undefined,
+      latency_ms: typeof raw.latency_ms === 'number' ? raw.latency_ms : null,
+      message_tr: typeof raw.message_tr === 'string' ? raw.message_tr : undefined,
+      message: typeof raw.message === 'string' ? raw.message : undefined,
+      error: typeof raw.error === 'string' ? raw.error : null,
+    };
   },
 };

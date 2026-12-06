@@ -119,6 +119,19 @@ class AIRunRequest(BaseModel):
     force_quant: bool = False
 
 
+class LLMSettingsUpdateRequest(BaseModel):
+    provider: Literal["gemini", "openai", "anthropic", "deepseek", "grok", "openrouter"]
+    model: str = Field(..., min_length=1, max_length=120)
+    api_key: str | None = Field(default=None, max_length=512)
+    clear_api_key: bool = False
+
+
+class LLMTestRequest(BaseModel):
+    provider: Literal["gemini", "openai", "anthropic", "deepseek", "grok", "openrouter"] | None = None
+    model: str | None = Field(default=None, min_length=1, max_length=120)
+    api_key: str | None = Field(default=None, max_length=512)
+
+
 class QuickAllocationItem(BaseModel):
     symbol: str = Field(..., min_length=1, max_length=24)
     weight_pct: float = Field(..., gt=0.0, le=100.0)

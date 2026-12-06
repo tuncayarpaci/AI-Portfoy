@@ -7,7 +7,7 @@ import { CryptoQuantTab } from './components/CryptoQuantTab';
 import { DuelArenaTab } from './components/DuelArenaTab';
 import { InterestVaultTab } from './components/InterestVaultTab';
 import { KpiStrip } from './components/KpiStrip';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsModal, type SettingsModalTab } from './components/SettingsModal';
 import { SpotMarketTab } from './components/SpotMarketTab';
 import { Toast, type ToastMessage } from './components/Toast';
 import { TopBar } from './components/TopBar';
@@ -18,6 +18,7 @@ import type { EquityRange, TabId } from './types/api';
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabId>('arena');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsModalTab>('llm');
   const [autoTradeBusy, setAutoTradeBusy] = useState(false);
   const [aiRunBusy, setAiRunBusy] = useState(false);
   const [arenaRefreshKey, setArenaRefreshKey] = useState(0);
@@ -112,6 +113,11 @@ export const App: React.FC = () => {
     void refreshEquityCurve(nextRange);
   };
 
+  const openSettingsModal = useCallback((tab: SettingsModalTab = 'llm') => {
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+  }, []);
+
   return (
     <div className="terminal-container">
       <TopBar
@@ -122,7 +128,7 @@ export const App: React.FC = () => {
         aiRunBusy={aiRunBusy}
         onRunAiTurn={() => void handleRunAiTurn()}
         onToggleAutoTrade={() => void handleToggleAutoTrade()}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => openSettingsModal('llm')}
       />
 
       <KpiStrip summary={liveSummary} liveUsdTry={usdTryRate} loading={loading} />
@@ -198,6 +204,7 @@ export const App: React.FC = () => {
             aiRunBusy={aiRunBusy}
             onRunAiTurnExternal={handleRunAiTurn}
             onJumpMarkets={() => setActiveTab('spot')}
+            onOpenLlmSettings={() => openSettingsModal('llm')}
             onActionSuccess={handleSuccess}
             onActionError={handleError}
           />
@@ -258,6 +265,7 @@ export const App: React.FC = () => {
 
       <SettingsModal
         open={settingsOpen}
+        initialTab={settingsTab}
         settings={settings}
         onClose={() => setSettingsOpen(false)}
         onSaved={handleSuccess}

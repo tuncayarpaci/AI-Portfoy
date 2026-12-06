@@ -8,8 +8,15 @@ from typing import Any
 
 import orjson
 
+from app.ai.crypto import CryptoError, decrypt_secret, encrypt_secret, mask_api_key
 from app.ai.guardrails import validate_and_sanitize_decision
-from app.ai.llm_client import LLMClientError, request_llm_decision
+from app.ai.llm_client import (
+    LLMClientError,
+    SUPPORTED_LLM_PROVIDERS,
+    get_default_model,
+    request_llm_decision,
+    test_llm_connection,
+)
 from app.ai.prompts import SYSTEM_PROMPT, build_user_prompt
 from app.ai.quant_engine import QUANT_MODEL_NAME, QuantPortfolioAI, map_asset_class
 from app.ai.schemas import AITurnResult, EngineMode
@@ -48,17 +55,162 @@ class AiPortfolioManager:
     def is_busy(self) -> bool:
         return self._lock.locked()
 
+    async def _resolve_llm_credentials(self) -> dict[str, Any]:
+        row = await self.db.fetchone(
+            "SELECT provider, model, api_key_enc, api_key_hint, updated_at FROM ai_llm_settings WHERE id = 1"
+        )
+        db_provider = str(row["provider"]).strip().lower() if row and row.get("provider") else "gemini"
+        db_model = str(row["model"]).strip() if row and row.get("model") else get_default_model(db_provider)
+        api_key_enc = row.get("api_key_enc") if row else None
+        api_key_hint = row.get("api_key_hint") if row else None
+
+        if api_key_enc:
+            try:
+                decrypted = decrypt_secret(
+                    str(api_key_enc),
+                    database_path=self.settings.database_path,
+                    env_key=self.settings.llm_encryption_key or None,
+                )
+                return {
+                    "provider": db_provider,
+                    "model": db_model,
+                    "api_key": decrypted,
+                    "has_api_key": True,
+                    "api_key_hint": str(api_key_hint) if api_key_hint else mask_api_key(decrypted),
+                    "source": "db",
+                }
+            except CryptoError:
+                logger.warning("Kayıtlı LLM API anahtarı çözülemedi; env/builtin fallback kullanılacak")
+
+        env_api_key = (self.settings.llm_api_key or "").strip()
+        if env_api_key:
+            env_provider = (self.settings.llm_provider or db_provider or "gemini").strip().lower()
+            env_model = (self.settings.llm_model or "").strip() or get_default_model(env_provider)
+            return {
+                "provider": env_provider,
+                "model": env_model,
+                "api_key": env_api_key,
+                "has_api_key": True,
+                "api_key_hint": mask_api_key(env_api_key),
+                "source": "env",
+            }
+
+        return {
+            "provider": db_provider,
+            "model": db_model,
+            "api_key": "",
+            "has_api_key": False,
+            "api_key_hint": None,
+            "source": "none",
+        }
+
+    async def get_llm_settings(self) -> dict[str, Any]:
+        creds = await self._resolve_llm_credentials()
+        return {
+            "provider": creds["provider"],
+            "model": creds["model"],
+            "has_api_key": creds["has_api_key"],
+            "api_key_hint": creds["api_key_hint"],
+            "source": creds["source"],
+            "providers": SUPPORTED_LLM_PROVIDERS,
+        }
+
+    async def update_llm_settings(
+        self,
+        *,
+        provider: str,
+        model: str,
+        api_key: str | None = None,
+        clear_api_key: bool = False,
+    ) -> dict[str, Any]:
+        clean_provider = provider.strip().lower()
+        clean_model = model.strip() or get_default_model(clean_provider)
+        now = utc_now_iso()
+
+        async with self.db.transaction() as conn:
+            await conn.execute(
+                """
+                INSERT OR IGNORE INTO ai_llm_settings (id, provider, model, updated_at)
+                VALUES (1, ?, ?, ?)
+                """,
+                (clean_provider, clean_model, now),
+            )
+            if clear_api_key:
+                await conn.execute(
+                    """
+                    UPDATE ai_llm_settings
+                    SET provider = ?, model = ?, api_key_enc = NULL, api_key_hint = NULL, updated_at = ?
+                    WHERE id = 1
+                    """,
+                    (clean_provider, clean_model, now),
+                )
+            elif api_key is not None and api_key.strip():
+                raw_key = api_key.strip()
+                enc = encrypt_secret(
+                    raw_key,
+                    database_path=self.settings.database_path,
+                    env_key=self.settings.llm_encryption_key or None,
+                )
+                hint = mask_api_key(raw_key)
+                await conn.execute(
+                    """
+                    UPDATE ai_llm_settings
+                    SET provider = ?, model = ?, api_key_enc = ?, api_key_hint = ?, updated_at = ?
+                    WHERE id = 1
+                    """,
+                    (clean_provider, clean_model, enc, hint, now),
+                )
+            else:
+                await conn.execute(
+                    """
+                    UPDATE ai_llm_settings
+                    SET provider = ?, model = ?, updated_at = ?
+                    WHERE id = 1
+                    """,
+                    (clean_provider, clean_model, now),
+                )
+
+        return await self.get_llm_settings()
+
+    async def test_llm_settings(
+        self,
+        *,
+        provider: str | None = None,
+        model: str | None = None,
+        api_key: str | None = None,
+    ) -> dict[str, Any]:
+        creds = await self._resolve_llm_credentials()
+        eff_provider = (provider or creds["provider"]).strip().lower()
+        if model and model.strip():
+            eff_model = model.strip()
+        elif eff_provider == creds["provider"]:
+            eff_model = creds["model"]
+        else:
+            eff_model = get_default_model(eff_provider)
+        eff_key = (api_key or "").strip() or creds["api_key"]
+
+        return await test_llm_connection(
+            provider=eff_provider,
+            model=eff_model,
+            api_key=eff_key,
+            timeout_sec=min(12.0, max(2.0, float(self.settings.llm_timeout_sec))),
+        )
+
     async def get_config(self) -> dict[str, Any]:
         row = await self.db.get_portfolio("AI")
-        has_key = bool((self.settings.llm_api_key or "").strip())
-        provider = (self.settings.llm_provider or "gemini").strip().lower()
+        creds = await self._resolve_llm_credentials()
+        has_key = bool(creds["has_api_key"])
+        provider = str(creds["provider"])
         return {
             "ai_enabled": bool(row["ai_enabled"]),
             "ai_risk_profile": str(row["ai_risk_profile"]),
             "ai_schedule_minutes": int(row["ai_schedule_minutes"]),
             "ai_last_run_at": row["ai_last_run_at"],
-            "engine_mode_configured": "LLM" if has_key else "QUANT_BUILTIN",
+            "engine_mode_configured": f"LLM_{provider.upper()}" if has_key else "QUANT_BUILTIN",
             "llm_provider": provider if has_key else "builtin",
+            "llm_model": str(creds["model"]),
+            "has_api_key": has_key,
+            "api_key_hint": creds["api_key_hint"],
             "is_busy": self.is_busy,
         }
 
@@ -196,7 +348,8 @@ class AiPortfolioManager:
         fallback_reason: str | None = None
         raw_decision = None
 
-        has_llm_key = bool((self.settings.llm_api_key or "").strip()) and not force_quant
+        creds = await self._resolve_llm_credentials()
+        has_llm_key = bool(creds["api_key"]) and not force_quant
         if has_llm_key:
             user_prompt, _ = build_user_prompt(
                 utc_now=utc_now_iso(),
@@ -213,9 +366,16 @@ class AiPortfolioManager:
                 assets=assets,
                 min_trade_usd=self.settings.ai_min_trade_usd,
             )
+            effective_settings = self.settings.model_copy(
+                update={
+                    "llm_provider": creds["provider"],
+                    "llm_model": creds["model"],
+                    "llm_api_key": creds["api_key"],
+                }
+            )
             try:
                 raw_decision, call_res = await request_llm_decision(
-                    settings=self.settings,
+                    settings=effective_settings,
                     system_prompt=SYSTEM_PROMPT,
                     user_prompt=user_prompt,
                 )

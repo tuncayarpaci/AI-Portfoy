@@ -4,7 +4,12 @@ from typing import Any
 
 from fastapi import APIRouter, Body, Query, Request
 
-from app.schemas import AIConfigUpdateRequest, AIRunRequest
+from app.schemas import (
+    AIConfigUpdateRequest,
+    AIRunRequest,
+    LLMSettingsUpdateRequest,
+    LLMTestRequest,
+)
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 
@@ -44,4 +49,34 @@ async def update_ai_config(
         ai_enabled=body.ai_enabled,
         ai_risk_profile=body.ai_risk_profile,
         ai_schedule_minutes=body.ai_schedule_minutes,
+    )
+
+
+@router.get("/llm-settings")
+async def get_llm_settings(request: Request) -> dict[str, Any]:
+    return await request.app.state.ai_manager.get_llm_settings()
+
+
+@router.put("/llm-settings")
+async def update_llm_settings(
+    body: LLMSettingsUpdateRequest,
+    request: Request,
+) -> dict[str, Any]:
+    return await request.app.state.ai_manager.update_llm_settings(
+        provider=body.provider,
+        model=body.model,
+        api_key=body.api_key,
+        clear_api_key=body.clear_api_key,
+    )
+
+
+@router.post("/llm-test")
+async def test_llm_settings(
+    request: Request,
+    body: LLMTestRequest | None = Body(default=None),
+) -> dict[str, Any]:
+    return await request.app.state.ai_manager.test_llm_settings(
+        provider=body.provider if body is not None else None,
+        model=body.model if body is not None else None,
+        api_key=body.api_key if body is not None else None,
     )
