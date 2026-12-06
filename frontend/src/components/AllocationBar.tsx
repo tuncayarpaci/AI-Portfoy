@@ -8,7 +8,7 @@ interface AllocationBarProps {
 }
 
 interface GroupedSegment {
-  id: 'cash' | 'options' | 'gold' | 'stocks' | 'funds' | 'interest';
+  id: 'cash' | 'options' | 'crypto_spot' | 'gold' | 'stocks' | 'funds' | 'interest';
   label: string;
   color: string;
   pct: number;
@@ -24,13 +24,17 @@ export const AllocationBar: React.FC<AllocationBarProps> = ({ allocation, onJump
 
   const cash = byKey.get('cash');
   const options = byKey.get('options');
+  const cryptoSpot = byKey.get('crypto_spot');
   const gold = byKey.get('gold');
+  const commodities = byKey.get('commodities');
   const stocksUs = byKey.get('stocks_us');
   const stocksBist = byKey.get('stocks_bist');
   const stocksWorld = byKey.get('stocks_world');
   const funds = byKey.get('funds') ?? byKey.get('tefas_funds');
   const interest = byKey.get('interest');
 
+  const goldCommoditiesPct = (gold?.pct ?? 0) + (commodities?.pct ?? 0);
+  const goldCommoditiesVal = (gold?.value_usd ?? 0) + (commodities?.value_usd ?? 0);
   const stocksPct = (stocksUs?.pct ?? 0) + (stocksBist?.pct ?? 0) + (stocksWorld?.pct ?? 0);
   const stocksVal =
     (stocksUs?.value_usd ?? 0) + (stocksBist?.value_usd ?? 0) + (stocksWorld?.value_usd ?? 0);
@@ -40,7 +44,7 @@ export const AllocationBar: React.FC<AllocationBarProps> = ({ allocation, onJump
       id: 'cash',
       label: 'Nakit',
       color: '#64748b',
-      pct: cash?.pct ?? 100,
+      pct: cash?.pct ?? (allocation.length === 0 ? 100 : 0),
       valueUsd: cash?.value_usd ?? 0,
       targetTab: 'crypto',
     },
@@ -53,11 +57,19 @@ export const AllocationBar: React.FC<AllocationBarProps> = ({ allocation, onJump
       targetTab: 'crypto',
     },
     {
+      id: 'crypto_spot',
+      label: 'Kripto Spot',
+      color: '#22d3ee',
+      pct: cryptoSpot?.pct ?? 0,
+      valueUsd: cryptoSpot?.value_usd ?? 0,
+      targetTab: 'spot',
+    },
+    {
       id: 'gold',
-      label: 'Altın',
+      label: 'Altın & Emtia',
       color: '#f59e0b',
-      pct: gold?.pct ?? 0,
-      valueUsd: gold?.value_usd ?? 0,
+      pct: goldCommoditiesPct,
+      valueUsd: goldCommoditiesVal,
       targetTab: 'spot',
     },
     {

@@ -430,6 +430,7 @@ body {
 
 .alloc-seg.cash { background: #64748b; }
 .alloc-seg.options { background: #10b981; }
+.alloc-seg.crypto_spot { background: #22d3ee; }
 .alloc-seg.gold { background: #f59e0b; }
 .alloc-seg.stocks { background: #38bdf8; }
 .alloc-seg.funds { background: #14b8a6; }
@@ -1183,6 +1184,196 @@ th.num, td.num {
   font-size: 14px;
   font-weight: 600;
   margin-top: 2px;
+}
+
+.duel-holdings-section {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.duel-holdings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.duel-holdings-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.duel-holdings-count {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.duel-mini-alloc {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.duel-mini-bar {
+  height: 7px;
+  width: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+  display: flex;
+  background: var(--bg-surface-2);
+  gap: 2px;
+}
+
+.duel-mini-seg {
+  height: 100%;
+  transition: width 0.25s ease;
+}
+
+.duel-mini-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.duel-mini-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.duel-holdings-empty {
+  font-size: 12px;
+  color: var(--text-secondary);
+  padding: 8px 10px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.duel-holdings-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: rgba(8, 13, 20, 0.45);
+}
+
+.duel-holdings-table {
+  width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.duel-holdings-table th {
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0.01em;
+  color: var(--text-secondary);
+  background: var(--bg-surface-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.duel-holdings-table td {
+  padding: 6px 8px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.duel-holding-symbol-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.duel-type-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  border: 1px solid transparent;
+}
+
+.duel-holding-pct {
+  color: var(--text-secondary);
+}
+
+.duel-holding-local {
+  color: #c7d2fe;
+}
+
+.duel-expand-btn {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-surface-2);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.duel-expand-btn:hover {
+  background: var(--bg-elevated);
+}
+
+.duel-ai-last-decision {
+  margin-top: auto;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-2);
+  border: 1px solid var(--ai-purple-border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.duel-ai-last-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.duel-ai-last-label {
+  font-weight: 700;
+  color: var(--ai-purple-bright);
+}
+
+.duel-ai-last-time {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.duel-ai-last-summary {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-primary);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .duel-vs-card {

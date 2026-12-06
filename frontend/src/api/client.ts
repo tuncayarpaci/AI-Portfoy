@@ -262,7 +262,10 @@ export const apiClient = {
       body: JSON.stringify(payload),
     }),
 
-  getInterestAccounts: () => request<InterestAccountsResponse>('/api/interest/accounts'),
+  getInterestAccounts: (portfolioId: PortfolioId = 'USER') =>
+    request<InterestAccountsResponse>(
+      `/api/interest/accounts?portfolio_id=${encodeURIComponent(portfolioId)}`,
+    ),
 
   updateInterestRate: (currency: 'USD' | 'TRY', annualRatePct: number) =>
     request<{ currency: string; annual_rate_pct: number }>(

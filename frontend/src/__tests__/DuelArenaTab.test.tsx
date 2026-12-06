@@ -1,12 +1,14 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiClient } from '../api/client';
+import { AllocationBar } from '../components/AllocationBar';
 import { DuelArenaTab } from '../components/DuelArenaTab';
 import type {
   AIConfig,
   AIDecisionLog,
   DuelEquityCurveResponse,
   DuelOverviewResponse,
+  InterestAccountsResponse,
   PositionItem,
 } from '../types/api';
 
@@ -114,6 +116,56 @@ const mockAiPositions: PositionItem[] = [
   },
 ];
 
+const mockUserInterest: InterestAccountsResponse = {
+  usd_try_rate: 35.0,
+  accounts: [
+    {
+      currency: 'TRY',
+      principal_local: 3500,
+      accrued_interest_local: 100,
+      total_local: 3600,
+      total_usd: 102.86,
+      annual_rate_pct: 40,
+      daily_yield_local: 3.9,
+    },
+    {
+      currency: 'USD',
+      principal_local: 0.2,
+      accrued_interest_local: 0,
+      total_local: 0.2,
+      total_usd: 0.2,
+      annual_rate_pct: 4.5,
+      daily_yield_local: 0,
+    },
+  ],
+  recent_ledger: [],
+};
+
+const mockAiInterest: InterestAccountsResponse = {
+  usd_try_rate: 35.0,
+  accounts: [
+    {
+      currency: 'TRY',
+      principal_local: 10500,
+      accrued_interest_local: 0,
+      total_local: 10500,
+      total_usd: 300.0,
+      annual_rate_pct: 40,
+      daily_yield_local: 11.5,
+    },
+    {
+      currency: 'USD',
+      principal_local: 150,
+      accrued_interest_local: 0,
+      total_local: 150,
+      total_usd: 150.0,
+      annual_rate_pct: 4.5,
+      daily_yield_local: 0.02,
+    },
+  ],
+  recent_ledger: [],
+};
+
 describe('DuelArenaTab', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -122,6 +174,9 @@ describe('DuelArenaTab', () => {
     vi.spyOn(apiClient, 'getAiDecisions').mockResolvedValue(mockDecisions);
     vi.spyOn(apiClient, 'getPositions').mockImplementation(async (_status, _asset, portfolioId) => {
       return portfolioId === 'AI' ? mockAiPositions : mockUserPositions;
+    });
+    vi.spyOn(apiClient, 'getInterestAccounts').mockImplementation(async (portfolioId) => {
+      return portfolioId === 'AI' ? mockAiInterest : mockUserInterest;
     });
   });
 
@@ -140,13 +195,16 @@ describe('DuelArenaTab', () => {
 
     expect(screen.getByText('Senin Portföyün')).toBeInTheDocument();
     expect(screen.getByText('Yapay Zekâ Portföyü')).toBeInTheDocument();
-    expect(screen.getByText('THYAO.IS')).toBeInTheDocument();
+    expect(screen.getAllByText('THYAO.IS').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('NVDA').length).toBeGreaterThanOrEqual(1);
 
-    // HTML etiketi içeren AI metni düz metin olarak görünmeli (XSS koruması)
-    const summaryEl = screen.getByText(/Ilımlı risk iştahı sürüyor/i);
-    expect(summaryEl.textContent).toContain('<b>NVDA</b>');
-    expect(summaryEl.querySelector('b')).toBeNull();
+    // HTML etiketi içeren AI metni hem YZ kartında hem günlükte düz metin olarak görünmeli (XSS koruması)
+    const summaryEls = screen.getAllByText(/Ilımlı risk iştahı sürüyor/i);
+    expect(summaryEls.length).toBeGreaterThanOrEqual(2);
+    for (const el of summaryEls) {
+      expect(el.textContent).toContain('<b>NVDA</b>');
+      expect(el.querySelector('b')).toBeNull();
+    }
   });
 
   it('triggers quick-allocate, AI config update and manual AI turn', async () => {
@@ -280,5 +338,93 @@ describe('DuelArenaTab', () => {
     });
 
     expect(onSuccess).toHaveBeenCalledWith(expect.stringContaining('+$5,000'));
+  });
+
+  it('shows inline holdings, interest vaults, mini allocation and expand toggle directly inside AI card', async () => {
+    const overviewWithAlloc: DuelOverviewResponse = {
+      ...mockOverview,
+      ai: {
+        ...mockOverview.ai,
+        allocation: [
+          { key: 'gold', label: 'Altın', value_usd: 150, pct: 13.9 },
+          { key: 'stocks_us', label: 'ABD', value_usd: 210, pct: 19.4 },
+          { key: 'crypto_spot', label: 'Kripto', value_usd: 120, pct: 11.1 },
+          { key: 'interest', label: 'Faiz', value_usd: 450, pct: 41.7 },
+          { key: 'cash', label: 'Nakit', value_usd: 150, pct: 13.9 },
+        ],
+      },
+    };
+    const manyAiPositions: PositionItem[] = [
+      ...mockAiPositions,
+      { ...mockAiPositions[0], id: 3, symbol: 'XAUUSD', asset_type: 'GOLD', market_value_usd: 180, cost_basis_usd: 170, pnl_usd: 10, pnl_pct: 5.88 },
+      { ...mockAiPositions[0], id: 4, symbol: 'BTCUSDT', asset_type: 'CRYPTO_SPOT', market_value_usd: 120, cost_basis_usd: 115, pnl_usd: 5, pnl_pct: 4.35 },
+      { ...mockAiPositions[0], id: 5, symbol: 'THYAO.IS', asset_type: 'BIST_STOCK', market_value_usd: 95, cost_basis_usd: 90, pnl_usd: 5, pnl_pct: 5.56 },
+      { ...mockAiPositions[0], id: 6, symbol: 'TI2', asset_type: 'TEFAS_FUND', market_value_usd: 60, cost_basis_usd: 58, pnl_usd: 2, pnl_pct: 3.45 },
+    ];
+    vi.spyOn(apiClient, 'getDuelOverview').mockResolvedValue(overviewWithAlloc);
+    vi.spyOn(apiClient, 'getPositions').mockImplementation(async (_status, _asset, portfolioId) => {
+      return portfolioId === 'AI' ? manyAiPositions : mockUserPositions;
+    });
+
+    render(
+      <DuelArenaTab
+        onJumpMarkets={vi.fn()}
+        onActionSuccess={vi.fn()}
+        onActionError={vi.fn()}
+      />,
+    );
+
+    const aiCard = await screen.findByTestId('duel-card-ai');
+    await waitFor(() => {
+      expect(within(aiCard).getByText('NVDA')).toBeInTheDocument();
+    });
+
+    // Mini dağılım rozetleri
+    expect(within(aiCard).getByText('Altın %13.9')).toBeInTheDocument();
+    expect(within(aiCard).getByText('Hisseler %19.4')).toBeInTheDocument();
+    expect(within(aiCard).getByText('Faiz %41.7')).toBeInTheDocument();
+
+    // Yatırımlar ve Faiz kasaları doğrudan YZ kartında görünmeli
+    expect(within(aiCard).getByText('TRY Faiz %40')).toBeInTheDocument();
+    expect(within(aiCard).getByText('$300.00')).toBeInTheDocument();
+    expect(within(aiCard).getByText('₺10,500')).toBeInTheDocument();
+    expect(within(aiCard).getByText('$210.00')).toBeInTheDocument();
+
+    // 5 pozisyon + 2 faiz kasası = 7 kalem -> ilk 6 görünür, 7. (TI2, $60) gizli
+    expect(within(aiCard).queryByText('TI2')).not.toBeInTheDocument();
+    const expandBtn = within(aiCard).getByRole('button', { name: 'Tümünü Göster (7)' });
+    fireEvent.click(expandBtn);
+    expect(within(aiCard).getByText('TI2')).toBeInTheDocument();
+    expect(within(aiCard).getByRole('button', { name: 'Daralt' })).toBeInTheDocument();
+
+    // Kullanıcı kartında $0.20'lik USD faiz kasası (<= $0.50) filtrelenmiş olmalı
+    const userCard = screen.getByTestId('duel-card-user');
+    expect(within(userCard).getByText('TRY Faiz %40')).toBeInTheDocument();
+    expect(within(userCard).queryByText(/USD Faiz/)).not.toBeInTheDocument();
+  });
+
+  it('includes crypto_spot and commodities in AllocationBar so total reaches 100.0%', () => {
+    render(
+      <AllocationBar
+        allocation={[
+          { key: 'cash', label: 'Nakit', value_usd: 100, pct: 10 },
+          { key: 'options', label: 'Opsiyon', value_usd: 50, pct: 5 },
+          { key: 'crypto_spot', label: 'Kripto Spot', value_usd: 150, pct: 15 },
+          { key: 'gold', label: 'Altın', value_usd: 120, pct: 12 },
+          { key: 'commodities', label: 'Emtia', value_usd: 80, pct: 8 },
+          { key: 'stocks_us', label: 'ABD', value_usd: 200, pct: 20 },
+          { key: 'funds', label: 'TEFAS', value_usd: 100, pct: 10 },
+          { key: 'interest', label: 'Faiz', value_usd: 200, pct: 20 },
+        ]}
+        onJumpTab={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Kripto Spot')).toBeInTheDocument();
+    expect(screen.getByText('15.0%')).toBeInTheDocument();
+    expect(screen.getByText('Altın & Emtia')).toBeInTheDocument();
+    // gold (12%) + commodities (8%) = 20.0%
+    const goldButton = screen.getByRole('button', { name: /Altın & Emtia/i });
+    expect(goldButton).toHaveTextContent('20.0%');
   });
 });

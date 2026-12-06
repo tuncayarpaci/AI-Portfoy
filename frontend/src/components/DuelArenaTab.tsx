@@ -4,13 +4,16 @@ import type {
   AIConfig,
   AIDecisionLog,
   AIRiskProfile,
+  AllocationItem,
   DuelEquityCurveResponse,
   DuelOverviewResponse,
   EquityRange,
+  InterestAccount,
+  PortfolioId,
   PositionItem,
   QuickAllocateTemplate,
 } from '../types/api';
-import { formatPct, formatUsd } from '../utils/format';
+import { formatPct, formatTry, formatUsd } from '../utils/format';
 import { DuelEquityChart } from './DuelEquityChart';
 
 interface DuelArenaTabProps {
@@ -83,6 +86,123 @@ const ASSET_CLASS_LABELS: Record<string, string> = {
   INTEREST: 'Faiz',
 };
 
+const SHORT_ASSET_LABELS: Record<string, string> = {
+  OPTION: 'Kripto',
+  CRYPTO_SPOT: 'Kripto',
+  GOLD: 'Altın',
+  COMMODITY: 'Emtia',
+  US_STOCK: 'ABD',
+  BIST_STOCK: 'BIST',
+  TEFAS_FUND: 'TEFAS',
+  WORLD_STOCK: 'Dünya',
+  INTEREST: 'Faiz',
+};
+
+interface MiniAllocSegment {
+  id: string;
+  label: string;
+  color: string;
+  pct: number;
+}
+
+interface HoldingRow {
+  key: string;
+  kind: 'position' | 'interest';
+  symbol: string;
+  badge: string;
+  badgeCls: string;
+  valueUsd: number;
+  weightPct: number;
+  pnlUsd?: number;
+  pnlPct?: number;
+  localText?: string;
+}
+
+function buildMiniAllocation(allocation?: AllocationItem[]): MiniAllocSegment[] {
+  if (!Array.isArray(allocation) || allocation.length === 0) return [];
+  const byKey = new Map<string, number>();
+  for (const item of allocation) {
+    if (typeof item.pct === 'number' && Number.isFinite(item.pct) && item.pct > 0) {
+      byKey.set(item.key, (byKey.get(item.key) ?? 0) + item.pct);
+    }
+  }
+
+  const goldPct = byKey.get('gold') ?? 0;
+  const commoditiesPct = byKey.get('commodities') ?? 0;
+  const goldTotal = goldPct + commoditiesPct;
+  const stocksTotal =
+    (byKey.get('stocks_us') ?? 0) +
+    (byKey.get('stocks_bist') ?? 0) +
+    (byKey.get('stocks_world') ?? 0);
+  const cryptoTotal = (byKey.get('crypto_spot') ?? 0) + (byKey.get('options') ?? 0);
+  const tefasTotal = (byKey.get('funds') ?? 0) + (byKey.get('tefas_funds') ?? 0);
+  const interestTotal = byKey.get('interest') ?? 0;
+  const cashTotal = byKey.get('cash') ?? 0;
+
+  const grouped: MiniAllocSegment[] = [
+    {
+      id: 'gold',
+      label: goldPct === 0 && commoditiesPct > 0 ? 'Emtia' : 'Altın',
+      color: '#f59e0b',
+      pct: goldTotal,
+    },
+    { id: 'stocks', label: 'Hisseler', color: '#38bdf8', pct: stocksTotal },
+    { id: 'crypto', label: 'Kripto', color: '#22d3ee', pct: cryptoTotal },
+    { id: 'tefas', label: 'TEFAS', color: '#14b8a6', pct: tefasTotal },
+    { id: 'interest', label: 'Faiz', color: '#818cf8', pct: interestTotal },
+    { id: 'cash', label: 'Nakit', color: '#64748b', pct: cashTotal },
+  ];
+
+  return grouped.filter((seg) => seg.pct > 0);
+}
+
+function buildHoldingRows(
+  positions: PositionItem[],
+  interestAccounts: InterestAccount[],
+  equityUsd: number,
+): HoldingRow[] {
+  const safeEquity = equityUsd > 0 ? equityUsd : 0;
+  const rows: HoldingRow[] = [];
+
+  for (const pos of positions) {
+    const valueUsd = pos.market_value_usd ?? pos.cost_basis_usd ?? 0;
+    const weightPct = safeEquity > 0 ? (valueUsd / safeEquity) * 100 : 0;
+    rows.push({
+      key: `pos-${pos.portfolio_id ?? 'P'}-${pos.asset_type}-${pos.id}`,
+      kind: 'position',
+      symbol: pos.symbol,
+      badge: SHORT_ASSET_LABELS[pos.asset_type] ?? pos.asset_type,
+      badgeCls: 'pill-neutral',
+      valueUsd,
+      weightPct,
+      pnlUsd: pos.pnl_usd ?? 0,
+      pnlPct: pos.pnl_pct ?? 0,
+    });
+  }
+
+  for (const acc of interestAccounts) {
+    if (!Number.isFinite(acc.total_usd) || acc.total_usd <= 0.5) continue;
+    const rateStr = Number(acc.annual_rate_pct.toFixed(1)).toString();
+    const weightPct = safeEquity > 0 ? (acc.total_usd / safeEquity) * 100 : 0;
+    rows.push({
+      key: `int-${acc.currency}`,
+      kind: 'interest',
+      symbol: `${acc.currency} Faiz %${rateStr}`,
+      badge: 'Faiz',
+      badgeCls: 'pill-indigo',
+      valueUsd: acc.total_usd,
+      weightPct,
+      localText:
+        acc.currency === 'TRY'
+          ? formatTry(acc.total_local, { decimals: 0 })
+          : formatUsd(acc.total_local),
+    });
+  }
+
+  rows.sort((a, b) => b.valueUsd - a.valueUsd);
+  return rows;
+}
+
 const ACTION_LABELS: Record<string, { label: string; pill: string }> = {
   SPOT_BUY: { label: 'ALIM', pill: 'pill-live' },
   SPOT_SELL: { label: 'SATIM', pill: 'pill-rose' },
@@ -144,6 +264,10 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
   const [decisions, setDecisions] = useState<AIDecisionLog[]>([]);
   const [userPositions, setUserPositions] = useState<PositionItem[]>([]);
   const [aiPositions, setAiPositions] = useState<PositionItem[]>([]);
+  const [userInterest, setUserInterest] = useState<InterestAccount[]>([]);
+  const [aiInterest, setAiInterest] = useState<InterestAccount[]>([]);
+  const [userHoldingsExpanded, setUserHoldingsExpanded] = useState(false);
+  const [aiHoldingsExpanded, setAiHoldingsExpanded] = useState(false);
   const [aiConfig, setAiConfig] = useState<AIConfig>({
     enabled: false,
     risk_profile: 'BALANCED',
@@ -166,6 +290,8 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
         apiClient.getAiDecisions(15),
         apiClient.getPositions('open', 'all', 'USER'),
         apiClient.getPositions('open', 'all', 'AI'),
+        apiClient.getInterestAccounts('USER'),
+        apiClient.getInterestAccounts('AI'),
       ]);
 
       if (results[0].status === 'fulfilled') {
@@ -192,6 +318,16 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
       }
       if (results[4].status === 'fulfilled') {
         setAiPositions(results[4].value);
+      }
+      if (results[5].status === 'fulfilled') {
+        setUserInterest(results[5].value?.accounts ?? []);
+      } else {
+        setUserInterest([]);
+      }
+      if (results[6].status === 'fulfilled') {
+        setAiInterest(results[6].value?.accounts ?? []);
+      } else {
+        setAiInterest([]);
       }
       setLoading(false);
     },
@@ -347,6 +483,115 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
     aiConfig.model_name ?? decisions[0]?.model_name,
   );
 
+  const renderHoldingsDetails = (
+    portfolioId: PortfolioId,
+    allocation: AllocationItem[] | undefined,
+    positions: PositionItem[],
+    interestAccounts: InterestAccount[],
+    equityUsd: number,
+    expanded: boolean,
+    onToggleExpand: () => void,
+    emptyText: string,
+  ) => {
+    const miniAlloc = buildMiniAllocation(allocation);
+    const rows = buildHoldingRows(positions, interestAccounts, equityUsd);
+    const visibleRows = expanded ? rows : rows.slice(0, 6);
+    const hasMore = rows.length > 6;
+
+    return (
+      <div className="duel-holdings-section" aria-label="Yatırım Ayrıntıları">
+        <div className="duel-holdings-head">
+          <span className="duel-holdings-title">Yatırım Ayrıntıları</span>
+          <span className="duel-holdings-count mono">{rows.length} Kalem</span>
+        </div>
+
+        {miniAlloc.length > 0 && (
+          <div className="duel-mini-alloc">
+            <div
+              className="duel-mini-bar"
+              role="img"
+              aria-label={miniAlloc.map((s) => `${s.label} %${s.pct.toFixed(1)}`).join(', ')}
+            >
+              {miniAlloc.map((seg) => (
+                <div
+                  key={seg.id}
+                  className="duel-mini-seg"
+                  style={{ width: `${Math.max(seg.pct, 1)}%`, background: seg.color }}
+                  title={`${seg.label} %${seg.pct.toFixed(1)}`}
+                />
+              ))}
+            </div>
+            <div className="duel-mini-badges">
+              {miniAlloc.map((seg) => (
+                <span key={seg.id} className="duel-mini-badge mono">
+                  <span className="dot" style={{ background: seg.color }} aria-hidden="true" />
+                  <span>
+                    {seg.label} %{seg.pct.toFixed(1)}
+                  </span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {rows.length === 0 ? (
+          <div className="duel-holdings-empty">{emptyText}</div>
+        ) : (
+          <div className="duel-holdings-table-wrap">
+            <table className="duel-holdings-table">
+              <thead>
+                <tr>
+                  <th>Varlık</th>
+                  <th className="num">Değer</th>
+                  <th className="num">Ağırlık</th>
+                  <th className="num">K/Z • Tutar</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleRows.map((row) => {
+                  const pnl = row.pnlUsd ?? 0;
+                  const pnlPct = row.pnlPct ?? 0;
+                  return (
+                    <tr key={`${portfolioId}-${row.key}`}>
+                      <td>
+                        <div className="duel-holding-symbol-cell">
+                          <strong className="mono">{row.symbol}</strong>
+                          <span className={`duel-type-badge ${row.badgeCls}`}>{row.badge}</span>
+                        </div>
+                      </td>
+                      <td className="num mono">{formatUsd(row.valueUsd)}</td>
+                      <td className="num mono">{formatPct(row.weightPct, { decimals: 1 })}</td>
+                      {row.kind === 'interest' ? (
+                        <td className="num mono duel-holding-local">{row.localText}</td>
+                      ) : (
+                        <td className={`num mono ${pnl > 0 ? 'pos' : pnl < 0 ? 'neg' : ''}`}>
+                          <span>{formatUsd(pnl, { signed: true })}</span>{' '}
+                          <span className="duel-holding-pct">
+                            ({formatPct(pnlPct, { signed: true, decimals: 1 })})
+                          </span>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+
+            {hasMore && (
+              <button
+                type="button"
+                className="duel-expand-btn"
+                onClick={onToggleExpand}
+              >
+                {expanded ? 'Daralt' : `Tümünü Göster (${rows.length})`}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const renderPositionTable = (
     title: string,
     positions: PositionItem[],
@@ -408,7 +653,7 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
       {/* 1. Skor & Liderlik Bandı */}
       <div className="duel-scoreboard" aria-label="Portföy Yarışı Skor Tablosu">
         {/* Sol Kart: Senin Portföyün */}
-        <article className="duel-card duel-card-user">
+        <article className="duel-card duel-card-user" data-testid="duel-card-user">
           <div className="duel-card-head">
             <h2 className="duel-card-title">
               <span className="duel-legend-dot" style={{ background: '#10b981' }} aria-hidden="true" />
@@ -457,6 +702,17 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
               </div>
             </div>
           </div>
+
+          {renderHoldingsDetails(
+            'USER',
+            userSnap.allocation,
+            userPositions,
+            userInterest,
+            userSnap.equity_usd,
+            userHoldingsExpanded,
+            () => setUserHoldingsExpanded((prev) => !prev),
+            'Açık yatırım yok — tüm bakiye nakitte.',
+          )}
         </article>
 
         {/* Orta Kart: Liderlik & Fark Rozeti */}
@@ -476,7 +732,7 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
         </div>
 
         {/* Sağ Kart: Yapay Zekâ Portföyü */}
-        <article className="duel-card duel-card-ai">
+        <article className="duel-card duel-card-ai" data-testid="duel-card-ai">
           <div className="duel-card-head">
             <h2 className="duel-card-title">
               <span className="duel-legend-dot" style={{ background: '#8b5cf6' }} aria-hidden="true" />
@@ -526,6 +782,29 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
               </div>
             </div>
           </div>
+
+          {renderHoldingsDetails(
+            'AI',
+            aiSnap.allocation,
+            aiPositions,
+            aiInterest,
+            aiSnap.equity_usd,
+            aiHoldingsExpanded,
+            () => setAiHoldingsExpanded((prev) => !prev),
+            'Yapay Zekâ henüz yatırım açmadı — "YZ Karar Turu Çalıştır" ile başlat.',
+          )}
+
+          {decisions[0] && (
+            <div className="duel-ai-last-decision" aria-label="Son Yapay Zekâ Kararı">
+              <div className="duel-ai-last-head">
+                <span className="duel-ai-last-label">Son YZ Kararı</span>
+                <span className="mono duel-ai-last-time">
+                  {formatDecisionTime(decisions[0].created_at ?? aiConfig.last_run_at)}
+                </span>
+              </div>
+              <p className="duel-ai-last-summary">{decisions[0].summary_tr}</p>
+            </div>
+          )}
         </article>
       </div>
 
