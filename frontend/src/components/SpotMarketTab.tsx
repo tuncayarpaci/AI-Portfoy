@@ -1,0 +1,518 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { apiClient, ApiError } from '../api/client';
+import type { MarketTick, PositionItem, SpotStockItem, SpotWatchlistResponse } from '../types/api';
+import { formatPct, formatTry, formatUsd } from '../utils/format';
+import { SpotOrderModal, type SpotOrderTarget } from './SpotOrderModal';
+import { SvgSparkline } from './SvgSparkline';
+
+interface SpotMarketTabProps {
+  tick: MarketTick | null;
+  openPositions: PositionItem[];
+  cashUsd: number;
+  spotFeePct: number;
+  onTradeSuccess: (message: string) => void;
+  onTradeError: (message: string) => void;
+}
+
+type MarketFilter =
+  | 'all'
+  | 'BIST_STOCK'
+  | 'US_STOCK'
+  | 'WORLD_STOCK'
+  | 'CRYPTO_SPOT'
+  | 'GOLD_COMMODITY';
+
+function resolveStockCategory(st: SpotStockItem): Exclude<MarketFilter, 'all'> {
+  const assetType = (st.asset_type ?? '').toUpperCase();
+  const market = (st.market ?? '').toUpperCase();
+  if (assetType === 'BIST_STOCK' || market === 'BIST') return 'BIST_STOCK';
+  if (assetType === 'WORLD_STOCK' || market === 'WORLD') return 'WORLD_STOCK';
+  if (assetType === 'CRYPTO_SPOT' || market === 'CRYPTO_SPOT' || market === 'CRYPTO') {
+    return 'CRYPTO_SPOT';
+  }
+  if (
+    assetType === 'GOLD' ||
+    assetType === 'COMMODITY' ||
+    market === 'GOLD' ||
+    market === 'COMMODITY'
+  ) {
+    return 'GOLD_COMMODITY';
+  }
+  return 'US_STOCK';
+}
+
+function getCategoryBadge(cat: Exclude<MarketFilter, 'all'>): { label: string; cls: string } {
+  switch (cat) {
+    case 'BIST_STOCK':
+      return { label: 'BIST', cls: 'pill-amber' };
+    case 'WORLD_STOCK':
+      return { label: 'Dünya', cls: 'pill-indigo' };
+    case 'CRYPTO_SPOT':
+      return { label: 'Kripto Spot', cls: 'pill-live' };
+    case 'GOLD_COMMODITY':
+      return { label: 'Emtia', cls: 'pill-amber' };
+    default:
+      return { label: 'ABD', cls: 'pill-sky' };
+  }
+}
+
+export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
+  tick,
+  openPositions,
+  cashUsd,
+  spotFeePct,
+  onTradeSuccess,
+  onTradeError,
+}) => {
+  const [watchlist, setWatchlist] = useState<SpotWatchlistResponse | null>(null);
+  const [marketFilter, setMarketFilter] = useState<MarketFilter>('all');
+  const [newSymbol, setNewSymbol] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [orderTarget, setOrderTarget] = useState<SpotOrderTarget | null>(null);
+
+  const loadWatchlist = useCallback(async () => {
+    try {
+      const data = await apiClient.getSpotWatchlist();
+      setWatchlist(data);
+    } catch {
+      // Mevcut listeyi koru
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadWatchlist();
+    const id = window.setInterval(() => {
+      void loadWatchlist();
+    }, 30000);
+    return () => window.clearInterval(id);
+  }, [loadWatchlist]);
+
+  const usdTry = tick?.usd_try ?? watchlist?.usd_try_rate ?? 35.6;
+
+  const gramPriceTry = tick?.gold?.gram_try ?? watchlist?.gold?.gram?.price_try ?? 0;
+  const gramPriceUsd = tick?.gold?.gram_usd ?? watchlist?.gold?.gram?.price_usd ?? 0;
+  const gramChange = tick?.gold?.change_24h_pct ?? watchlist?.gold?.gram?.change_24h_pct ?? 0;
+  const gramSource = watchlist?.gold?.gram?.source ?? 'Binance 7/24: PAXG×USDTTRY';
+
+  const onsPriceUsd = tick?.gold?.ons_usd ?? watchlist?.gold?.ons?.price_usd ?? 0;
+  const onsChange = tick?.gold?.change_24h_pct ?? watchlist?.gold?.ons?.change_24h_pct ?? 0;
+  const onsSource = watchlist?.gold?.ons?.source ?? 'Binance 7/24: PAXGUSDT';
+  const onsYahooRef = watchlist?.gold?.ons?.ref_yahoo_usd ?? null;
+
+  const getHeldQty = (symbol: string) => {
+    const pos = openPositions.find((p) => p.symbol === symbol && p.status === 'OPEN');
+    return pos?.quantity ?? 0;
+  };
+
+  const gramHeld = getHeldQty('XAUTRY_GR');
+  const onsHeld = getHeldQty('XAUUSD');
+
+  const stocks: SpotStockItem[] = watchlist?.assets
+    ? watchlist.assets.filter(
+        (a) =>
+          (a.asset_type ?? '').toUpperCase() !== 'GOLD' &&
+          a.symbol !== 'XAUUSD' &&
+          a.symbol !== 'XAUTRY_GR',
+      )
+    : [...(watchlist?.stocks ?? []), ...(watchlist?.crypto ?? [])];
+  const bistCount = stocks.filter((s) => resolveStockCategory(s) === 'BIST_STOCK').length;
+  const usCount = stocks.filter((s) => resolveStockCategory(s) === 'US_STOCK').length;
+  const worldCount = stocks.filter((s) => resolveStockCategory(s) === 'WORLD_STOCK').length;
+  const cryptoSpotCount = stocks.filter((s) => resolveStockCategory(s) === 'CRYPTO_SPOT').length;
+  const commodityCount = stocks.filter((s) => resolveStockCategory(s) === 'GOLD_COMMODITY').length;
+  const filteredStocks =
+    marketFilter === 'all'
+      ? stocks
+      : stocks.filter((s) => resolveStockCategory(s) === marketFilter);
+  const showGoldCards = marketFilter === 'all' || marketFilter === 'GOLD_COMMODITY';
+
+  const handleAddSymbol = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = newSymbol.trim().toUpperCase();
+    if (!clean) return;
+    setAdding(true);
+    try {
+      const added = await apiClient.addWatchlistSymbol(clean);
+      setNewSymbol('');
+      onTradeSuccess(`${added.symbol} (${added.display_name}) izleme listesine eklendi`);
+      await loadWatchlist();
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : 'Sembol eklenemedi';
+      onTradeError(msg);
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  const handleRemoveSymbol = async (symbol: string) => {
+    try {
+      await apiClient.removeWatchlistSymbol(symbol);
+      onTradeSuccess(`${symbol} izleme listesinden kaldırıldı`);
+      await loadWatchlist();
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : 'Sembol kaldırılamadı';
+      onTradeError(msg);
+    }
+  };
+
+  return (
+    <section role="tabpanel" id="panel-spot" aria-label="Çoklu Varlık Piyasaları">
+      {showGoldCards && (
+        <div className="spot-top-grid">
+        {/* Gram Altın */}
+        <article className="gold-card">
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
+              <span className="pill pill-amber">{gramSource}</span>
+            </div>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Gram Altın (XAUTRY_GR / TRY)</div>
+            <div className="kpi-value" style={{ margin: '4px 0' }}>
+              {formatTry(gramPriceTry)}{' '}
+              <span className={`${gramChange >= 0 ? 'pos' : 'neg'} mono`} style={{ fontSize: 14 }}>
+                {formatPct(gramChange, { signed: true })}
+              </span>
+            </div>
+            <div className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              USD: {formatUsd(gramPriceUsd)} • Portföyde: {gramHeld.toFixed(3)} gr
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              className="btn btn-auto"
+              onClick={() =>
+                setOrderTarget({
+                  symbol: 'XAUTRY_GR',
+                  displayName: 'Gram Altın (HAS / TRY)',
+                  currency: 'TRY',
+                  priceLocal: gramPriceTry,
+                  priceUsd: gramPriceUsd,
+                  fxRate: usdTry,
+                  marketOpen: true,
+                  stale: false,
+                  heldQuantity: gramHeld,
+                  initialAction: 'BUY',
+                })
+              }
+            >
+              PAPER AL
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={gramHeld <= 0}
+              onClick={() =>
+                setOrderTarget({
+                  symbol: 'XAUTRY_GR',
+                  displayName: 'Gram Altın (HAS / TRY)',
+                  currency: 'TRY',
+                  priceLocal: gramPriceTry,
+                  priceUsd: gramPriceUsd,
+                  fxRate: usdTry,
+                  marketOpen: true,
+                  stale: false,
+                  heldQuantity: gramHeld,
+                  initialAction: 'SELL',
+                })
+              }
+            >
+              SAT
+            </button>
+          </div>
+        </article>
+
+        {/* Ons Altın */}
+        <article className="gold-card" style={{ borderColor: 'var(--border)', background: 'var(--bg-surface)' }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
+              <span className="pill pill-live">{onsSource}</span>
+              {typeof onsYahooRef === 'number' && onsYahooRef > 0 && (
+                <span className="pill pill-neutral mono">Yahoo GC=F: {formatUsd(onsYahooRef)}</span>
+              )}
+            </div>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Ons Altın (XAUUSD / USD)</div>
+            <div className="kpi-value" style={{ margin: '4px 0' }}>
+              {formatUsd(onsPriceUsd)}{' '}
+              <span className={`${onsChange >= 0 ? 'pos' : 'neg'} mono`} style={{ fontSize: 14 }}>
+                {formatPct(onsChange, { signed: true })}
+              </span>
+            </div>
+            <div className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              Formül: (PAXGUSDT / 31.1034768) × USDTTRY • Portföyde: {onsHeld.toFixed(4)} oz
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              className="btn btn-auto"
+              onClick={() =>
+                setOrderTarget({
+                  symbol: 'XAUUSD',
+                  displayName: 'Ons Altın (XAU / USD)',
+                  currency: 'USD',
+                  priceLocal: onsPriceUsd,
+                  priceUsd: onsPriceUsd,
+                  fxRate: 1,
+                  marketOpen: true,
+                  stale: false,
+                  heldQuantity: onsHeld,
+                  initialAction: 'BUY',
+                })
+              }
+            >
+              PAPER AL
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={onsHeld <= 0}
+              onClick={() =>
+                setOrderTarget({
+                  symbol: 'XAUUSD',
+                  displayName: 'Ons Altın (XAU / USD)',
+                  currency: 'USD',
+                  priceLocal: onsPriceUsd,
+                  priceUsd: onsPriceUsd,
+                  fxRate: 1,
+                  marketOpen: true,
+                  stale: false,
+                  heldQuantity: onsHeld,
+                  initialAction: 'SELL',
+                })
+              }
+            >
+              SAT
+            </button>
+          </div>
+        </article>
+        </div>
+      )}
+
+      {/* Çoklu Varlık Piyasa İzleme Tablosu */}
+      <div className="panel-card">
+        <div className="panel-header">
+          <h2 className="panel-title">Çoklu Varlık Piyasaları</h2>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div className="filter-chips" role="group" aria-label="Piyasa filtresi">
+              <button
+                type="button"
+                className={`chip ${marketFilter === 'all' ? 'active' : ''}`}
+                aria-pressed={marketFilter === 'all'}
+                onClick={() => setMarketFilter('all')}
+              >
+                Tümü ({stocks.length})
+              </button>
+              <button
+                type="button"
+                className={`chip ${marketFilter === 'BIST_STOCK' ? 'active' : ''}`}
+                aria-pressed={marketFilter === 'BIST_STOCK'}
+                onClick={() => setMarketFilter('BIST_STOCK')}
+              >
+                BIST ({bistCount})
+              </button>
+              <button
+                type="button"
+                className={`chip ${marketFilter === 'US_STOCK' ? 'active' : ''}`}
+                aria-pressed={marketFilter === 'US_STOCK'}
+                onClick={() => setMarketFilter('US_STOCK')}
+              >
+                ABD ({usCount})
+              </button>
+              <button
+                type="button"
+                className={`chip ${marketFilter === 'WORLD_STOCK' ? 'active' : ''}`}
+                aria-pressed={marketFilter === 'WORLD_STOCK'}
+                onClick={() => setMarketFilter('WORLD_STOCK')}
+              >
+                Dünya Borsaları ({worldCount})
+              </button>
+              <button
+                type="button"
+                className={`chip ${marketFilter === 'CRYPTO_SPOT' ? 'active' : ''}`}
+                aria-pressed={marketFilter === 'CRYPTO_SPOT'}
+                onClick={() => setMarketFilter('CRYPTO_SPOT')}
+              >
+                Kripto Spot ({cryptoSpotCount})
+              </button>
+              <button
+                type="button"
+                className={`chip ${marketFilter === 'GOLD_COMMODITY' ? 'active' : ''}`}
+                aria-pressed={marketFilter === 'GOLD_COMMODITY'}
+                onClick={() => setMarketFilter('GOLD_COMMODITY')}
+              >
+                Altın &amp; Emtia ({commodityCount + 2})
+              </button>
+            </div>
+
+            <form onSubmit={handleAddSymbol} style={{ display: 'flex', gap: 6 }}>
+              <input
+                type="text"
+                placeholder="Örn: GOOGL, KCHOL.IS, SLV"
+                aria-label="Yeni sembol ekle"
+                value={newSymbol}
+                onChange={(e) => setNewSymbol(e.target.value)}
+                style={{
+                  minHeight: 34,
+                  width: 170,
+                  padding: '0 10px',
+                  borderRadius: 8,
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg-canvas)',
+                  color: 'var(--text-primary)',
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: 12,
+                }}
+              />
+              <button type="submit" className="btn" style={{ minHeight: 34, fontSize: 12 }} disabled={adding}>
+                {adding ? 'Ekleniyor...' : '+ Sembol Ekle'}
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Sembol</th>
+                <th>Piyasa</th>
+                <th className="num">Son Fiyat</th>
+                <th className="num">USD Karşılığı</th>
+                <th className="num">Günlük %</th>
+                <th>Trend</th>
+                <th>Veri Tazeliği</th>
+                <th className="num">İşlem</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredStocks.length === 0 ? (
+                <tr>
+                  <td colSpan={8} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 20 }}>
+                    Gösterilecek hisse bulunamadı.
+                  </td>
+                </tr>
+              ) : (
+                filteredStocks.map((st) => {
+                  const held = getHeldQty(st.symbol);
+                  const category = resolveStockCategory(st);
+                  const badge = getCategoryBadge(category);
+                  const freshnessLabel = st.stale
+                    ? 'Gecikmeli (Önbellek)'
+                    : !st.market_open
+                      ? 'Önbellek (Piyasa Kapalı)'
+                      : category === 'CRYPTO_SPOT'
+                        ? 'Binance • 7/24'
+                        : typeof st.fetched_age_sec === 'number'
+                          ? `Yahoo • ${st.fetched_age_sec}s önce`
+                          : 'Yahoo • Güncel';
+                  return (
+                    <tr key={st.symbol}>
+                      <td>
+                        <strong>{st.symbol}</strong>{' '}
+                        <span style={{ color: 'var(--text-secondary)' }}>{st.display_name}</span>
+                      </td>
+                      <td>
+                        <span className={`pill ${badge.cls}`}>{badge.label}</span>
+                      </td>
+                      <td className="num mono">
+                        {st.currency === 'TRY' ? formatTry(st.price_local) : formatUsd(st.price_local)}
+                      </td>
+                      <td className="num mono">{formatUsd(st.price_usd)}</td>
+                      <td className={`num mono ${st.change_pct >= 0 ? 'pos' : 'neg'}`}>
+                        {formatPct(st.change_pct, { signed: true })}
+                      </td>
+                      <td>
+                        <div style={{ width: 78, height: 22 }}>
+                          <SvgSparkline
+                            points={st.sparkline}
+                            width={78}
+                            height={22}
+                            positive={st.change_pct >= 0}
+                            strokeWidth={1.8}
+                          />
+                        </div>
+                      </td>
+                      <td>
+                        <span
+                          className={`pill ${st.stale || !st.market_open ? 'pill-amber' : 'pill-neutral'} mono`}
+                        >
+                          {freshnessLabel}
+                        </span>
+                      </td>
+                      <td className="num">
+                        <div style={{ display: 'inline-flex', gap: 6 }}>
+                          <button
+                            type="button"
+                            className="mini-btn mini-btn-buy"
+                            onClick={() =>
+                              setOrderTarget({
+                                symbol: st.symbol,
+                                displayName: st.display_name,
+                                currency: st.currency,
+                                priceLocal: st.price_local,
+                                priceUsd: st.price_usd,
+                                fxRate: usdTry,
+                                marketOpen: st.market_open,
+                                stale: st.stale,
+                                heldQuantity: held,
+                                initialAction: 'BUY',
+                              })
+                            }
+                          >
+                            AL
+                          </button>
+                          <button
+                            type="button"
+                            className="mini-btn mini-btn-sell"
+                            disabled={held <= 0}
+                            onClick={() =>
+                              setOrderTarget({
+                                symbol: st.symbol,
+                                displayName: st.display_name,
+                                currency: st.currency,
+                                priceLocal: st.price_local,
+                                priceUsd: st.price_usd,
+                                fxRate: usdTry,
+                                marketOpen: st.market_open,
+                                stale: st.stale,
+                                heldQuantity: held,
+                                initialAction: 'SELL',
+                              })
+                            }
+                          >
+                            SAT
+                          </button>
+                          <button
+                            type="button"
+                            className="mini-btn mini-btn-neutral"
+                            title={`${st.symbol} kaldır`}
+                            aria-label={`${st.symbol} izleme listesinden kaldır`}
+                            onClick={() => void handleRemoveSymbol(st.symbol)}
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <SpotOrderModal
+        target={orderTarget}
+        cashUsd={cashUsd}
+        spotFeePct={spotFeePct}
+        onClose={() => setOrderTarget(null)}
+        onSuccess={(msg) => {
+          onTradeSuccess(msg);
+          void loadWatchlist();
+        }}
+        onError={onTradeError}
+      />
+    </section>
+  );
+};

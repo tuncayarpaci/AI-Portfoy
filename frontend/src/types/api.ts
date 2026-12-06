@@ -1,0 +1,445 @@
+export type TabId = 'arena' | 'spot' | 'vault' | 'crypto' | 'backtest';
+export type EquityRange = '1d' | '7d' | '30d' | 'all';
+export type PortfolioId = 'USER' | 'AI';
+export type ResetScope = 'BOTH' | 'USER' | 'AI';
+export type AssetType =
+  | 'OPTION'
+  | 'GOLD'
+  | 'COMMODITY'
+  | 'US_STOCK'
+  | 'BIST_STOCK'
+  | 'WORLD_STOCK'
+  | 'CRYPTO_SPOT'
+  | 'INTEREST';
+export type AIRiskProfile = 'CONSERVATIVE' | 'BALANCED' | 'AGGRESSIVE';
+export type MarketRegime = 'RISK_ON' | 'NEUTRAL' | 'RISK_OFF';
+export type QuickAllocateTemplate =
+  | 'BALANCED_TR_GLOBAL'
+  | 'AGGRESSIVE_CRYPTO_TECH'
+  | 'DEFENSIVE_GOLD_FAIZ';
+
+export interface HealthResponse {
+  status: string;
+  uptime_sec: number;
+  db: { ok: boolean; journal_mode: string };
+  binance_ws: { connected: boolean; last_msg_age_ms: number; reconnect_count: number };
+  yahoo_feed: { cached_symbols: number; rate_limited: boolean };
+}
+
+export interface AllocationItem {
+  key: 'cash' | 'options' | 'gold' | 'stocks_us' | 'stocks_bist' | 'interest' | string;
+  label: string;
+  value_usd: number;
+  pct: number;
+}
+
+export interface WinRateSummary {
+  pct: number;
+  wins: number;
+  losses: number;
+  total_closed: number;
+  open_count: number;
+}
+
+export interface RiskShieldSummary {
+  auto_trade_enabled: boolean;
+  open_positions: number;
+  max_open_positions: number;
+  window_risk_used_usd: number;
+  max_window_risk_usd: number;
+  kelly_fraction: number;
+  max_spread_pct?: number;
+}
+
+export interface PortfolioSummary {
+  equity_usd: number;
+  equity_try: number;
+  cash_usd: number;
+  initial_balance_usd: number;
+  total_return_usd: number;
+  total_return_pct: number;
+  realized_pnl_usd: number;
+  unrealized_pnl_usd: number;
+  usd_try_rate: number;
+  win_rate: WinRateSummary;
+  allocation: AllocationItem[];
+  risk_shield: RiskShieldSummary;
+}
+
+export interface PortfolioSettings {
+  initial_balance_usd: number;
+  cash_usd?: number;
+  auto_trade_enabled?: boolean;
+  max_open_positions: number;
+  max_window_risk_usd: number;
+  min_edge_bps: number;
+  max_spread_pct: number;
+  tp_pct: number;
+  sl_pct: number;
+  spot_fee_pct: number;
+  kelly_fraction: number;
+  default_trade_usd: number;
+  updated_at?: string;
+}
+
+export interface EquityPoint {
+  time: number; // Unix seconds (UTCTimestamp)
+  value: number;
+  phase?: 'IS' | 'OOS';
+}
+
+export interface EquityCurveResponse {
+  range: EquityRange;
+  points: EquityPoint[];
+}
+
+export interface PositionItem {
+  id: number;
+  portfolio_id?: PortfolioId;
+  asset_type: AssetType;
+  symbol: string;
+  side: 'UP' | 'DOWN' | 'LONG';
+  currency: 'USD' | 'TRY';
+  quantity: number;
+  entry_price: number;
+  mark_price?: number;
+  cost_basis_usd: number;
+  market_value_usd?: number;
+  pnl_usd?: number;
+  pnl_pct?: number;
+  strike_price?: number | null;
+  window_end_ms?: number | null;
+  status: 'OPEN' | 'CLOSED' | 'SETTLED';
+  is_auto?: boolean;
+  opened_at: string;
+  closed_at?: string | null;
+  close_reason?: string | null;
+}
+
+export interface TradeItem {
+  id: number;
+  portfolio_id?: PortfolioId;
+  asset_type: AssetType;
+  symbol: string;
+  action: string;
+  side: string;
+  currency: 'USD' | 'TRY';
+  quantity: number;
+  price_local: number;
+  fx_rate: number;
+  gross_usd: number;
+  fee_usd: number;
+  realized_pnl_usd: number;
+  close_reason?: string | null;
+  created_at: string;
+}
+
+export interface OptionClob {
+  up_bid: number;
+  up_ask: number;
+  dn_bid: number;
+  dn_ask: number;
+  spread: number;
+}
+
+export interface OptionMicro {
+  cvd_1m_usd: number;
+  obi: number;
+  mom_15s_bps: number;
+  vol_1s_bps: number;
+  sigma_annual: number;
+}
+
+export interface OptionSignal {
+  direction: 'UP' | 'DOWN' | 'NONE';
+  net_edge_bps: number;
+  kelly_stake_usd: number;
+  shield_ok: boolean;
+  shield_reason: string | null;
+}
+
+export interface OptionCoinSnapshot {
+  price: number;
+  strike: number;
+  diff_bps: number;
+  bs_p_up: number;
+  model_p_up: number;
+  model_p_dn: number;
+  clob: OptionClob;
+  micro: OptionMicro;
+  signal: OptionSignal;
+  sparkline: number[];
+}
+
+export interface MarketTick {
+  type: 'market_tick';
+  ts_ms: number;
+  ws_latency_ms: number;
+  binance_connected: boolean;
+  usd_try: number;
+  gold: {
+    ons_usd: number;
+    gram_try: number;
+    gram_usd: number;
+    change_24h_pct: number;
+  };
+  window: {
+    start_ms: number;
+    end_ms: number;
+    tau_sec: number;
+  };
+  options: Record<string, OptionCoinSnapshot>;
+  portfolio?: PortfolioSummary;
+}
+
+export interface OptionOrderRequest {
+  symbol: string;
+  side: 'UP' | 'DOWN';
+  stake_usd?: number | null;
+  use_kelly?: boolean;
+}
+
+export interface OptionOrderResponse {
+  position_id: number;
+  symbol: string;
+  side: 'UP' | 'DOWN';
+  strike_price: number;
+  entry_price: number;
+  quantity: number;
+  stake_usd: number;
+  window_end_ms: number;
+  cash_after_usd: number;
+}
+
+export interface OptionCloseResponse {
+  position_id: number;
+  close_price: number;
+  proceeds_usd: number;
+  realized_pnl_usd: number;
+  close_reason: string;
+  cash_after_usd: number;
+}
+
+export interface SpotGoldOns {
+  symbol: string;
+  price_usd: number;
+  change_24h_pct: number;
+  source: string;
+  ref_yahoo_usd?: number | null;
+}
+
+export interface SpotGoldGram {
+  symbol: string;
+  price_try: number;
+  price_usd: number;
+  change_24h_pct: number;
+  source: string;
+}
+
+export type SpotMarketCode =
+  | 'US'
+  | 'BIST'
+  | 'WORLD'
+  | 'CRYPTO_SPOT'
+  | 'COMMODITY'
+  | 'GOLD'
+  | string;
+
+export interface SpotStockItem {
+  symbol: string;
+  market: SpotMarketCode;
+  asset_type?: AssetType | string;
+  display_name: string;
+  currency: 'USD' | 'TRY';
+  price_local: number;
+  price_usd: number;
+  change_pct: number;
+  sparkline: number[];
+  market_open: boolean;
+  stale: boolean;
+  fetched_age_sec?: number;
+  last_fetched_at?: string | null;
+}
+
+export interface SpotWatchlistResponse {
+  usd_try_rate: number;
+  gold: {
+    ons: SpotGoldOns;
+    gram: SpotGoldGram;
+  };
+  stocks: SpotStockItem[];
+  crypto?: SpotStockItem[];
+  assets?: SpotStockItem[];
+}
+
+export interface SpotOrderRequest {
+  symbol: string;
+  action: 'BUY' | 'SELL';
+  amount_usd?: number | null;
+  quantity?: number | null;
+}
+
+export interface SpotOrderResponse {
+  trade_id: number;
+  position_id: number;
+  symbol: string;
+  action: 'BUY' | 'SELL';
+  currency: 'USD' | 'TRY';
+  quantity: number;
+  exec_price_local: number;
+  fx_rate: number;
+  gross_usd: number;
+  fee_usd: number;
+  avg_entry_price_local: number;
+  realized_pnl_usd: number;
+  cash_after_usd: number;
+  market_closed_warning: boolean;
+}
+
+export interface InterestAccount {
+  currency: 'USD' | 'TRY';
+  principal_local: number;
+  accrued_interest_local: number;
+  total_local: number;
+  total_usd: number;
+  annual_rate_pct: number;
+  daily_yield_local: number;
+  last_accrual_date?: string;
+}
+
+export interface InterestLedgerItem {
+  id: number;
+  currency: 'USD' | 'TRY';
+  entry_type: string;
+  amount_local: number;
+  amount_usd: number;
+  fx_rate: number;
+  rate_pct?: number | null;
+  accrual_date: string;
+  is_simulated: boolean | number;
+  note?: string | null;
+  created_at: string;
+}
+
+export interface InterestAccountsResponse {
+  usd_try_rate: number;
+  accounts: InterestAccount[];
+  recent_ledger: InterestLedgerItem[];
+}
+
+export interface BacktestMetrics {
+  trades: number;
+  win_rate_pct: number;
+  net_pnl_usd: number;
+  net_return_pct: number;
+  max_drawdown_pct: number;
+  sharpe: number;
+}
+
+export interface BacktestRunRequest {
+  symbol: string;
+  interval?: '1m' | '5m';
+  days: number;
+  initial_balance_usd: number;
+  min_edge_bps: number;
+  kelly_fraction: number;
+}
+
+export interface BacktestRunResponse {
+  run_id: number;
+  symbol: string;
+  days: number;
+  candles_used: number;
+  in_sample: BacktestMetrics;
+  out_of_sample: BacktestMetrics;
+  equity_curve: EquityPoint[];
+  created_at?: string;
+}
+
+export interface BacktestRunSummary {
+  id: number;
+  symbol: string;
+  days: number;
+  initial_balance_usd: number;
+  min_edge_bps: number;
+  kelly_fraction: number;
+  in_sample: BacktestMetrics;
+  out_of_sample: BacktestMetrics;
+  created_at: string;
+}
+
+export interface AIConfig {
+  enabled: boolean;
+  risk_profile: AIRiskProfile;
+  interval_minutes: number;
+  engine_mode?: string;
+  llm_configured?: boolean;
+  model_name?: string | null;
+  last_run_at?: string | null;
+}
+
+export interface DuelPortfolioSnapshot {
+  portfolio_id: PortfolioId;
+  equity_usd: number;
+  equity_try?: number;
+  cash_usd: number;
+  initial_balance_usd: number;
+  total_return_usd: number;
+  total_return_pct: number;
+  realized_pnl_usd?: number;
+  unrealized_pnl_usd?: number;
+  open_positions_count?: number;
+  positions?: PositionItem[];
+  allocation?: AllocationItem[];
+}
+
+export interface DuelOverviewResponse {
+  user: DuelPortfolioSnapshot;
+  ai: DuelPortfolioSnapshot;
+  leader: 'USER' | 'AI' | 'TIE';
+  spread_usd: number;
+  spread_pct?: number;
+  usd_try_rate?: number;
+  ai_config?: AIConfig;
+}
+
+export interface DuelEquityCurveResponse {
+  range: EquityRange;
+  user: EquityPoint[];
+  ai: EquityPoint[];
+}
+
+export interface QuickAllocateResponse {
+  status?: string;
+  preset?: QuickAllocateTemplate | string;
+  template?: QuickAllocateTemplate | string;
+  budget_usd?: number;
+  executed_count?: number;
+  executed_orders?: number;
+  cash_after_usd?: number;
+  summary_tr?: string;
+  message?: string;
+}
+
+export interface AIDecisionAction {
+  action_type: 'SPOT_BUY' | 'SPOT_SELL' | 'INTEREST_DEPOSIT' | 'INTEREST_WITHDRAW' | 'HOLD' | string;
+  symbol: string;
+  currency?: 'USD' | 'TRY' | string;
+  amount_usd: number;
+  reason_tr: string;
+  executed?: boolean;
+}
+
+export interface AIDecisionLog {
+  id: number;
+  created_at: string;
+  engine_mode: string;
+  model_name?: string | null;
+  risk_profile?: AIRiskProfile | string;
+  market_regime: MarketRegime | string;
+  summary_tr: string;
+  actions: AIDecisionAction[];
+  latency_ms?: number | null;
+  equity_before_usd?: number | null;
+  equity_after_usd?: number | null;
+}

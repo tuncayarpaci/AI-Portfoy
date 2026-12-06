@@ -1,0 +1,1423 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuantPaper Terminal v1.0 — Seçenek B: Komuta Merkezi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #090d16;
+      --bg-sidebar: #0c111d;
+      --bg-panel: #111827;
+      --bg-panel-2: #161f33;
+      --bg-hover: #1c2740;
+      --border: #222e46;
+      --border-subtle: #182236;
+
+      --text-primary: #f0f4fa;
+      --text-secondary: #a8b8ce;
+      --text-muted: #9eb0c9;
+
+      --accent: #38bdf8;
+      --accent-strong: #2962ff;
+      --accent-bg: rgba(56, 189, 248, 0.12);
+      --accent-border: rgba(56, 189, 248, 0.4);
+
+      --green: #089981;
+      --green-bright: #26d9b0;
+      --green-bg: rgba(8, 153, 129, 0.16);
+      --green-border: rgba(38, 217, 176, 0.42);
+
+      --red: #f23645;
+      --red-bright: #ff6b78;
+      --red-bg: rgba(242, 54, 69, 0.15);
+      --red-border: rgba(242, 54, 69, 0.42);
+
+      --amber: #f59e0b;
+      --amber-bright: #fbbf24;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+
+      --purple: #818cf8;
+      --purple-bg: rgba(129, 140, 248, 0.15);
+
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sidebar-w: 204px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono, .num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* APP SHELL */
+    .shell {
+      display: grid;
+      grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    /* LEFT SIDEBAR */
+    .sidebar {
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 12px 10px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+
+    .sb-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 8px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      margin-bottom: 12px;
+    }
+
+    .sb-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #1d4ed8, #047857);
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 14px;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .sb-title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .sb-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+    }
+
+    .sb-section-lbl {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      padding: 6px 10px 4px;
+    }
+
+    .nav-list {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      min-height: 40px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: left;
+      position: relative;
+      transition: background 0.12s, color 0.12s;
+    }
+
+    .nav-btn:hover {
+      background: var(--bg-panel);
+      color: var(--text-primary);
+    }
+
+    .nav-btn[aria-current="page"] {
+      background: var(--accent-bg);
+      color: #e0f2fe;
+      border-color: var(--accent-border);
+      font-weight: 600;
+    }
+
+    .nav-ico {
+      width: 18px;
+      text-align: center;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+
+    .nav-badge {
+      margin-left: auto;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(143, 160, 188, 0.14);
+      color: var(--text-secondary);
+    }
+
+    .nav-badge.live {
+      background: var(--green-bg);
+      color: var(--green-bright);
+    }
+
+    .sb-footer {
+      margin-top: auto;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .ws-status {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 9px;
+      border-radius: 7px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .ws-dot {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--green-bright);
+      font-weight: 600;
+    }
+
+    .ws-dot::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green-bright);
+    }
+
+    /* MAIN WORKSPACE */
+    .workspace {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    /* GLOBAL TOP BAR */
+    .cmd-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 16px;
+      background: var(--bg-sidebar);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .ticker-strip {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      overflow-x: auto;
+      padding: 2px 0;
+    }
+
+    .ticker-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      font-size: 12px;
+    }
+
+    .ticker-sym {
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    .cmd-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .clock-pill {
+      padding: 5px 10px;
+      border-radius: 6px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+
+    /* TOGGLE SWITCH */
+    .switch-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 10px;
+      border-radius: 7px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      min-height: 34px;
+      user-select: none;
+    }
+
+    .switch-lbl {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .switch-track {
+      width: 34px;
+      height: 18px;
+      border-radius: 999px;
+      background: var(--green);
+      position: relative;
+      transition: background 0.15s;
+    }
+
+    .switch-track::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 18px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fff;
+      transition: left 0.15s;
+    }
+
+    .switch-wrap[aria-checked="false"] .switch-track {
+      background: #334155;
+    }
+
+    .switch-wrap[aria-checked="false"] .switch-track::after {
+      left: 2px;
+    }
+
+    /* COMPACT PORTFOLIO SUMMARY RIBBON */
+    .summary-ribbon {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sum-cell {
+      padding: 10px 14px;
+      border-right: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .sum-cell:last-child { border-right: none; }
+
+    .sum-lbl {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .sum-val {
+      font-family: var(--font-mono);
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .sum-sub {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .pos { color: var(--green-bright); }
+    .neg { color: var(--red-bright); }
+
+    /* CONTENT AREA */
+    .content {
+      padding: 14px 16px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .view-section { display: none; flex-direction: column; gap: 12px; }
+    .view-section.active { display: flex; }
+
+    /* PANELS */
+    .grid-2-wide {
+      display: grid;
+      grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+      gap: 12px;
+    }
+
+    .grid-2-eq {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .panel-hd {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      background: var(--bg-panel-2);
+      border-bottom: 1px solid var(--border-subtle);
+      flex-wrap: wrap;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .panel-bd {
+      padding: 12px;
+    }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .tag-green { background: var(--green-bg); color: var(--green-bright); }
+    .tag-red { background: var(--red-bg); color: var(--red-bright); }
+    .tag-amber { background: var(--amber-bg); color: var(--amber-bright); }
+    .tag-sky { background: var(--accent-bg); color: #7dd3fc; }
+    .tag-purple { background: var(--purple-bg); color: #c7d2fe; }
+    .tag-muted { background: rgba(143, 160, 188, 0.14); color: #cbd5e1; }
+
+    /* BUTTONS */
+    .btn-sm {
+      min-height: 30px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-panel-2);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-sm:hover { background: var(--bg-hover); }
+    .btn-sm.active { background: var(--accent-strong); border-color: var(--accent); color: #fff; }
+
+    .btn-buy {
+      min-height: 32px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid var(--green-border);
+      background: var(--green-bg);
+      color: var(--green-bright);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-sell {
+      min-height: 32px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid var(--red-border);
+      background: var(--red-bg);
+      color: var(--red-bright);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-buy:hover, .btn-sell:hover { filter: brightness(1.15); }
+
+    /* EQUITY CHART */
+    .chart-stage {
+      height: 210px;
+      width: 100%;
+    }
+
+    .chart-stage svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* DONUT + ORDER TICKET */
+    .alloc-donut-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .donut-legend {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 12px;
+      flex: 1;
+      font-size: 12px;
+    }
+
+    .dl-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .dl-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-secondary);
+    }
+
+    .swatch {
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+    }
+
+    .ticket-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .ticket-field label {
+      display: block;
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-bottom: 3px;
+      font-weight: 600;
+    }
+
+    .ticket-field select, .ticket-field input {
+      width: 100%;
+      min-height: 36px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    /* COMPACT QUANT SIGNAL ROWS */
+    .q-row {
+      display: grid;
+      grid-template-columns: 115px 1fr 136px;
+      gap: 10px;
+      align-items: center;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .q-row:last-child { border-bottom: none; }
+    .q-row.hot-up { background: rgba(8, 153, 129, 0.07); }
+    .q-row.hot-dn { background: rgba(242, 54, 69, 0.06); }
+
+    .prob-bar {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--red);
+      overflow: hidden;
+      margin: 4px 0;
+    }
+
+    .prob-fill {
+      height: 100%;
+      background: var(--green-bright);
+    }
+
+    /* TABLES */
+    .table-wrap {
+      position: relative;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      min-width: 560px;
+    }
+
+    th {
+      text-align: left;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--text-secondary);
+      background: rgba(22, 31, 51, 0.6);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      white-space: nowrap;
+    }
+
+    tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
+    tbody tr:last-child td { border-bottom: none; }
+    th.num, td.num { text-align: right; }
+
+    /* L2 ORDERBOOK MINI */
+    .ob-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      padding: 4px 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      position: relative;
+    }
+
+    .ob-bar {
+      position: absolute;
+      top: 1px;
+      bottom: 1px;
+      right: 0;
+      opacity: 0.16;
+      pointer-events: none;
+    }
+
+    /* MOBILE BOTTOM NAV (hidden on desktop) */
+    .mobile-nav {
+      display: none;
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(12, 17, 29, 0.96);
+      backdrop-filter: blur(8px);
+      border-top: 1px solid var(--border);
+      padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+      z-index: 100;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+    }
+
+    .mnav-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      min-height: 44px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .mnav-btn[aria-current="page"] {
+      background: var(--accent-bg);
+      color: #7dd3fc;
+    }
+
+    /* TOAST */
+    .toast {
+      position: fixed;
+      right: 16px;
+      bottom: 20px;
+      background: var(--bg-panel-2);
+      border: 1px solid var(--accent-border);
+      color: var(--text-primary);
+      padding: 10px 14px;
+      border-radius: 8px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+      font-size: 12.5px;
+      display: none;
+      z-index: 999;
+    }
+
+    .toast.show { display: block; }
+
+    /* RESPONSIVE */
+    @media (max-width: 1180px) {
+      .summary-ribbon { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .grid-2-wide, .grid-2-eq { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 820px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+      .mobile-nav { display: grid; }
+      .workspace { padding-bottom: 72px; }
+      .summary-ribbon { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .q-row { grid-template-columns: 1fr; gap: 6px; }
+      .toast { bottom: 78px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <!-- SOL DAR NAVİGASYON RAYI -->
+    <aside class="sidebar" aria-label="Ana Navigasyon">
+      <div class="sb-brand">
+        <div class="sb-logo" aria-hidden="true">QP</div>
+        <div>
+          <div class="sb-title">QuantPaper</div>
+          <div class="sb-sub">KOMUTA v1.0</div>
+        </div>
+      </div>
+
+      <div class="sb-section-lbl">Çalışma Alanı</div>
+      <nav class="nav-list">
+        <button type="button" class="nav-btn" data-view="overview" aria-current="page">
+          <span class="nav-ico" aria-hidden="true">⌘</span>
+          <span>Genel Bakış</span>
+          <span class="nav-badge live">CANLI</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="crypto">
+          <span class="nav-ico" aria-hidden="true">⚡</span>
+          <span>Kripto Quant</span>
+          <span class="nav-badge">4</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="gold">
+          <span class="nav-ico" aria-hidden="true">🪙</span>
+          <span>Altın &amp; Döviz</span>
+          <span class="nav-badge">7/24</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="stocks">
+          <span class="nav-ico" aria-hidden="true">📊</span>
+          <span>Hisseler</span>
+          <span class="nav-badge">6</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="vault">
+          <span class="nav-ico" aria-hidden="true">🏦</span>
+          <span>Faiz Kasası</span>
+          <span class="nav-badge">2</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="backtest">
+          <span class="nav-ico" aria-hidden="true">🧪</span>
+          <span>Backtest</span>
+          <span class="nav-badge">14G</span>
+        </button>
+      </nav>
+
+      <div class="sb-footer">
+        <div class="ws-status">
+          <span class="ws-dot">Binance WS</span>
+          <span class="mono">14ms</span>
+        </div>
+        <div class="ws-status">
+          <span>Yahoo Cache</span>
+          <span class="mono">60s TTL</span>
+        </div>
+        <div style="padding: 2px 4px; color: var(--text-muted);">
+          Mod: Sanal Portföy (Dry-Run)
+        </div>
+      </div>
+    </aside>
+
+    <!-- SAĞ GENİŞ TERMİNAL ALANI -->
+    <div class="workspace">
+      <!-- GLOBAL KOMUTA BARI -->
+      <header class="cmd-bar">
+        <div class="ticker-strip" aria-label="Canlı Piyasa Şeridi">
+          <div class="ticker-item">
+            <span class="ticker-sym">USD/TRY</span>
+            <strong class="mono">35.6020</strong>
+            <span class="mono pos">+0.18%</span>
+          </div>
+          <div class="ticker-item">
+            <span class="ticker-sym">GRAM ALTIN</span>
+            <strong class="mono">₺3,368.40</strong>
+            <span class="mono pos">+1.14%</span>
+          </div>
+          <div class="ticker-item">
+            <span class="ticker-sym">XAU/USD</span>
+            <strong class="mono">$2,942.50</strong>
+            <span class="mono pos">+0.82%</span>
+          </div>
+          <div class="ticker-item">
+            <span class="ticker-sym">BTC</span>
+            <strong class="mono">$82,248</strong>
+            <span class="mono pos">+0.48%</span>
+          </div>
+          <div class="ticker-item">
+            <span class="ticker-sym">ETH</span>
+            <strong class="mono">$2,424.99</strong>
+            <span class="tag tag-green mono">▲ UP +256bp</span>
+          </div>
+        </div>
+
+        <div class="cmd-right">
+          <div class="clock-pill" id="utcClock">10:29:06 UTC</div>
+          <button type="button" class="switch-wrap" id="autoSwitch" role="switch" aria-checked="true">
+            <span class="switch-lbl">Otomatik İşlem</span>
+            <span class="switch-track" aria-hidden="true"></span>
+          </button>
+        </div>
+      </header>
+
+      <!-- KOMPAKT PORTFÖY ÖZET BANDI -->
+      <section class="summary-ribbon" aria-label="Portföy Özet Bandı">
+        <div class="sum-cell">
+          <div class="sum-lbl"><span>Toplam Equity</span><span class="tag tag-green">DRY-RUN</span></div>
+          <div class="sum-val">$24,842.60</div>
+          <div class="sum-sub">≈ ₺884,396 • Nakit $6,240</div>
+        </div>
+        <div class="sum-cell">
+          <div class="sum-lbl"><span>Günlük P&amp;L</span><span class="tag tag-green">+1.92%</span></div>
+          <div class="sum-val pos">+$468.15</div>
+          <div class="sum-sub">Açık (Unrealized): +$418.20</div>
+        </div>
+        <div class="sum-cell">
+          <div class="sum-lbl"><span>Net Realize P&amp;L</span><span class="tag tag-sky">+14.84%</span></div>
+          <div class="sum-val pos">+$3,210.42</div>
+          <div class="sum-sub">Başlangıç: $21,632.18</div>
+        </div>
+        <div class="sum-cell">
+          <div class="sum-lbl"><span>Win Rate</span><span class="tag tag-purple">248 İŞLEM</span></div>
+          <div class="sum-val">64.2%</div>
+          <div class="sum-sub">159W / 89L • Açık: 6</div>
+        </div>
+        <div class="sum-cell">
+          <div class="sum-lbl"><span>Risk Kalkanı</span><span class="tag tag-amber">0.25× KELLY</span></div>
+          <div class="sum-val" style="font-size:15px; padding-top:3px;">Max DD −2.84%</div>
+          <div class="sum-sub">Tek İşlem Tavanı: %5 ($1,242)</div>
+        </div>
+      </section>
+
+      <!-- ANA İÇERİK -->
+      <main class="content">
+        <!-- GÖRÜNÜM 1: GENEL BAKIŞ (KOMUTA MERKEZİ) -->
+        <section class="view-section active" id="view-overview" aria-label="Genel Bakış">
+          <div class="grid-2-wide">
+            <!-- EQUITY CURVE -->
+            <div class="panel">
+              <div class="panel-hd">
+                <h2 class="panel-title">📈 Canlı Portföy Eğrisi (Çoklu Varlık Equity Curve)</h2>
+                <div style="display:flex; gap:4px;">
+                  <button type="button" class="btn-sm">1G</button>
+                  <button type="button" class="btn-sm">1H</button>
+                  <button type="button" class="btn-sm active">1A</button>
+                  <button type="button" class="btn-sm">TÜMÜ</button>
+                </div>
+              </div>
+              <div class="panel-bd">
+                <div class="chart-stage">
+                  <svg viewBox="0 0 640 200" preserveAspectRatio="none" role="img" aria-label="1 aylık portföy eğrisi">
+                    <defs>
+                      <linearGradient id="tvGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28" />
+                        <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
+                      </linearGradient>
+                    </defs>
+                    <g stroke="#1b263b" stroke-width="1">
+                      <line x1="0" y1="35" x2="640" y2="35" />
+                      <line x1="0" y1="85" x2="640" y2="85" />
+                      <line x1="0" y1="135" x2="640" y2="135" />
+                      <line x1="0" y1="180" x2="640" y2="180" />
+                    </g>
+                    <path d="M0,165 L52,158 L104,162 L156,144 L208,149 L260,126 L312,115 L364,122 L416,96 L468,82 L520,66 L572,49 L640,28 L640,200 L0,200 Z" fill="url(#tvGrad)" />
+                    <polyline fill="none" stroke="#38bdf8" stroke-width="2.2" points="0,165 52,158 104,162 156,144 208,149 260,126 312,115 364,122 416,96 468,82 520,66 572,49 640,28" />
+                    <circle cx="640" cy="28" r="4" fill="#38bdf8" />
+                    <text x="8" y="29" fill="#8fa0bc" font-family="JetBrains Mono, monospace" font-size="10">$25,000</text>
+                    <text x="8" y="79" fill="#8fa0bc" font-family="JetBrains Mono, monospace" font-size="10">$23,800</text>
+                    <text x="8" y="129" fill="#8fa0bc" font-family="JetBrains Mono, monospace" font-size="10">$22,600</text>
+                    <text x="8" y="174" fill="#8fa0bc" font-family="JetBrains Mono, monospace" font-size="10">$21,500</text>
+                  </svg>
+                </div>
+              </div>
+            </div>
+
+            <!-- VARLIK DAĞILIMI DONUT + HIZLI EMİR BİLETİ -->
+            <div class="panel">
+              <div class="panel-hd">
+                <h2 class="panel-title">🎯 Dağılım &amp; Hızlı Sanal Emir</h2>
+                <span class="tag tag-muted mono">Quarter-Kelly</span>
+              </div>
+              <div class="panel-bd">
+                <div class="alloc-donut-row">
+                  <svg width="78" height="78" viewBox="0 0 36 36" role="img" aria-label="Varlık dağılımı donut grafiği">
+                    <circle cx="18" cy="18" r="14" fill="none" stroke="#182236" stroke-width="4.5" />
+                    <!-- Kripto 32% -->
+                    <circle cx="18" cy="18" r="14" fill="none" stroke="#26d9b0" stroke-width="4.5" stroke-dasharray="28.1 88" stroke-dashoffset="0" transform="rotate(-90 18 18)" />
+                    <!-- Hisse 28% -->
+                    <circle cx="18" cy="18" r="14" fill="none" stroke="#38bdf8" stroke-width="4.5" stroke-dasharray="24.6 88" stroke-dashoffset="-28.1" transform="rotate(-90 18 18)" />
+                    <!-- Altın 24% -->
+                    <circle cx="18" cy="18" r="14" fill="none" stroke="#f59e0b" stroke-width="4.5" stroke-dasharray="21.1 88" stroke-dashoffset="-52.7" transform="rotate(-90 18 18)" />
+                    <!-- Faiz 16% -->
+                    <circle cx="18" cy="18" r="14" fill="none" stroke="#818cf8" stroke-width="4.5" stroke-dasharray="14.2 88" stroke-dashoffset="-73.8" transform="rotate(-90 18 18)" />
+                    <text x="18" y="20" text-anchor="middle" fill="#f0f4fa" font-family="JetBrains Mono, monospace" font-size="5.5" font-weight="700">4 SINIF</text>
+                  </svg>
+                  <div class="donut-legend">
+                    <div class="dl-item"><span class="dl-left"><span class="swatch" style="background:#26d9b0"></span>Kripto</span><strong class="mono">32%</strong></div>
+                    <div class="dl-item"><span class="dl-left"><span class="swatch" style="background:#38bdf8"></span>Hisse</span><strong class="mono">28%</strong></div>
+                    <div class="dl-item"><span class="dl-left"><span class="swatch" style="background:#f59e0b"></span>Altın</span><strong class="mono">24%</strong></div>
+                    <div class="dl-item"><span class="dl-left"><span class="swatch" style="background:#818cf8"></span>Faiz</span><strong class="mono">16%</strong></div>
+                  </div>
+                </div>
+
+                <div class="ticket-grid">
+                  <div class="ticket-field">
+                    <label for="tkAsset">Varlık</label>
+                    <select id="tkAsset">
+                      <option>ETH 15m (UP @0.78)</option>
+                      <option>Gram Altın (₺3,368)</option>
+                      <option>NVDA ($138.45)</option>
+                      <option>THYAO.IS (₺318.50)</option>
+                    </select>
+                  </div>
+                  <div class="ticket-field">
+                    <label for="tkAmt">Tutar ($)</label>
+                    <input id="tkAmt" type="text" inputmode="numeric" value="450" />
+                  </div>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                  <button type="button" class="btn-buy" style="min-height:38px;" data-paper="Hızlı Emir: AL / UP ($450)">▲ PAPER AL / UP</button>
+                  <button type="button" class="btn-sell" style="min-height:38px;" data-paper="Hızlı Emir: SAT / DN ($450)">▼ PAPER SAT / DN</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ORTA 2 SÜTUN: KRİPTO SİNYALLERİ + ALTIN/HİSSE/FAİZ İZLEME -->
+          <div class="grid-2-eq">
+            <div class="panel">
+              <div class="panel-hd">
+                <h2 class="panel-title">⚡ Kripto 15dk Quant Sinyal Matrisi</h2>
+                <button type="button" class="btn-sm" data-goto="crypto">Tam Ekran →</button>
+              </div>
+              <div>
+                <div class="q-row hot-up">
+                  <div>
+                    <div class="mono" style="font-weight:700; font-size:13.5px;">ETH <span class="pos">$2,424.99</span></div>
+                    <div class="mono" style="font-size:12px; color:var(--text-secondary);">K: $2,424.64 • τ: 54s</div>
+                  </div>
+                  <div>
+                    <div style="display:flex; justify-content:space-between; font-size:12px;">
+                      <span class="tag tag-green mono">▲ UP +256bp</span>
+                      <span class="mono">BS: 77.6% • FV: 81.6%</span>
+                    </div>
+                    <div class="prob-bar"><div class="prob-fill" style="width:81.6%"></div></div>
+                    <div class="mono" style="font-size:12px; color:var(--text-secondary);">OBI +38% • CVD +7.5K</div>
+                  </div>
+                  <div style="display:flex; gap:5px; justify-content:flex-end;">
+                    <button type="button" class="btn-buy" data-paper="ETH UP @0.78">UP 0.78</button>
+                    <button type="button" class="btn-sell" data-paper="ETH DN @0.24">DN 0.24</button>
+                  </div>
+                </div>
+
+                <div class="q-row">
+                  <div>
+                    <div class="mono" style="font-weight:700; font-size:13.5px;">BTC <span>$82,248</span></div>
+                    <div class="mono" style="font-size:12px; color:var(--text-secondary);">K: $82,208 • τ: 54s</div>
+                  </div>
+                  <div>
+                    <div style="display:flex; justify-content:space-between; font-size:12px;">
+                      <span class="tag tag-muted">SİNYAL YOK</span>
+                      <span class="mono">BS: 95.0% • FV: 95.7%</span>
+                    </div>
+                    <div class="prob-bar"><div class="prob-fill" style="width:95.7%"></div></div>
+                    <div class="mono" style="font-size:12px; color:var(--text-secondary);">OBI +60% • CVD +250K</div>
+                  </div>
+                  <div style="display:flex; gap:5px; justify-content:flex-end;">
+                    <button type="button" class="btn-buy" data-paper="BTC UP @0.96">UP 0.96</button>
+                    <button type="button" class="btn-sell" data-paper="BTC DN @0.06">DN 0.06</button>
+                  </div>
+                </div>
+
+                <div class="q-row">
+                  <div>
+                    <div class="mono" style="font-weight:700; font-size:13.5px;">SOL <span>$104.25</span></div>
+                    <div class="mono" style="font-size:12px; color:var(--text-secondary);">K: $104.11 • τ: 54s</div>
+                  </div>
+                  <div>
+                    <div style="display:flex; justify-content:space-between; font-size:12px;">
+                      <span class="tag tag-muted">SİNYAL YOK</span>
+                      <span class="mono">BS: 95.7% • FV: 96.1%</span>
+                    </div>
+                    <div class="prob-bar"><div class="prob-fill" style="width:96.1%"></div></div>
+                    <div class="mono" style="font-size:12px; color:var(--text-secondary);">OBI −14% • CVD +166K</div>
+                  </div>
+                  <div style="display:flex; gap:5px; justify-content:flex-end;">
+                    <button type="button" class="btn-buy" data-paper="SOL UP @0.96">UP 0.96</button>
+                    <button type="button" class="btn-sell" data-paper="SOL DN @0.04">DN 0.04</button>
+                  </div>
+                </div>
+
+                <div class="q-row hot-dn">
+                  <div>
+                    <div class="mono" style="font-weight:700; font-size:13.5px;">XRP <span class="neg">$1.2999</span></div>
+                    <div class="mono" style="font-size:12px; color:var(--text-secondary);">K: $1.3011 • τ: 54s</div>
+                  </div>
+                  <div>
+                    <div style="display:flex; justify-content:space-between; font-size:12px;">
+                      <span class="tag tag-red mono">▼ DN +184bp</span>
+                      <span class="mono">BS: 18.2% • FV: 16.5%</span>
+                    </div>
+                    <div class="prob-bar"><div class="prob-fill" style="width:16.5%"></div></div>
+                    <div class="mono" style="font-size:12px; color:var(--text-secondary);">OBI −51% • CVD −8.6K</div>
+                  </div>
+                  <div style="display:flex; gap:5px; justify-content:flex-end;">
+                    <button type="button" class="btn-buy" data-paper="XRP UP @0.18">UP 0.18</button>
+                    <button type="button" class="btn-sell" data-paper="XRP DN @0.815">DN 0.81</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ALTIN, HİSSE VE FAİZ CANLI İZLEME -->
+            <div class="panel">
+              <div class="panel-hd">
+                <h2 class="panel-title">🌐 Altın, ABD/BIST &amp; Faiz Kasası</h2>
+                <span class="tag tag-amber">7/24 PAXG + Yahoo 60s</span>
+              </div>
+              <div class="table-wrap">
+                <table style="min-width:440px;">
+                  <thead>
+                    <tr>
+                      <th>Varlık</th>
+                      <th>Kaynak</th>
+                      <th class="num">Fiyat / Oran</th>
+                      <th class="num">Değişim</th>
+                      <th class="num">İşlem</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><strong>Gram Altın</strong></td>
+                      <td><span class="tag tag-amber">PAXG×TRY</span></td>
+                      <td class="num mono">₺3,368.40</td>
+                      <td class="num mono pos">+1.14%</td>
+                      <td class="num"><button type="button" class="btn-buy" data-paper="Gram Altın AL">AL</button></td>
+                    </tr>
+                    <tr>
+                      <td><strong>NVDA</strong> <span style="color:var(--text-secondary)">ABD</span></td>
+                      <td><span class="tag tag-sky">Yahoo 42s</span></td>
+                      <td class="num mono">$138.45</td>
+                      <td class="num mono pos">+3.42%</td>
+                      <td class="num"><button type="button" class="btn-buy" data-paper="NVDA AL">AL</button></td>
+                    </tr>
+                    <tr>
+                      <td><strong>AAPL</strong> <span style="color:var(--text-secondary)">ABD</span></td>
+                      <td><span class="tag tag-sky">Yahoo 45s</span></td>
+                      <td class="num mono">$228.90</td>
+                      <td class="num mono pos">+0.64%</td>
+                      <td class="num"><button type="button" class="btn-buy" data-paper="AAPL AL">AL</button></td>
+                    </tr>
+                    <tr>
+                      <td><strong>THYAO.IS</strong></td>
+                      <td><span class="tag tag-amber">BIST 55s</span></td>
+                      <td class="num mono">₺318.50</td>
+                      <td class="num mono pos">+2.18%</td>
+                      <td class="num"><button type="button" class="btn-buy" data-paper="THYAO.IS AL">AL</button></td>
+                    </tr>
+                    <tr>
+                      <td><strong>ASELS.IS</strong></td>
+                      <td><span class="tag tag-amber">BIST 58s</span></td>
+                      <td class="num mono">₺86.45</td>
+                      <td class="num mono pos">+1.76%</td>
+                      <td class="num"><button type="button" class="btn-buy" data-paper="ASELS.IS AL">AL</button></td>
+                    </tr>
+                    <tr>
+                      <td><strong>TL PPF Kasası</strong></td>
+                      <td><span class="tag tag-purple">Günlük</span></td>
+                      <td class="num mono">%46.50/yıl</td>
+                      <td class="num mono pos">+₺79.5/g</td>
+                      <td class="num"><button type="button" class="btn-sm" data-goto="vault">Yönet</button></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- ALT DOCK: AÇIK POZİSYONLAR & GEÇMİŞ -->
+          <div class="panel">
+            <div class="panel-hd">
+              <h2 class="panel-title">📋 Açık Pozisyonlar (6) &amp; İşlem Geçmişi (248)</h2>
+              <div style="display:flex; gap:6px; align-items:center;">
+                <button type="button" class="btn-sm active">Açık (6)</button>
+                <button type="button" class="btn-sm">Uzlaşan (242)</button>
+                <button type="button" class="btn-sm" data-paper="CSV indirildi (248 satır)">⬇ CSV İndir</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Varlık</th>
+                    <th>Sınıf</th>
+                    <th>Yön</th>
+                    <th class="num">Giriş</th>
+                    <th class="num">Anlık</th>
+                    <th class="num">Tutar ($)</th>
+                    <th class="num">Anlık PnL</th>
+                    <th>Durum / τ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>ETH 15m</strong></td>
+                    <td>Kripto Quant</td>
+                    <td><span class="tag tag-green">▲ UP</span></td>
+                    <td class="num mono">0.780</td>
+                    <td class="num mono">0.812</td>
+                    <td class="num mono">$420.00</td>
+                    <td class="num mono pos">+$17.23</td>
+                    <td class="mono">54s</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Gram Altın</strong></td>
+                    <td>Emtia Spot</td>
+                    <td><span class="tag tag-amber">LONG</span></td>
+                    <td class="num mono">₺3,240.00</td>
+                    <td class="num mono">₺3,368.40</td>
+                    <td class="num mono">$5,913.00</td>
+                    <td class="num mono pos">+$225.40</td>
+                    <td><span class="tag tag-muted">Açık</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>NVDA</strong></td>
+                    <td>ABD Hisse</td>
+                    <td><span class="tag tag-sky">LONG</span></td>
+                    <td class="num mono">$131.80</td>
+                    <td class="num mono">$138.45</td>
+                    <td class="num mono">$3,461.25</td>
+                    <td class="num mono pos">+$166.25</td>
+                    <td><span class="tag tag-muted">Açık</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>THYAO.IS</strong></td>
+                    <td>BIST Hisse</td>
+                    <td><span class="tag tag-amber">LONG</span></td>
+                    <td class="num mono">₺312.00</td>
+                    <td class="num mono">₺318.50</td>
+                    <td class="num mono">$2,684.00</td>
+                    <td class="num mono pos">+$54.78</td>
+                    <td><span class="tag tag-muted">Açık</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>XRP 15m</strong></td>
+                    <td>Kripto Quant</td>
+                    <td><span class="tag tag-red">▼ DOWN</span></td>
+                    <td class="num mono">0.815</td>
+                    <td class="num mono">0.790</td>
+                    <td class="num mono">$310.00</td>
+                    <td class="num mono neg">−$9.50</td>
+                    <td class="mono">54s</td>
+                  </tr>
+                  <tr>
+                    <td><strong>TL PPF</strong></td>
+                    <td>Faiz Kasası</td>
+                    <td><span class="tag tag-purple">%46.5</span></td>
+                    <td class="num mono">₺58,980</td>
+                    <td class="num mono">₺62,400</td>
+                    <td class="num mono">$1,753.00</td>
+                    <td class="num mono pos">+$96.06</td>
+                    <td><span class="tag tag-green">İşliyor</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- GÖRÜNÜM 2: KRİPTO QUANT + L2 EMİR DEFTERİ -->
+        <section class="view-section" id="view-crypto" aria-label="Kripto 15dk Quant ve L2 Emir Defteri">
+          <div class="grid-2-wide">
+            <div class="panel">
+              <div class="panel-hd">
+                <h2 class="panel-title">⚡ ETH/USDT 15dk Dijital Opsiyon — Canlı Model &amp; CLOB</h2>
+                <span class="tag tag-green mono">AKTİF EDGE: ▲ UP +256 BPS</span>
+              </div>
+              <div class="panel-bd">
+                <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+                  <div>
+                    <div class="mono" style="font-size:24px; font-weight:700;">$2,424.99 <span class="pos" style="font-size:13px;">(+1.4 bps vs K)</span></div>
+                    <div class="mono" style="color:var(--text-secondary); font-size:12px;">Strike (K): $2,424.64 • Kalan τ: 54s • Gerçekleşen σ_RV: 38.4%</div>
+                  </div>
+                  <div style="display:flex; gap:8px;">
+                    <button type="button" class="btn-buy" style="min-height:42px; padding:0 16px;" data-paper="ETH 15m UP @0.780">▲ PAPER AL: UP (@0.780)</button>
+                    <button type="button" class="btn-sell" style="min-height:42px; padding:0 16px;" data-paper="ETH 15m DN @0.240">▼ PAPER AL: DN (@0.240)</button>
+                  </div>
+                </div>
+                <div class="prob-bar" style="height:10px;"><div class="prob-fill" style="width:81.6%"></div></div>
+                <div class="mono" style="display:flex; justify-content:space-between; font-size:12px; margin-top:6px;">
+                  <span class="pos">Model FV UP: 81.6% (BS N(d2): 77.6%)</span>
+                  <span class="neg">DN: 18.4%</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-hd">
+                <h2 class="panel-title">📚 Binance L2 Derinlik (@depth5@100ms)</h2>
+                <span class="tag tag-green mono">OBI +38%</span>
+              </div>
+              <div class="panel-bd" style="padding:8px;">
+                <div class="ob-row" style="color:var(--text-muted); font-size:12px;">
+                  <span>FİYAT ($)</span><span style="text-align:right;">MİKTAR</span><span style="text-align:right;">TOPLAM</span>
+                </div>
+                <div class="ob-row"><div class="ob-bar" style="width:62%; background:var(--red);"></div><span class="neg">2,425.18</span><span style="text-align:right;">14.2</span><span style="text-align:right;">34.4K</span></div>
+                <div class="ob-row"><div class="ob-bar" style="width:45%; background:var(--red);"></div><span class="neg">2,425.09</span><span style="text-align:right;">9.8</span><span style="text-align:right;">23.7K</span></div>
+                <div class="ob-row"><div class="ob-bar" style="width:28%; background:var(--red);"></div><span class="neg">2,425.02</span><span style="text-align:right;">5.1</span><span style="text-align:right;">12.3K</span></div>
+                <div style="text-align:center; padding:5px; font-family:var(--font-mono); font-size:12px; color:var(--text-secondary); border-top:1px solid var(--border-subtle); border-bottom:1px solid var(--border-subtle); margin:4px 0;">
+                  Spread: $0.04 (0.16 bps)
+                </div>
+                <div class="ob-row"><div class="ob-bar" style="width:76%; background:var(--green);"></div><span class="pos">2,424.98</span><span style="text-align:right;">22.4</span><span style="text-align:right;">54.3K</span></div>
+                <div class="ob-row"><div class="ob-bar" style="width:88%; background:var(--green);"></div><span class="pos">2,424.91</span><span style="text-align:right;">28.6</span><span style="text-align:right;">69.3K</span></div>
+                <div class="ob-row"><div class="ob-bar" style="width:54%; background:var(--green);"></div><span class="pos">2,424.85</span><span style="text-align:right;">15.0</span><span style="text-align:right;">36.4K</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- GÖRÜNÜM 3: ALTIN & DÖVİZ -->
+        <section class="view-section" id="view-gold" aria-label="Altın ve Döviz">
+          <div class="grid-2-eq">
+            <div class="panel">
+              <div class="panel-hd">
+                <h2 class="panel-title">🪙 Gram Altın (7/24 Binance PAXG×USDTTRY)</h2>
+                <span class="tag tag-amber">CANLI WS</span>
+              </div>
+              <div class="panel-bd">
+                <div class="mono" style="font-size:26px; font-weight:700;">₺3,368.40 <span class="pos" style="font-size:14px;">+1.14%</span></div>
+                <p style="color:var(--text-secondary); margin:6px 0 12px;">Yahoo Referans (GC=F × TRY=X): <strong class="mono">₺3,358.95</strong> • Kripto Prim Farkı: <strong class="mono">+0.28%</strong></p>
+                <div style="display:flex; gap:8px;">
+                  <button type="button" class="btn-buy" style="min-height:40px;" data-paper="Gram Altın +10 gr AL">PAPER AL (+10 gr)</button>
+                  <button type="button" class="btn-sell" style="min-height:40px;" data-paper="Gram Altın -10 gr SAT">PAPER SAT (−10 gr)</button>
+                </div>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="panel-hd">
+                <h2 class="panel-title">💵 USD/TRY &amp; Ons Altın</h2>
+                <span class="tag tag-sky">ÇİFT KAYNAK</span>
+              </div>
+              <div class="panel-bd">
+                <div class="mono" style="font-size:18px; margin-bottom:8px;">XAU/USD (PAXG): <strong>$2,942.50</strong> <span class="pos">+0.82%</span></div>
+                <div class="mono" style="font-size:18px;">USD/TRY (USDTTRY): <strong>35.6020</strong> <span class="pos">+0.18%</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- GÖRÜNÜM 4: HİSSELER -->
+        <section class="view-section" id="view-stocks" aria-label="ABD ve BIST Hisseleri">
+          <div class="panel">
+            <div class="panel-hd">
+              <h2 class="panel-title">📊 ABD (NASDAQ) &amp; BIST 100 Spot İzleme</h2>
+              <span class="tag tag-sky">Yahoo v8 Chart • curl_cffi • 60s Önbellek</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Sembol</th>
+                    <th>Piyasa</th>
+                    <th class="num">Fiyat</th>
+                    <th class="num">Günlük %</th>
+                    <th>Önbellek</th>
+                    <th class="num">İşlem</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td><strong>NVDA</strong></td><td>NASDAQ</td><td class="num mono">$138.45</td><td class="num mono pos">+3.42%</td><td><span class="tag tag-muted">42s önce</span></td><td class="num"><button type="button" class="btn-buy" data-paper="NVDA AL">AL</button> <button type="button" class="btn-sell" data-paper="NVDA SAT">SAT</button></td></tr>
+                  <tr><td><strong>AAPL</strong></td><td>NASDAQ</td><td class="num mono">$228.90</td><td class="num mono pos">+0.64%</td><td><span class="tag tag-muted">45s önce</span></td><td class="num"><button type="button" class="btn-buy" data-paper="AAPL AL">AL</button> <button type="button" class="btn-sell" data-paper="AAPL SAT">SAT</button></td></tr>
+                  <tr><td><strong>MSFT</strong></td><td>NASDAQ</td><td class="num mono">$416.20</td><td class="num mono neg">−0.38%</td><td><span class="tag tag-muted">48s önce</span></td><td class="num"><button type="button" class="btn-buy" data-paper="MSFT AL">AL</button> <button type="button" class="btn-sell" data-paper="MSFT SAT">SAT</button></td></tr>
+                  <tr><td><strong>THYAO.IS</strong></td><td>BIST</td><td class="num mono">₺318.50</td><td class="num mono pos">+2.18%</td><td><span class="tag tag-muted">55s önce</span></td><td class="num"><button type="button" class="btn-buy" data-paper="THYAO.IS AL">AL</button> <button type="button" class="btn-sell" data-paper="THYAO.IS SAT">SAT</button></td></tr>
+                  <tr><td><strong>ASELS.IS</strong></td><td>BIST</td><td class="num mono">₺86.45</td><td class="num mono pos">+1.76%</td><td><span class="tag tag-muted">58s önce</span></td><td class="num"><button type="button" class="btn-buy" data-paper="ASELS.IS AL">AL</button> <button type="button" class="btn-sell" data-paper="ASELS.IS SAT">SAT</button></td></tr>
+                  <tr><td><strong>GARAN.IS</strong></td><td>BIST</td><td class="num mono">₺132.10</td><td class="num mono neg">−0.52%</td><td><span class="tag tag-amber">Piyasa Kapalı</span></td><td class="num"><button type="button" class="btn-buy" data-paper="GARAN.IS AL">AL</button> <button type="button" class="btn-sell" data-paper="GARAN.IS SAT">SAT</button></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- GÖRÜNÜM 5: FAİZ KASASI -->
+        <section class="view-section" id="view-vault" aria-label="USD ve TL Faiz Kasası">
+          <div class="grid-2-eq">
+            <div class="panel">
+              <div class="panel-hd"><h2 class="panel-title">🏦 USD Faiz Kasası</h2><span class="tag tag-sky mono">%4.75 Yıllık</span></div>
+              <div class="panel-bd">
+                <div class="mono" style="font-size:24px; font-weight:700;">$2,240.00</div>
+                <div class="mono" style="color:var(--text-secondary); margin:6px 0 12px;">Günlük: <span class="pos">+$0.29</span> • Toplam Birikmiş: <span class="pos">+$48.60</span></div>
+                <button type="button" class="btn-buy" style="min-height:38px;" data-paper="USD Kasasına +$500 eklendi">+$500 Yatır</button>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="panel-hd"><h2 class="panel-title">🏦 TL PPF Kasası</h2><span class="tag tag-green mono">%46.50 Yıllık</span></div>
+              <div class="panel-bd">
+                <div class="mono" style="font-size:24px; font-weight:700;">₺62,400 <span style="font-size:13px; color:var(--text-secondary)">($1,753)</span></div>
+                <div class="mono" style="color:var(--text-secondary); margin:6px 0 12px;">Günlük: <span class="pos">+₺79.48</span> • Toplam Birikmiş: <span class="pos">+₺3,420</span></div>
+                <button type="button" class="btn-buy" style="min-height:38px;" data-paper="TL PPF Kasasına +₺10,000 eklendi">+₺10,000 Yatır</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- GÖRÜNÜM 6: BACKTEST -->
+        <section class="view-section" id="view-backtest" aria-label="Walk-Forward Backtest">
+          <div class="panel">
+            <div class="panel-hd">
+              <h2 class="panel-title">🧪 Walk-Forward Backtest &amp; Kalibrasyon</h2>
+              <button type="button" class="btn-sm active" data-paper="14 Günlük OOS Backtest Çalıştırıldı">▶ Simülasyonu Çalıştır</button>
+            </div>
+            <div class="panel-bd">
+              <div class="summary-ribbon" style="border:1px solid var(--border-subtle); border-radius:8px;">
+                <div class="sum-cell"><div class="sum-lbl">OOS Net Getiri</div><div class="sum-val pos">+18.42%</div></div>
+                <div class="sum-cell"><div class="sum-lbl">OOS Win Rate</div><div class="sum-val">62.8%</div></div>
+                <div class="sum-cell"><div class="sum-lbl">Sharpe</div><div class="sum-val">2.14</div></div>
+                <div class="sum-cell"><div class="sum-lbl">Max Drawdown</div><div class="sum-val neg">−4.65%</div></div>
+                <div class="sum-cell"><div class="sum-lbl">Örneklem</div><div class="sum-val" style="font-size:14px;">20.160 1m mum</div></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MOBİL ALT GEZİNME ÇUBUĞU -->
+  <nav class="mobile-nav" aria-label="Mobil Gezinme">
+    <button type="button" class="mnav-btn" data-view="overview" aria-current="page"><span>⌘</span><span>Özet</span></button>
+    <button type="button" class="mnav-btn" data-view="crypto"><span>⚡</span><span>Quant</span></button>
+    <button type="button" class="mnav-btn" data-view="gold"><span>🪙</span><span>Altın</span></button>
+    <button type="button" class="mnav-btn" data-view="stocks"><span>📊</span><span>Hisse</span></button>
+    <button type="button" class="mnav-btn" data-view="vault"><span>🏦</span><span>Faiz</span></button>
+  </nav>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const navBtns = document.querySelectorAll('[data-view]');
+      const views = document.querySelectorAll('.view-section');
+
+      function showView(id) {
+        navBtns.forEach(b => {
+          if (b.dataset.view === id) b.setAttribute('aria-current', 'page');
+          else b.removeAttribute('aria-current');
+        });
+        views.forEach(v => v.classList.toggle('active', v.id === 'view-' + id));
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      navBtns.forEach(b => b.addEventListener('click', () => showView(b.dataset.view)));
+      document.querySelectorAll('[data-goto]').forEach(b => {
+        b.addEventListener('click', () => showView(b.dataset.goto));
+      });
+
+      const sw = document.getElementById('autoSwitch');
+      sw.addEventListener('click', () => {
+        const next = sw.getAttribute('aria-checked') !== 'true';
+        sw.setAttribute('aria-checked', String(next));
+      });
+
+      const toast = document.getElementById('toast');
+      let timer;
+      document.querySelectorAll('[data-paper]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          toast.textContent = '✓ Komuta Merkezi: ' + btn.dataset.paper;
+          toast.classList.add('show');
+          clearTimeout(timer);
+          timer = setTimeout(() => toast.classList.remove('show'), 2500);
+        });
+      });
+
+      const clockEl = document.getElementById('utcClock');
+      function tick() {
+        const d = new Date();
+        clockEl.textContent =
+          String(d.getUTCHours()).padStart(2, '0') + ':' +
+          String(d.getUTCMinutes()).padStart(2, '0') + ':' +
+          String(d.getUTCSeconds()).padStart(2, '0') + ' UTC';
+      }
+      tick();
+      setInterval(tick, 1000);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuantPaper Terminal — Arayüz Şablon Karşılaştırması</title>
+  <style>
+    :root {
+      --bg: #080d14; --card: #111827; --border: #223047;
+      --text: #f1f5f9; --muted: #94a3b8; --emerald: #10b981; --sky: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 28px 20px; background: var(--bg); color: var(--text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; }
+    h1 { margin: 0 0 8px; font-size: 22px; }
+    p.sub { margin: 0 0 24px; color: var(--muted); font-size: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 20px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .badge {
+      display: inline-block; width: fit-content; padding: 3px 10px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
+    }
+    .b-a { background: rgba(16,185,129,0.16); color: #34d399; border: 1px solid rgba(16,185,129,0.4); }
+    .b-b { background: rgba(56,189,248,0.14); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.4); }
+    ul { margin: 0; padding-left: 18px; color: #cbd5e1; font-size: 13.5px; line-height: 1.6; }
+    a.open {
+      margin-top: auto; display: inline-flex; align-items: center; justify-content: center;
+      min-height: 44px; border-radius: 9px; text-decoration: none; font-weight: 700; font-size: 14px;
+    }
+    .open-a { background: #10b981; color: #042f2e; }
+    .open-b { background: #38bdf8; color: #082f49; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>QuantPaper Terminal — Şablon Seçenekleri</h1>
+    <p class="sub">İki seçenek de tek başına tarayıcıda açılır, masaüstü ve mobilde (≈390 px) duyarlıdır ve etkileşimli sekme/navigasyon içerir.</p>
+    <div class="grid">
+      <article class="card">
+        <span class="badge b-a">ÖNERİLEN • REFERANSA EN SADIK</span>
+        <h2 style="margin:0; font-size:18px;">Seçenek A — Quant Terminal</h2>
+        <p style="margin:0; color:var(--muted); font-size:13.5px;">Referans görseldeki emerald/slate Polymarket Quant Terminal estetiğini korur; çoklu varlık portföyünü üst varlık dağılımı şeridi ve sekmelerle akıcı biçimde ekler.</p>
+        <ul>
+          <li>Üstte 4 KPI kartı + orantılı çoklu varlık dağılımı şeridi</li>
+          <li>4 sekme: Kripto 15dk Quant, Altın &amp; Hisse Spot, Faiz Kasası, Backtest</li>
+          <li>BTC/ETH/SOL/XRP 4'lü kart ızgarası, sinyal vurgusu, SVG sparkline</li>
+          <li>Altta Pozisyon Yönetimi + CSV İndir + Canlı Portföy Eğrisi</li>
+        </ul>
+        <a class="open open-a" href="./secenek-a-quant-terminal.html">Seçenek A'yı Aç →</a>
+      </article>
+
+      <article class="card">
+        <span class="badge b-b">YÜKSEK YOĞUNLUK • SOL MENÜLÜ</span>
+        <h2 style="margin:0; font-size:18px;">Seçenek B — Komuta Merkezi</h2>
+        <p style="margin:0; color:var(--muted); font-size:13.5px;">Bloomberg / TradingView esintili sol dar navigasyon + sağ geniş terminal alanı. Tüm varlık sınıflarını Genel Bakış ekranında tek seferde izletir.</p>
+        <ul>
+          <li>Sol ikonlu/etiketli navigasyon (mobilde alt başparmak çubuğu)</li>
+          <li>Üst canlı USD/TRY + Altın + BTC ticker şeridi, UTC saat, Otomatik İşlem anahtarı</li>
+          <li>Tek satır kompakt 5'li portföy özet bandı</li>
+          <li>Genel Bakışta Equity Curve, Donut, Hızlı Emir Bileti, Kripto Matrisi ve İzleme Tablosu bir arada</li>
+        </ul>
+        <a class="open open-b" href="./secenek-b-komuta-merkezi.html">Seçenek B'yi Aç →</a>
+      </article>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,283 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { apiClient, ApiError } from '../api/client';
+import { formatTry, formatUsd } from '../utils/format';
+
+export interface SpotOrderTarget {
+  symbol: string;
+  displayName: string;
+  currency: 'USD' | 'TRY';
+  priceLocal: number;
+  priceUsd: number;
+  fxRate: number;
+  marketOpen: boolean;
+  stale: boolean;
+  heldQuantity: number;
+  initialAction: 'BUY' | 'SELL';
+}
+
+interface SpotOrderModalProps {
+  target: SpotOrderTarget | null;
+  cashUsd: number;
+  spotFeePct: number;
+  onClose: () => void;
+  onSuccess: (message: string) => void;
+  onError: (message: string) => void;
+}
+
+export const SpotOrderModal: React.FC<SpotOrderModalProps> = ({
+  target,
+  cashUsd,
+  spotFeePct,
+  onClose,
+  onSuccess,
+  onError,
+}) => {
+  const [action, setAction] = useState<'BUY' | 'SELL'>('BUY');
+  const [mode, setMode] = useState<'usd' | 'qty'>('usd');
+  const [inputVal, setInputVal] = useState<string>('100');
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!target) return;
+    setAction(target.initialAction);
+    setMode(target.initialAction === 'SELL' ? 'qty' : 'usd');
+    setInputVal(
+      target.initialAction === 'SELL' && target.heldQuantity > 0
+        ? String(Number(target.heldQuantity.toFixed(6)))
+        : '100',
+    );
+    setFormError(null);
+    window.setTimeout(() => inputRef.current?.focus(), 0);
+  }, [target]);
+
+  useEffect(() => {
+    if (!target) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [target, onClose]);
+
+  if (!target) return null;
+
+  const numericVal = Number(inputVal);
+  const validNum = Number.isFinite(numericVal) && numericVal > 0;
+  const priceUsd = target.priceUsd > 0 ? target.priceUsd : 1;
+  const fxRate = target.fxRate > 0 ? target.fxRate : 1;
+
+  const estUsd = validNum ? (mode === 'usd' ? numericVal : numericVal * priceUsd) : 0;
+  const estFeeUsd = estUsd * (spotFeePct / 100);
+  const estQty = validNum
+    ? mode === 'qty'
+      ? numericVal
+      : Math.max(0, (estUsd - estFeeUsd) / priceUsd)
+    : 0;
+  const estLocal = target.currency === 'TRY' ? estUsd * fxRate : estUsd;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validNum) {
+      setFormError('Geçerli bir pozitif tutar veya adet girin.');
+      return;
+    }
+    if (action === 'BUY' && mode === 'usd' && numericVal > cashUsd) {
+      setFormError(`Yetersiz nakit: mevcut ${formatUsd(cashUsd)}`);
+      return;
+    }
+    if (action === 'SELL' && mode === 'qty' && numericVal > target.heldQuantity + 1e-8) {
+      setFormError(`Eldeki adetten fazla satılamaz (mevcut: ${target.heldQuantity.toFixed(4)})`);
+      return;
+    }
+
+    setSubmitting(true);
+    setFormError(null);
+    try {
+      const res = await apiClient.placeSpotOrder({
+        symbol: target.symbol,
+        action,
+        amount_usd: mode === 'usd' ? numericVal : null,
+        quantity: mode === 'qty' ? numericVal : null,
+      });
+      const verb = action === 'BUY' ? 'ALINDI' : 'SATILDI';
+      onSuccess(
+        `${target.symbol} ${res.quantity.toFixed(4)} adet ${verb} (${formatUsd(res.gross_usd)}, komisyon ${formatUsd(res.fee_usd)})`,
+      );
+      onClose();
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : 'Spot emri yürütülemedi';
+      setFormError(msg);
+      onError(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="spot-order-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="modal-card">
+        <div className="modal-header">
+          <div>
+            <h2 id="spot-order-title" className="panel-title">
+              Spot Emir: {target.symbol}
+            </h2>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+              {target.displayName} •{' '}
+              <span className="mono">
+                {target.currency === 'TRY'
+                  ? `${formatTry(target.priceLocal)} (${formatUsd(target.priceUsd)})`
+                  : formatUsd(target.priceUsd)}
+              </span>
+            </div>
+          </div>
+          <button type="button" className="btn" onClick={onClose} aria-label="Kapat">
+            ✕
+          </button>
+        </div>
+
+        {(!target.marketOpen || target.stale) && (
+          <div
+            className="pill pill-amber"
+            style={{ width: '100%', justifyContent: 'flex-start', borderRadius: 8, padding: '8px 10px', marginBottom: 12 }}
+          >
+            ⚠ {target.stale ? 'Gecikmeli (Önbellek)' : 'Piyasa Kapalı'} — Sanal emir son bilinen fiyattan uygulanır.
+          </div>
+        )}
+
+        <div className="trade-actions" style={{ marginBottom: 12 }}>
+          <button
+            type="button"
+            className={`btn ${action === 'BUY' ? 'btn-auto' : ''}`}
+            aria-pressed={action === 'BUY'}
+            onClick={() => {
+              setAction('BUY');
+              setMode('usd');
+            }}
+          >
+            AL (BUY)
+          </button>
+          <button
+            type="button"
+            className={`btn ${action === 'SELL' ? 'btn-danger' : ''}`}
+            aria-pressed={action === 'SELL'}
+            onClick={() => {
+              setAction('SELL');
+              setMode('qty');
+              if (target.heldQuantity > 0) {
+                setInputVal(String(Number(target.heldQuantity.toFixed(6))));
+              }
+            }}
+          >
+            SAT (SELL)
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit}>
+          <div className="filter-chips" style={{ marginBottom: 10 }}>
+            <button
+              type="button"
+              className={`chip ${mode === 'usd' ? 'active' : ''}`}
+              onClick={() => setMode('usd')}
+            >
+              USD Tutar
+            </button>
+            <button
+              type="button"
+              className={`chip ${mode === 'qty' ? 'active' : ''}`}
+              onClick={() => setMode('qty')}
+            >
+              Adet / Gram
+            </button>
+            {action === 'SELL' && target.heldQuantity > 0 && (
+              <button
+                type="button"
+                className="chip mono"
+                onClick={() => {
+                  setMode('qty');
+                  setInputVal(String(Number(target.heldQuantity.toFixed(6))));
+                }}
+              >
+                Tümü ({target.heldQuantity.toFixed(4)})
+              </button>
+            )}
+          </div>
+
+          <div className="field" style={{ marginBottom: 12 }}>
+            <label htmlFor="spotOrderInput">
+              {mode === 'usd' ? 'Tutar (USD)' : 'Miktar (Adet / Gram / Ons)'}
+            </label>
+            <input
+              ref={inputRef}
+              id="spotOrderInput"
+              type="number"
+              step="any"
+              min="0"
+              value={inputVal}
+              onChange={(e) => setInputVal(e.target.value)}
+            />
+            {formError && <div className="field-error">{formError}</div>}
+          </div>
+
+          <div
+            className="fv-box mono"
+            style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, marginBottom: 14 }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ color: 'var(--text-secondary)' }}>Tahmini Miktar:</span>
+              <strong>{estQty.toFixed(6)}</strong>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ color: 'var(--text-secondary)' }}>USD Karşılığı:</span>
+              <strong>{formatUsd(estUsd)}</strong>
+            </div>
+            {target.currency === 'TRY' && (
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--text-secondary)' }}>Yerel (TRY) Karşılığı:</span>
+                <strong>{formatTry(estLocal)}</strong>
+              </div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ color: 'var(--text-secondary)' }}>Komisyon (%{spotFeePct.toFixed(2)}):</span>
+              <strong>{formatUsd(estFeeUsd)}</strong>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ color: 'var(--text-secondary)' }}>
+                {action === 'BUY' ? 'Mevcut Nakit:' : 'Eldeki Pozisyon:'}
+              </span>
+              <strong>
+                {action === 'BUY' ? formatUsd(cashUsd) : `${target.heldQuantity.toFixed(4)} adet`}
+              </strong>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+            <button type="button" className="btn" onClick={onClose}>
+              Vazgeç
+            </button>
+            <button
+              type="submit"
+              className={`btn ${action === 'BUY' ? 'btn-auto' : 'btn-danger'}`}
+              disabled={submitting}
+            >
+              {submitting
+                ? 'İşleniyor...'
+                : action === 'BUY'
+                  ? `Paper AL (${target.symbol})`
+                  : `Paper SAT (${target.symbol})`}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,138 @@
+import React, { useEffect, useRef } from 'react';
+import {
+  ColorType,
+  createChart,
+  LineSeries,
+  type IChartApi,
+  type ISeriesApi,
+  type UTCTimestamp,
+} from 'lightweight-charts';
+import type { EquityPoint } from '../types/api';
+
+interface DuelEquityChartProps {
+  userPoints: EquityPoint[];
+  aiPoints: EquityPoint[];
+  height?: number;
+  ariaLabel?: string;
+}
+
+function normalizePoints(points: EquityPoint[]): Array<{ time: UTCTimestamp; value: number }> {
+  const dedup = new Map<number, number>();
+  for (const pt of points) {
+    if (Number.isFinite(pt.time) && Number.isFinite(pt.value)) {
+      dedup.set(Math.floor(pt.time), pt.value);
+    }
+  }
+  return Array.from(dedup.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([time, value]) => ({ time: time as UTCTimestamp, value }));
+}
+
+export const DuelEquityChart: React.FC<DuelEquityChartProps> = ({
+  userPoints,
+  aiPoints,
+  height = 260,
+  ariaLabel = 'Sen vs Yapay Zekâ Karşılaştırmalı Portföy Eğrisi',
+}) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const userSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
+  const aiSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    if (typeof window.matchMedia !== 'function') return;
+
+    let chart: IChartApi | null = null;
+    try {
+      const probeCanvas = document.createElement('canvas');
+      if (!probeCanvas.getContext || !probeCanvas.getContext('2d')) return;
+
+      chart = createChart(el, {
+        width: el.clientWidth || 480,
+        height,
+        layout: {
+          background: { type: ColorType.Solid, color: '#0a1019' },
+          textColor: '#a8b8ce',
+          attributionLogo: true,
+        },
+        grid: {
+          vertLines: { color: '#192436' },
+          horzLines: { color: '#192436' },
+        },
+        rightPriceScale: {
+          borderColor: '#223047',
+        },
+        timeScale: {
+          borderColor: '#223047',
+          timeVisible: true,
+          secondsVisible: false,
+        },
+      });
+
+      const userSeries = chart.addSeries(LineSeries, {
+        color: '#10b981',
+        lineWidth: 2,
+        title: 'Sen',
+      });
+
+      const aiSeries = chart.addSeries(LineSeries, {
+        color: '#8b5cf6',
+        lineWidth: 2,
+        title: 'Yapay Zekâ',
+      });
+
+      chartRef.current = chart;
+      userSeriesRef.current = userSeries;
+      aiSeriesRef.current = aiSeries;
+    } catch {
+      // Canvas desteği olmayan test ortamlarında sessizce düş
+      return;
+    }
+
+    const activeChart = chart;
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver((entries) => {
+            const rect = entries[0]?.contentRect;
+            if (rect && rect.width > 0) {
+              activeChart.applyOptions({ width: Math.floor(rect.width) });
+            }
+          })
+        : null;
+
+    ro?.observe(el);
+
+    return () => {
+      ro?.disconnect();
+      activeChart.remove();
+      chartRef.current = null;
+      userSeriesRef.current = null;
+      aiSeriesRef.current = null;
+    };
+  }, [height]);
+
+  useEffect(() => {
+    if (!chartRef.current || !userSeriesRef.current || !aiSeriesRef.current) return;
+    const normUser = normalizePoints(userPoints);
+    const normAi = normalizePoints(aiPoints);
+
+    userSeriesRef.current.setData(normUser);
+    aiSeriesRef.current.setData(normAi);
+
+    if (normUser.length > 0 || normAi.length > 0) {
+      chartRef.current.timeScale().fitContent();
+    }
+  }, [userPoints, aiPoints]);
+
+  return (
+    <div
+      ref={containerRef}
+      className="equity-chart-box"
+      style={{ height }}
+      role="img"
+      aria-label={ariaLabel}
+    />
+  );
+};

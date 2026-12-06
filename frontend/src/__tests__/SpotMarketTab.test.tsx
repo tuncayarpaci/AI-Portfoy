@@ -1,0 +1,82 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { apiClient } from '../api/client';
+import { SpotMarketTab } from '../components/SpotMarketTab';
+import type { SpotWatchlistResponse } from '../types/api';
+
+const mockWatchlist: SpotWatchlistResponse = {
+  usd_try_rate: 35.6,
+  gold: {
+    ons: {
+      symbol: 'XAU_ONS',
+      price_usd: 2942.5,
+      change_24h_pct: 0.82,
+      source: 'Binance 7/24: PAXGUSDT',
+      ref_yahoo_usd: 2934.2,
+    },
+    gram: {
+      symbol: 'XAU_GRAM',
+      price_try: 3368.4,
+      price_usd: 94.6,
+      change_24h_pct: 1.14,
+      source: 'Binance 7/24: PAXG×USDTTRY',
+    },
+  },
+  stocks: [
+    {
+      symbol: 'NVDA',
+      market: 'US',
+      display_name: 'NVIDIA Corp.',
+      currency: 'USD',
+      price_local: 138.45,
+      price_usd: 138.45,
+      change_pct: 3.42,
+      sparkline: [134, 136, 138.45],
+      market_open: true,
+      stale: false,
+      fetched_age_sec: 42,
+    },
+    {
+      symbol: 'THYAO.IS',
+      market: 'BIST',
+      display_name: 'Türk Hava Yolları',
+      currency: 'TRY',
+      price_local: 318.5,
+      price_usd: 8.95,
+      change_pct: 2.18,
+      sparkline: [312, 315, 318.5],
+      market_open: false,
+      stale: false,
+      fetched_age_sec: 55,
+    },
+  ],
+};
+
+describe('SpotMarketTab', () => {
+  it('displays gold source tags and filters US vs BIST stocks', async () => {
+    vi.spyOn(apiClient, 'getSpotWatchlist').mockResolvedValue(mockWatchlist);
+
+    render(
+      <SpotMarketTab
+        tick={null}
+        openPositions={[]}
+        cashUsd={1000}
+        spotFeePct={0.1}
+        onTradeSuccess={vi.fn()}
+        onTradeError={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('NVDA')).toBeInTheDocument();
+      expect(screen.getByText('THYAO.IS')).toBeInTheDocument();
+    });
+
+    expect(screen.getByText('Binance 7/24: PAXG×USDTTRY')).toBeInTheDocument();
+    expect(screen.getByText('Önbellek (Piyasa Kapalı)')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /BIST \(1\)/i }));
+    expect(screen.queryByText('NVDA')).not.toBeInTheDocument();
+    expect(screen.getByText('THYAO.IS')).toBeInTheDocument();
+  });
+});

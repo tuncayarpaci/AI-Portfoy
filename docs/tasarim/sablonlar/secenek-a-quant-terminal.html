@@ -1,0 +1,1803 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuantPaper Terminal v1.0 — Seçenek A: Quant Terminal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #080d14;
+      --bg-surface: #0f1622;
+      --bg-surface-2: #141e2e;
+      --bg-elevated: #1a2638;
+      --border: #223047;
+      --border-subtle: #192436;
+      --text-primary: #f1f5f9;
+      --text-secondary: #a8b8ce;
+      --text-muted: #94a3b8;
+
+      --emerald: #10b981;
+      --emerald-bright: #34d399;
+      --emerald-bg: rgba(16, 185, 129, 0.14);
+      --emerald-border: rgba(16, 185, 129, 0.45);
+
+      --rose: #ef4444;
+      --rose-bright: #f87171;
+      --rose-bg: rgba(239, 68, 68, 0.14);
+      --rose-border: rgba(239, 68, 68, 0.42);
+
+      --amber: #f59e0b;
+      --amber-bright: #fbbf24;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --amber-border: rgba(245, 158, 11, 0.4);
+
+      --indigo: #6366f1;
+      --indigo-bright: #818cf8;
+      --indigo-bg: rgba(99, 102, 241, 0.16);
+
+      --sky: #38bdf8;
+      --sky-bg: rgba(56, 189, 248, 0.14);
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 14px;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      background-image:
+        radial-gradient(ellipse 80% 45% at 20% 0%, rgba(16, 185, 129, 0.08), transparent 60%),
+        radial-gradient(ellipse 60% 40% at 85% 0%, rgba(99, 102, 241, 0.08), transparent 60%);
+      min-height: 100vh;
+    }
+
+    .mono, .num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--sky);
+      outline-offset: 2px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .container {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 16px 20px 36px;
+    }
+
+    /* TOP HEADER */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 16px;
+      background: rgba(15, 22, 34, 0.92);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-logo {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #1d4ed8, #047857);
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 16px;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .brand-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-sub {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+
+    .pill-live {
+      background: var(--emerald-bg);
+      color: var(--emerald-bright);
+      border-color: var(--emerald-border);
+    }
+
+    .pill-live::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald-bright);
+    }
+
+    .pill-neutral {
+      background: rgba(148, 163, 184, 0.12);
+      color: #cbd5e1;
+      border-color: rgba(148, 163, 184, 0.25);
+    }
+
+    .pill-indigo {
+      background: var(--indigo-bg);
+      color: #c7d2fe;
+      border-color: rgba(99, 102, 241, 0.4);
+    }
+
+    .pill-amber {
+      background: var(--amber-bg);
+      color: var(--amber-bright);
+      border-color: var(--amber-border);
+    }
+
+    .pill-rose {
+      background: var(--rose-bg);
+      color: var(--rose-bright);
+      border-color: var(--rose-border);
+    }
+
+    .pill-sky {
+      background: var(--sky-bg);
+      color: #7dd3fc;
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .clock-chip {
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 40px;
+      padding: 0 14px;
+      border-radius: var(--radius-sm);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--bg-surface-2);
+      color: var(--text-primary);
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+    }
+
+    .btn:hover { background: var(--bg-elevated); }
+    .btn:active { transform: translateY(1px); }
+
+    .btn-auto {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: var(--emerald-border);
+      color: var(--emerald-bright);
+    }
+
+    .btn-auto[aria-pressed="false"] {
+      background: var(--bg-surface-2);
+      border-color: var(--border);
+      color: var(--text-secondary);
+    }
+
+    .btn-indigo {
+      background: linear-gradient(135deg, #3730a3, #4338ca);
+      border-color: rgba(129, 140, 248, 0.6);
+      color: #fff;
+    }
+
+    .btn-indigo:hover { filter: brightness(1.08); }
+
+    /* KPI GRID */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .kpi-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+    }
+
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 26px;
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+    }
+
+    .kpi-value.pos { color: var(--emerald-bright); }
+    .kpi-value.neg { color: var(--rose-bright); }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* ALLOCATION BAR */
+    .alloc-strip {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .alloc-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .alloc-bar {
+      flex: 1 1 260px;
+      height: 10px;
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+      background: var(--bg-surface-2);
+      gap: 2px;
+    }
+
+    .alloc-seg { height: 100%; transition: opacity 0.15s; }
+    .alloc-seg.crypto { background: #10b981; }
+    .alloc-seg.gold { background: #f59e0b; }
+    .alloc-seg.stocks { background: #38bdf8; }
+    .alloc-seg.yield { background: #818cf8; }
+
+    .alloc-legend {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-size: 12px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #cbd5e1;
+      cursor: pointer;
+      background: none;
+      border: none;
+      padding: 4px 6px;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 12px;
+    }
+
+    .legend-item:hover { background: var(--bg-surface-2); }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    /* MAIN TABS */
+    .tab-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .tabs {
+      display: inline-flex;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 4px;
+      gap: 4px;
+      overflow-x: auto;
+      max-width: 100%;
+    }
+
+    .tab-btn {
+      min-height: 38px;
+      padding: 0 14px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .tab-btn:hover { color: var(--text-primary); background: rgba(255,255,255,0.03); }
+
+    .tab-btn[aria-selected="true"] {
+      background: var(--emerald-bg);
+      color: var(--emerald-bright);
+      border-color: var(--emerald-border);
+    }
+
+    .tab-count {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.14);
+      color: inherit;
+    }
+
+    .tab-meta {
+      font-size: 12px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* CRYPTO 4-CARD QUANT GRID */
+    .quant-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .q-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      position: relative;
+    }
+
+    .q-card.signal-up {
+      border-color: var(--emerald);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.06) 0%, var(--bg-surface) 38%);
+    }
+
+    .q-card.signal-dn {
+      border-color: var(--rose);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+      background: linear-gradient(180deg, rgba(239, 68, 68, 0.05) 0%, var(--bg-surface) 38%);
+    }
+
+    .q-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .q-asset-wrap {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .coin-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: #e2e8f0;
+      flex-shrink: 0;
+    }
+
+    .q-price-row {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .q-price {
+      font-family: var(--font-mono);
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .q-bps {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .q-bps.pos { color: var(--emerald-bright); }
+    .q-bps.neg { color: var(--rose-bright); }
+
+    .q-strike {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .q-badges {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 5px;
+    }
+
+    .source-tag {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 7px;
+      border-radius: 6px;
+      background: var(--amber-bg);
+      color: var(--amber-bright);
+      border: 1px solid var(--amber-border);
+      text-align: right;
+      line-height: 1.25;
+    }
+
+    /* Fair value probability bar */
+    .fv-box {
+      background: rgba(8, 13, 20, 0.55);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 9px 10px;
+    }
+
+    .fv-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      margin-bottom: 6px;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .fv-bar {
+      height: 7px;
+      border-radius: 999px;
+      background: var(--rose);
+      overflow: hidden;
+      margin-bottom: 7px;
+    }
+
+    .fv-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #059669, #34d399);
+      border-radius: 999px 0 0 999px;
+    }
+
+    .clob-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: #cbd5e1;
+      flex-wrap: wrap;
+    }
+
+    /* 4 micro metrics */
+    .micro-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      text-align: center;
+    }
+
+    .micro-cell {
+      background: rgba(20, 30, 46, 0.55);
+      border-radius: 6px;
+      padding: 6px 4px;
+    }
+
+    .micro-lbl {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 600;
+      line-height: 1.2;
+      margin-bottom: 3px;
+    }
+
+    .micro-val {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .pos { color: var(--emerald-bright); }
+    .neg { color: var(--rose-bright); }
+
+    /* Sparkline */
+    .spark-wrap {
+      height: 44px;
+      width: 100%;
+      background: rgba(8, 13, 20, 0.4);
+      border-radius: 7px;
+      padding: 4px 6px;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .spark-wrap svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Paper trade buttons */
+    .trade-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .btn-up, .btn-dn {
+      min-height: 44px;
+      border-radius: 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.25;
+      transition: filter 0.15s, transform 0.08s;
+    }
+
+    .btn-up {
+      background: rgba(16, 185, 129, 0.18);
+      border: 1px solid var(--emerald-border);
+      color: var(--emerald-bright);
+    }
+
+    .btn-dn {
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid var(--rose-border);
+      color: var(--rose-bright);
+    }
+
+    .btn-up:hover, .btn-dn:hover { filter: brightness(1.16); }
+    .btn-up:active, .btn-dn:active { transform: translateY(1px); }
+
+    /* SPOT GOLD & STOCKS TAB */
+    .spot-top-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .gold-card {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.08), var(--bg-surface) 55%);
+      border: 1px solid var(--amber-border);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .panel-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .filter-chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .chip {
+      min-height: 34px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface-2);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .chip.active, .chip[aria-pressed="true"] {
+      background: var(--sky-bg);
+      color: #7dd3fc;
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+
+    /* TABLES */
+    .table-wrap {
+      position: relative;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border-radius: var(--radius-sm);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+      min-width: 680px;
+    }
+
+    th {
+      text-align: left;
+      padding: 10px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+      background: var(--bg-surface-2);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+
+    tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
+    tbody tr:last-child td { border-bottom: none; }
+
+    th.num, td.num { text-align: right; }
+
+    .mini-btn {
+      min-height: 32px;
+      padding: 0 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+
+    .mini-btn-buy {
+      background: var(--emerald-bg);
+      color: var(--emerald-bright);
+      border-color: var(--emerald-border);
+    }
+
+    .mini-btn-sell {
+      background: var(--rose-bg);
+      color: var(--rose-bright);
+      border-color: var(--rose-border);
+    }
+
+    /* YIELD VAULT TAB */
+    .vault-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .vault-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+
+    .field input, .field select {
+      width: 100%;
+      min-height: 40px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 13px;
+    }
+
+    /* BACKTEST TAB */
+    .bt-controls {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      align-items: end;
+      margin-bottom: 14px;
+    }
+
+    .bt-kpis {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .bt-kpi {
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 12px;
+    }
+
+    /* BOTTOM DOCK: POSITIONS + EQUITY CURVE */
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+      gap: 14px;
+      align-items: start;
+    }
+
+    .equity-chart-box {
+      height: 240px;
+      width: 100%;
+      background: rgba(8, 13, 20, 0.55);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 10px;
+    }
+
+    .equity-chart-box svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* TOAST */
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--emerald-border);
+      color: var(--text-primary);
+      padding: 12px 16px;
+      border-radius: 10px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+      font-size: 13px;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      z-index: 999;
+      max-width: calc(100vw - 40px);
+    }
+
+    .toast.show { display: flex; }
+
+    /* RESPONSIVE */
+    @media (max-width: 1200px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .quant-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .bottom-grid { grid-template-columns: 1fr; }
+      .vault-grid { grid-template-columns: 1fr; }
+      .bt-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 680px) {
+      .container { padding: 10px 12px 28px; }
+      .topbar { padding: 12px; }
+      .kpi-grid { grid-template-columns: 1fr; }
+      .quant-grid { grid-template-columns: 1fr; }
+      .spot-top-grid { grid-template-columns: 1fr; }
+      .bt-controls, .bt-kpis { grid-template-columns: 1fr; }
+      .kpi-value { font-size: 23px; }
+      .topbar-actions { width: 100%; }
+      .topbar-actions .btn { flex: 1 1 auto; min-height: 44px; }
+      .tabs { width: 100%; }
+      .tab-btn { min-height: 44px; }
+      .form-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- ÜST BAŞLIK BANDI -->
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-logo" aria-hidden="true">QP</div>
+        <div>
+          <div class="brand-title-row">
+            <h1 class="brand-title">QuantPaper Terminal v1.0</h1>
+            <span class="pill pill-neutral">SANAL PORTFÖY</span>
+            <span class="pill pill-live">CANLI AKIŞ</span>
+          </div>
+          <p class="brand-sub">Strike-Aware Black-Scholes Dijital Opsiyon • L2 OrderBook • Quarter-Kelly • Hibrit Çoklu Varlık</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="clock-chip" id="utcClock" aria-label="UTC Saati">10:29:06 UTC</div>
+        <button type="button" class="btn btn-auto" id="autoTradeBtn" aria-pressed="true">
+          ⚡ Otomatik İşlem: AKTİF
+        </button>
+        <button type="button" class="btn btn-indigo" id="goBacktestBtn">
+          📈 Backtest &amp; Doğrulama Çalıştır
+        </button>
+      </div>
+    </header>
+
+    <!-- ÜST 4 KPI KARTI -->
+    <section class="kpi-grid" aria-label="Portföy Özet Metrikleri">
+      <article class="kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label">Toplam Portföy (Equity)</span>
+          <span class="pill pill-live">DRY-RUN</span>
+        </div>
+        <div class="kpi-value">$24,842.60</div>
+        <div class="kpi-sub">
+          <span class="mono">Nakit: $6,240.00</span>
+          <span class="mono">≈ ₺884,396</span>
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label">Net Realize Kâr / Zarar</span>
+          <span class="pill pill-indigo mono">+14.84%</span>
+        </div>
+        <div class="kpi-value pos">+$3,210.42</div>
+        <div class="kpi-sub">
+          <span class="mono">Açık (Unrealized): <strong class="pos">+$418.20</strong></span>
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label">Kazanma Oranı (Win Rate)</span>
+          <span class="pill pill-indigo mono">248 İŞLEM</span>
+        </div>
+        <div class="kpi-value">64.2%</div>
+        <div class="kpi-sub">
+          <span class="mono">Kazanç: 159W / Kayıp: 89L (Açık: 6)</span>
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label">Risk &amp; Koruma Kalkanı</span>
+          <span class="pill pill-amber mono">USD/TRY 35.60</span>
+        </div>
+        <div class="kpi-value" style="font-size: 18px; padding-top: 4px;">Strike K + τ + L2 Depth</div>
+        <div class="kpi-sub">
+          <span class="mono">Quarter-Kelly • Max %5 / İşlem</span>
+        </div>
+      </article>
+    </section>
+
+    <!-- VARLIK DAĞILIMI ŞERİDİ -->
+    <section class="alloc-strip" aria-label="Çoklu Varlık Dağılımı">
+      <span class="alloc-title">Varlık Dağılımı</span>
+      <div class="alloc-bar" role="img" aria-label="Kripto yüzde 32, Altın yüzde 24, Hisseler yüzde 28, Faiz Kasası yüzde 16">
+        <div class="alloc-seg crypto" style="width: 32%"></div>
+        <div class="alloc-seg gold" style="width: 24%"></div>
+        <div class="alloc-seg stocks" style="width: 28%"></div>
+        <div class="alloc-seg yield" style="width: 16%"></div>
+      </div>
+      <div class="alloc-legend">
+        <button type="button" class="legend-item" data-jump="crypto">
+          <span class="dot" style="background:#10b981"></span> Kripto 15dk <strong class="mono">32%</strong>
+        </button>
+        <button type="button" class="legend-item" data-jump="spot">
+          <span class="dot" style="background:#f59e0b"></span> Altın <strong class="mono">24%</strong>
+        </button>
+        <button type="button" class="legend-item" data-jump="spot">
+          <span class="dot" style="background:#38bdf8"></span> ABD &amp; BIST <strong class="mono">28%</strong>
+        </button>
+        <button type="button" class="legend-item" data-jump="vault">
+          <span class="dot" style="background:#818cf8"></span> Faiz Kasası <strong class="mono">16%</strong>
+        </button>
+      </div>
+    </section>
+
+    <!-- SEKME / FİLTRE BARI -->
+    <nav class="tab-bar" aria-label="Varlık Sınıfları">
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="crypto">
+          ⚡ Kripto 15dk Quant <span class="tab-count">4</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="spot">
+          🪙 Altın &amp; Hisse Spot <span class="tab-count">8</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="vault">
+          🏦 Faiz Kasası <span class="tab-count">2</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="backtest">
+          🧪 Backtest <span class="tab-count">14G</span>
+        </button>
+      </div>
+      <div class="tab-meta">
+        <span class="pill pill-neutral mono">WS Gecikme: 14ms</span>
+        <span class="pill pill-amber">Binance 7/24 + Yahoo 60s Önbellek</span>
+      </div>
+    </nav>
+
+    <!-- SEKME 1: KRİPTO 15DK QUANT -->
+    <main>
+      <section class="tab-panel active" id="panel-crypto" role="tabpanel" aria-label="Kripto 15 Dakikalık Dijital Opsiyonlar">
+        <div class="quant-grid">
+          <!-- BTC -->
+          <article class="q-card">
+            <div class="q-head">
+              <div class="q-asset-wrap">
+                <div class="coin-badge">BTC</div>
+                <div>
+                  <div class="q-price-row">
+                    <span class="q-price">$82,248.00</span>
+                    <span class="q-bps pos">(+4.8 bps)</span>
+                  </div>
+                  <div class="q-strike mono">15m Strike (K): $82,208.45 • Kalan τ: 54s</div>
+                </div>
+              </div>
+              <div class="q-badges">
+                <span class="pill pill-neutral">SİNYAL YOK</span>
+                <span class="source-tag">CANLI BİNANCE + SENTETİK CLOB</span>
+              </div>
+            </div>
+
+            <div class="fv-box">
+              <div class="fv-row">
+                <span>Model Adil Değer: <strong class="pos mono">UP 95.7%</strong> / <strong class="neg mono">DN 4.3%</strong></span>
+                <span class="mono" style="color:var(--text-secondary)">BS Dijital: 95.0%</span>
+              </div>
+              <div class="fv-bar"><div class="fv-bar-fill" style="width:95.7%"></div></div>
+              <div class="clob-row mono">
+                <span>UP Ask: <strong>0.960</strong> (Bid: 0.940)</span>
+                <span>DN Ask: <strong>0.060</strong> (Bid: 0.040)</span>
+              </div>
+            </div>
+
+            <div class="micro-grid">
+              <div class="micro-cell">
+                <div class="micro-lbl">1DK CVD ($)</div>
+                <div class="micro-val pos">+250.2K</div>
+              </div>
+              <div class="micro-cell">
+                <div class="micro-lbl">Emir Dengesi</div>
+                <div class="micro-val pos">+60%</div>
+              </div>
+              <div class="micro-cell">
+                <div class="micro-lbl">15SN Mom.</div>
+                <div class="micro-val pos">+0.6bp</div>
+              </div>
+              <div class="micro-cell">
+                <div class="micro-lbl">Volatilite</div>
+                <div class="micro-val">0.66bp</div>
+              </div>
+            </div>
+
+            <div class="spark-wrap" aria-hidden="true">
+              <svg viewBox="0 0 240 36" preserveAspectRatio="none">
+                <line x1="0" y1="24" x2="240" y2="24" stroke="#334155" stroke-dasharray="3 3" stroke-width="1" />
+                <polyline fill="none" stroke="#34d399" stroke-width="2" points="0,26 24,25 48,29 72,22 96,21 120,23 144,18 168,14 192,15 216,10 240,8" />
+              </svg>
+            </div>
+
+            <div class="trade-actions">
+              <button type="button" class="btn-up" data-paper="BTC 15m UP @0.96">
+                <span>▲ PAPER AL: UP</span>
+                <span>(@0.96)</span>
+              </button>
+              <button type="button" class="btn-dn" data-paper="BTC 15m DOWN @0.06">
+                <span>▼ PAPER AL: DOWN</span>
+                <span>(@0.06)</span>
+              </button>
+            </div>
+          </article>
+
+          <!-- ETH (AKTİF SİNYAL VURGULU) -->
+          <article class="q-card signal-up">
+            <div class="q-head">
+              <div class="q-asset-wrap">
+                <div class="coin-badge" style="border-color: var(--emerald-border); color: var(--emerald-bright);">ETH</div>
+                <div>
+                  <div class="q-price-row">
+                    <span class="q-price">$2,424.99</span>
+                    <span class="q-bps pos">(+1.4 bps)</span>
+                  </div>
+                  <div class="q-strike mono">15m Strike (K): $2,424.64 • Kalan τ: 54s</div>
+                </div>
+              </div>
+              <div class="q-badges">
+                <span class="pill pill-live mono">▲ UP +256 BPS</span>
+                <span class="source-tag">CANLI BİNANCE + SENTETİK CLOB</span>
+              </div>
+            </div>
+
+            <div class="fv-box">
+              <div class="fv-row">
+                <span>Model Adil Değer: <strong class="pos mono">UP 81.6%</strong> / <strong class="neg mono">DN 18.4%</strong></span>
+                <span class="mono" style="color:var(--text-secondary)">BS Dijital: 77.6%</span>
+              </div>
+              <div class="fv-bar"><div class="fv-bar-fill" style="width:81.6%"></div></div>
+              <div class="clob-row mono">
+                <span>UP Ask: <strong>0.780</strong> (Bid: 0.760)</span>
+                <span>DN Ask: <strong>0.240</strong> (Bid: 0.220)</span>
+              </div>
+            </div>
+
+            <div class="micro-grid">
+              <div class="micro-cell">
+                <div class="micro-lbl">1DK CVD ($)</div>
+                <div class="micro-val pos">+7.5K</div>
+              </div>
+              <div class="micro-cell">
+                <div class="micro-lbl">Emir Dengesi</div>
+                <div class="micro-val pos">+38%</div>
+              </div>
+              <div class="micro-cell">
+                <div class="micro-lbl">15SN Mom.</div>
+                <div class="micro-val pos">+0.3bp</div>
+              </div>
+              <div class="micro-cell">
+                <div class="micro-lbl">Volatilite</div>
+                <div class="micro-val">0.84bp</div>
+              </div>
+            </div>
+
+            <div class="spark-wrap" aria-hidden="true">
+              <svg viewBox="0 0 240 36" preserveAspectRatio="none">
+                <line x1="0" y1="22" x2="240" y2="22" stroke="#334155" stroke-dasharray="3 3" stroke-width="1" />
+                <polyline fill="none" stroke="#10b981" stroke-width="2.2" points="0,28 24,26 48,30 72,25 96,24 120,20 144,18 168,14 192,16 216,11 240,9" />
+              </svg>
+            </div>
+
+            <div class="trade-actions">
+              <button type="button" class="btn-up" data-paper="ETH 15m UP @0.78 (Edge +256bps)">
+                <span>▲ PAPER AL: UP</span>
+                <span>(@0.78)</span>
+              </button>
+              <button type="button" class="btn-dn" data-paper="ETH 15m DOWN @0.24">
+                <span>▼ PAPER AL: DOWN</span>
+                <span>(@0.24)</span>
+              </button>
+            </div>
+          </article>
+
+          <!-- SOL -->
+          <article class="q-card">
+            <div class="q-head">
+              <div class="q-asset-wrap">
+                <div class="coin-badge">SOL</div>
+                <div>
+                  <div class="q-price-row">
+                    <span class="q-price">$104.250</span>
+                    <span class="q-bps pos">(+13.4 bps)</span>
+                  </div>
+                  <div class="q-strike mono">15m Strike (K): $104.110 • Kalan τ: 54s</div>
+                </div>
+              </div>
+              <div class="q-badges">
+                <span class="pill pill-neutral">SİNYAL YOK</span>
+                <span class="source-tag">CANLI BİNANCE + SENTETİK CLOB</span>
+              </div>
+            </div>
+
+            <div class="fv-box">
+              <div class="fv-row">
+                <span>Model Adil Değer: <strong class="pos mono">UP 96.1%</strong> / <strong class="neg mono">DN 3.9%</strong></span>
+                <span class="mono" style="color:var(--text-secondary)">BS Dijital: 95.7%</span>
+              </div>
+              <div class="fv-bar"><div class="fv-bar-fill" style="width:96.1%"></div></div>
+              <div class="clob-row mono">
+                <span>UP Ask: <strong>0.960</strong> (Bid: 0.950)</span>
+                <span>DN Ask: <strong>0.040</strong> (Bid: 0.030)</span>
+              </div>
+            </div>
+
+            <div class="micro-grid">
+              <div class="micro-cell">
+                <div class="micro-lbl">1DK CVD ($)</div>
+                <div class="micro-val pos">+166.6K</div>
+              </div>
+              <div class="micro-cell">
+                <div class="micro-lbl">Emir Dengesi</div>
+                <div class="micro-val neg">−14%</div>
+              </div>
+              <div class="micro-cell">
+                <div class="micro-lbl">15SN Mom.</div>
+                <div class="micro-val neg">−1.0bp</div>
+              </div>
+              <div class="micro-cell">
+                <div class="micro-lbl">Volatilite</div>
+                <div class="micro-val">1.14bp</div>
+              </div>
+            </div>
+
+            <div class="spark-wrap" aria-hidden="true">
+              <svg viewBox="0 0 240 36" preserveAspectRatio="none">
+                <line x1="0" y1="26" x2="240" y2="26" stroke="#334155" stroke-dasharray="3 3" stroke-width="1" />
+                <polyline fill="none" stroke="#34d399" stroke-width="2" points="0,30 24,29 48,26 72,27 96,23 120,19 144,17 168,14 192,11 216,13 240,10" />
+              </svg>
+            </div>
+
+            <div class="trade-actions">
+              <button type="button" class="btn-up" data-paper="SOL 15m UP @0.96">
+                <span>▲ PAPER AL: UP</span>
+                <span>(@0.96)</span>
+              </button>
+              <button type="button" class="btn-dn" data-paper="SOL 15m DOWN @0.04">
+                <span>▼ PAPER AL: DOWN</span>
+                <span>(@0.04)</span>
+              </button>
+            </div>
+          </article>
+
+          <!-- XRP (AŞAĞI SİNYAL) -->
+          <article class="q-card signal-dn">
+            <div class="q-head">
+              <div class="q-asset-wrap">
+                <div class="coin-badge" style="border-color: var(--rose-border); color: var(--rose-bright);">XRP</div>
+                <div>
+                  <div class="q-price-row">
+                    <span class="q-price">$1.2999</span>
+                    <span class="q-bps neg">(−9.2 bps)</span>
+                  </div>
+                  <div class="q-strike mono">15m Strike (K): $1.3011 • Kalan τ: 54s</div>
+                </div>
+              </div>
+              <div class="q-badges">
+                <span class="pill pill-rose mono">▼ DN +184 BPS</span>
+                <span class="source-tag">CANLI BİNANCE + SENTETİK CLOB</span>
+              </div>
+            </div>
+
+            <div class="fv-box">
+              <div class="fv-row">
+                <span>Model Adil Değer: <strong class="pos mono">UP 16.5%</strong> / <strong class="neg mono">DN 83.5%</strong></span>
+                <span class="mono" style="color:var(--text-secondary)">BS Dijital: 18.2%</span>
+              </div>
+              <div class="fv-bar"><div class="fv-bar-fill" style="width:16.5%"></div></div>
+              <div class="clob-row mono">
+                <span>UP Ask: <strong>0.180</strong> (Bid: 0.160)</span>
+                <span>DN Ask: <strong>0.815</strong> (Bid: 0.795)</span>
+              </div>
+            </div>
+
+            <div class="micro-grid">
+              <div class="micro-cell">
+                <div class="micro-lbl">1DK CVD ($)</div>
+                <div class="micro-val neg">−8.6K</div>
+              </div>
+              <div class="micro-cell">
+                <div class="micro-lbl">Emir Dengesi</div>
+                <div class="micro-val neg">−51%</div>
+              </div>
+              <div class="micro-cell">
+                <div class="micro-lbl">15SN Mom.</div>
+                <div class="micro-val neg">−1.4bp</div>
+              </div>
+              <div class="micro-cell">
+                <div class="micro-lbl">Volatilite</div>
+                <div class="micro-val">1.32bp</div>
+              </div>
+            </div>
+
+            <div class="spark-wrap" aria-hidden="true">
+              <svg viewBox="0 0 240 36" preserveAspectRatio="none">
+                <line x1="0" y1="12" x2="240" y2="12" stroke="#334155" stroke-dasharray="3 3" stroke-width="1" />
+                <polyline fill="none" stroke="#f87171" stroke-width="2.2" points="0,10 24,12 48,11 72,16 96,19 120,18 144,23 168,25 192,24 216,28 240,30" />
+              </svg>
+            </div>
+
+            <div class="trade-actions">
+              <button type="button" class="btn-up" data-paper="XRP 15m UP @0.18">
+                <span>▲ PAPER AL: UP</span>
+                <span>(@0.18)</span>
+              </button>
+              <button type="button" class="btn-dn" data-paper="XRP 15m DOWN @0.815 (Edge +184bps)">
+                <span>▼ PAPER AL: DOWN</span>
+                <span>(@0.815)</span>
+              </button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- SEKME 2: ALTIN & HİSSE SPOT -->
+      <section class="tab-panel" id="panel-spot" role="tabpanel" aria-label="Altın ve Hisse Spot Piyasası">
+        <div class="spot-top-grid">
+          <article class="gold-card">
+            <div>
+              <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
+                <span class="pill pill-amber">7/24 CANLI • PAXG×USDTTRY</span>
+                <span class="pill pill-neutral mono">Prim Farkı: +0.28%</span>
+              </div>
+              <div style="font-size:13px; color:var(--text-secondary);">Gram Altın (HAS / TRY)</div>
+              <div class="kpi-value" style="margin:4px 0;">₺3,368.40 <span class="pos mono" style="font-size:14px;">+1.14%</span></div>
+              <div class="mono" style="font-size:12px; color:var(--text-secondary);">Portföyde: 62.5 gr • Değer: ₺210,525 ($5,913)</div>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button type="button" class="btn btn-auto" data-paper="Gram Altın +10 gr AL">PAPER AL</button>
+              <button type="button" class="btn" data-paper="Gram Altın -10 gr SAT">SAT</button>
+            </div>
+          </article>
+
+          <article class="gold-card" style="border-color: var(--border); background: var(--bg-surface);">
+            <div>
+              <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
+                <span class="pill pill-live">PAXG/USDT CANLI</span>
+                <span class="pill pill-neutral mono">Yahoo GC=F: $2,934.20</span>
+              </div>
+              <div style="font-size:13px; color:var(--text-secondary);">Ons Altın (XAU / USD)</div>
+              <div class="kpi-value" style="margin:4px 0;">$2,942.50 <span class="pos mono" style="font-size:14px;">+0.82%</span></div>
+              <div class="mono" style="font-size:12px; color:var(--text-secondary);">Formül: (PAXGUSDT / 31.1034768) × USDTTRY</div>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button type="button" class="btn btn-auto" data-paper="Ons Altın +0.5 oz AL">PAPER AL</button>
+              <button type="button" class="btn" data-paper="Ons Altın -0.5 oz SAT">SAT</button>
+            </div>
+          </article>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-header">
+            <h2 class="panel-title">ABD &amp; BIST Hisse İzleme Listesi</h2>
+            <div class="filter-chips" role="group" aria-label="Piyasa filtresi">
+              <button type="button" class="chip active" data-market-filter="all">Tümü (6)</button>
+              <button type="button" class="chip" data-market-filter="us">ABD Hisseleri (3)</button>
+              <button type="button" class="chip" data-market-filter="bist">BIST 100 (3)</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table id="spotTable">
+              <thead>
+                <tr>
+                  <th>Sembol</th>
+                  <th>Piyasa</th>
+                  <th class="num">Son Fiyat</th>
+                  <th class="num">Günlük %</th>
+                  <th>Trend (1G)</th>
+                  <th>Veri Tazeliği</th>
+                  <th class="num">İşlem</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr data-market="us">
+                  <td><strong>NVDA</strong> <span style="color:var(--text-secondary)">NVIDIA Corp.</span></td>
+                  <td><span class="pill pill-sky">NASDAQ</span></td>
+                  <td class="num mono">$138.45</td>
+                  <td class="num mono pos">+3.42%</td>
+                  <td><svg width="78" height="22" viewBox="0 0 78 22"><polyline fill="none" stroke="#34d399" stroke-width="1.8" points="2,18 16,16 30,17 44,11 58,9 76,4"/></svg></td>
+                  <td><span class="pill pill-neutral mono">Yahoo • 42s önce</span></td>
+                  <td class="num">
+                    <button type="button" class="mini-btn mini-btn-buy" data-paper="NVDA Spot AL @138.45">AL</button>
+                    <button type="button" class="mini-btn mini-btn-sell" data-paper="NVDA Spot SAT @138.45">SAT</button>
+                  </td>
+                </tr>
+                <tr data-market="us">
+                  <td><strong>AAPL</strong> <span style="color:var(--text-secondary)">Apple Inc.</span></td>
+                  <td><span class="pill pill-sky">NASDAQ</span></td>
+                  <td class="num mono">$228.90</td>
+                  <td class="num mono pos">+0.64%</td>
+                  <td><svg width="78" height="22" viewBox="0 0 78 22"><polyline fill="none" stroke="#34d399" stroke-width="1.8" points="2,15 18,14 34,12 50,13 64,9 76,8"/></svg></td>
+                  <td><span class="pill pill-neutral mono">Yahoo • 45s önce</span></td>
+                  <td class="num">
+                    <button type="button" class="mini-btn mini-btn-buy" data-paper="AAPL Spot AL @228.90">AL</button>
+                    <button type="button" class="mini-btn mini-btn-sell" data-paper="AAPL Spot SAT @228.90">SAT</button>
+                  </td>
+                </tr>
+                <tr data-market="us">
+                  <td><strong>MSFT</strong> <span style="color:var(--text-secondary)">Microsoft</span></td>
+                  <td><span class="pill pill-sky">NASDAQ</span></td>
+                  <td class="num mono">$416.20</td>
+                  <td class="num mono neg">−0.38%</td>
+                  <td><svg width="78" height="22" viewBox="0 0 78 22"><polyline fill="none" stroke="#f87171" stroke-width="1.8" points="2,8 18,10 34,9 50,14 64,13 76,16"/></svg></td>
+                  <td><span class="pill pill-neutral mono">Yahoo • 48s önce</span></td>
+                  <td class="num">
+                    <button type="button" class="mini-btn mini-btn-buy" data-paper="MSFT Spot AL @416.20">AL</button>
+                    <button type="button" class="mini-btn mini-btn-sell" data-paper="MSFT Spot SAT @416.20">SAT</button>
+                  </td>
+                </tr>
+                <tr data-market="bist">
+                  <td><strong>THYAO.IS</strong> <span style="color:var(--text-secondary)">Türk Hava Yolları</span></td>
+                  <td><span class="pill pill-amber">BIST</span></td>
+                  <td class="num mono">₺318.50</td>
+                  <td class="num mono pos">+2.18%</td>
+                  <td><svg width="78" height="22" viewBox="0 0 78 22"><polyline fill="none" stroke="#34d399" stroke-width="1.8" points="2,17 18,15 34,13 50,10 64,7 76,5"/></svg></td>
+                  <td><span class="pill pill-neutral mono">Yahoo • 55s önce</span></td>
+                  <td class="num">
+                    <button type="button" class="mini-btn mini-btn-buy" data-paper="THYAO.IS Spot AL @318.50">AL</button>
+                    <button type="button" class="mini-btn mini-btn-sell" data-paper="THYAO.IS Spot SAT @318.50">SAT</button>
+                  </td>
+                </tr>
+                <tr data-market="bist">
+                  <td><strong>ASELS.IS</strong> <span style="color:var(--text-secondary)">Aselsan</span></td>
+                  <td><span class="pill pill-amber">BIST</span></td>
+                  <td class="num mono">₺86.45</td>
+                  <td class="num mono pos">+1.76%</td>
+                  <td><svg width="78" height="22" viewBox="0 0 78 22"><polyline fill="none" stroke="#34d399" stroke-width="1.8" points="2,16 18,16 34,14 50,11 64,9 76,6"/></svg></td>
+                  <td><span class="pill pill-neutral mono">Yahoo • 58s önce</span></td>
+                  <td class="num">
+                    <button type="button" class="mini-btn mini-btn-buy" data-paper="ASELS.IS Spot AL @86.45">AL</button>
+                    <button type="button" class="mini-btn mini-btn-sell" data-paper="ASELS.IS Spot SAT @86.45">SAT</button>
+                  </td>
+                </tr>
+                <tr data-market="bist">
+                  <td><strong>GARAN.IS</strong> <span style="color:var(--text-secondary)">Garanti BBVA</span></td>
+                  <td><span class="pill pill-amber">BIST</span></td>
+                  <td class="num mono">₺132.10</td>
+                  <td class="num mono neg">−0.52%</td>
+                  <td><svg width="78" height="22" viewBox="0 0 78 22"><polyline fill="none" stroke="#f87171" stroke-width="1.8" points="2,9 18,11 34,10 50,13 64,15 76,16"/></svg></td>
+                  <td><span class="pill pill-amber mono">Önbellek (Piyasa Kapalı)</span></td>
+                  <td class="num">
+                    <button type="button" class="mini-btn mini-btn-buy" data-paper="GARAN.IS Spot AL @132.10">AL</button>
+                    <button type="button" class="mini-btn mini-btn-sell" data-paper="GARAN.IS Spot SAT @132.10">SAT</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SEKME 3: FAİZ KASASI -->
+      <section class="tab-panel" id="panel-vault" role="tabpanel" aria-label="USD ve TL Faiz Kasası">
+        <div class="vault-grid">
+          <article class="vault-card">
+            <div class="kpi-head">
+              <span class="kpi-label">USD Para Piyasası Kasası</span>
+              <span class="pill pill-indigo mono">%4.75 Yıllık</span>
+            </div>
+            <div class="kpi-value">$2,240.00</div>
+            <div class="kpi-sub mono">
+              <span>Günlük Tahakkuk: <strong class="pos">+$0.29</strong></span>
+              <span>Birikmiş: <strong class="pos">+$48.60</strong></span>
+            </div>
+            <p style="margin:0; font-size:12px; color:var(--text-secondary);">Boştaki USD nakit, gece 00:00 UTC'de otomatik günlük bileşik getiri işler.</p>
+          </article>
+
+          <article class="vault-card">
+            <div class="kpi-head">
+              <span class="kpi-label">TL Para Piyasası Fonu (PPF)</span>
+              <span class="pill pill-live mono">%46.50 Yıllık</span>
+            </div>
+            <div class="kpi-value">₺62,400 <span style="font-size:14px; color:var(--text-secondary)">($1,753)</span></div>
+            <div class="kpi-sub mono">
+              <span>Günlük: <strong class="pos">+₺79.48</strong></span>
+              <span>Birikmiş: <strong class="pos">+₺3,420</strong></span>
+            </div>
+            <p style="margin:0; font-size:12px; color:var(--text-secondary);">USD/TRY canlı kurundan toplam portföy değerine anlık dönüştürülür.</p>
+          </article>
+
+          <article class="vault-card">
+            <div class="kpi-head">
+              <span class="kpi-label">Hızlı Kasa Transferi (Paper)</span>
+              <span class="pill pill-neutral">Komisyon: %0</span>
+            </div>
+            <div class="form-row">
+              <div class="field">
+                <label for="vaultAsset">Kasa Seçimi</label>
+                <select id="vaultAsset">
+                  <option>USD Faiz Kasası (%4.75)</option>
+                  <option>TL PPF Kasası (%46.50)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="vaultAmount">Tutar</label>
+                <input id="vaultAmount" type="text" inputmode="numeric" value="1000" />
+              </div>
+            </div>
+            <div style="display:flex; gap:8px; margin-top:4px;">
+              <button type="button" class="btn btn-auto" style="flex:1" data-paper="Faiz Kasasına Yatırıldı">Kasaya Aktar</button>
+              <button type="button" class="btn" style="flex:1" data-paper="Faiz Kasasından Çekildi">Nakite Çek</button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- SEKME 4: BACKTEST -->
+      <section class="tab-panel" id="panel-backtest" role="tabpanel" aria-label="Walk-Forward Backtest ve Doğrulama">
+        <div class="panel-card">
+          <div class="panel-header">
+            <h2 class="panel-title">Walk-Forward Backtest (Binance 1m Kline • Look-Ahead Sıfır)</h2>
+            <span class="pill pill-indigo">In-Sample %70 / Out-of-Sample %30</span>
+          </div>
+
+          <div class="bt-controls">
+            <div class="field">
+              <label for="btSymbol">Varlık</label>
+              <select id="btSymbol">
+                <option>ETH/USDT (15m Dijital)</option>
+                <option>BTC/USDT (15m Dijital)</option>
+                <option>SOL/USDT (15m Dijital)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="btDays">Veri Penceresi</label>
+              <select id="btDays">
+                <option>Son 14 Gün (20.160 mum)</option>
+                <option>Son 7 Gün (10.080 mum)</option>
+                <option>Son 30 Gün (43.200 mum)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="btEdge">Min Net Edge (%)</label>
+              <input id="btEdge" type="text" value="2.5%" />
+            </div>
+            <div class="field">
+              <label for="btKelly">Kelly Çarpanı</label>
+              <input id="btKelly" type="text" value="0.25x" />
+            </div>
+            <button type="button" class="btn btn-indigo" data-paper="Walk-Forward Backtest Tamamlandı (OOS Sharpe 2.14)">Simülasyonu Çalıştır</button>
+          </div>
+
+          <div class="bt-kpis">
+            <div class="bt-kpi">
+              <div class="kpi-label">OOS Net Getiri</div>
+              <div class="kpi-value pos" style="font-size:21px;">+18.42%</div>
+            </div>
+            <div class="bt-kpi">
+              <div class="kpi-label">OOS Win Rate</div>
+              <div class="kpi-value" style="font-size:21px;">62.8%</div>
+            </div>
+            <div class="bt-kpi">
+              <div class="kpi-label">Sharpe Oranı</div>
+              <div class="kpi-value" style="font-size:21px;">2.14</div>
+            </div>
+            <div class="bt-kpi">
+              <div class="kpi-label">Maks. Düşüş (DD)</div>
+              <div class="kpi-value neg" style="font-size:21px;">−4.65%</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ALT BÖLÜM: POZİSYON YÖNETİMİ + CANLI PORTFÖY EĞRİSİ -->
+      <section class="bottom-grid" aria-label="Pozisyonlar ve Canlı Portföy Eğrisi">
+        <div class="panel-card" style="margin-bottom:0;">
+          <div class="panel-header">
+            <h2 class="panel-title">📋 Pozisyon Yönetimi &amp; İşlem Geçmişi</h2>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+              <button type="button" class="chip active" data-pos-tab="open">Açık Pozisyonlar (6)</button>
+              <button type="button" class="chip" data-pos-tab="closed">Kapanan / Uzlaşan (242)</button>
+              <button type="button" class="btn" style="min-height:34px; padding:0 11px; font-size:12px;" data-paper="CSV dışa aktarımı hazırlandı (248 kayıt)">⬇ CSV İndir</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Varlık</th>
+                  <th>Sınıf / Yön</th>
+                  <th class="num">Giriş</th>
+                  <th class="num">Anlık</th>
+                  <th class="num">Tutar ($)</th>
+                  <th class="num">Anlık PnL</th>
+                  <th>Kalan τ / Durum</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>ETH 15m</strong></td>
+                  <td><span class="pill pill-live">▲ UP</span></td>
+                  <td class="num mono">0.780</td>
+                  <td class="num mono">0.812</td>
+                  <td class="num mono">$420.00</td>
+                  <td class="num mono pos">+$17.23</td>
+                  <td class="mono">54s</td>
+                </tr>
+                <tr>
+                  <td><strong>Gram Altın</strong></td>
+                  <td><span class="pill pill-amber">SPOT LONG</span></td>
+                  <td class="num mono">₺3,240.00</td>
+                  <td class="num mono">₺3,368.40</td>
+                  <td class="num mono">$5,913.00</td>
+                  <td class="num mono pos">+$225.40</td>
+                  <td><span class="pill pill-neutral">Açık</span></td>
+                </tr>
+                <tr>
+                  <td><strong>NVDA</strong></td>
+                  <td><span class="pill pill-sky">ABD HİSSE</span></td>
+                  <td class="num mono">$131.80</td>
+                  <td class="num mono">$138.45</td>
+                  <td class="num mono">$3,461.25</td>
+                  <td class="num mono pos">+$166.25</td>
+                  <td><span class="pill pill-neutral">Açık</span></td>
+                </tr>
+                <tr>
+                  <td><strong>THYAO.IS</strong></td>
+                  <td><span class="pill pill-amber">BIST</span></td>
+                  <td class="num mono">₺312.00</td>
+                  <td class="num mono">₺318.50</td>
+                  <td class="num mono">$2,684.00</td>
+                  <td class="num mono pos">+$54.78</td>
+                  <td><span class="pill pill-neutral">Açık</span></td>
+                </tr>
+                <tr>
+                  <td><strong>XRP 15m</strong></td>
+                  <td><span class="pill pill-rose">▼ DOWN</span></td>
+                  <td class="num mono">0.815</td>
+                  <td class="num mono">0.790</td>
+                  <td class="num mono">$310.00</td>
+                  <td class="num mono neg">−$9.50</td>
+                  <td class="mono">54s</td>
+                </tr>
+                <tr>
+                  <td><strong>TL PPF</strong></td>
+                  <td><span class="pill pill-indigo">FAİZ %46.5</span></td>
+                  <td class="num mono">₺58,980</td>
+                  <td class="num mono">₺62,400</td>
+                  <td class="num mono">$1,753.00</td>
+                  <td class="num mono pos">+$96.06</td>
+                  <td><span class="pill pill-live">İşliyor</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel-card" style="margin-bottom:0;">
+          <div class="panel-header">
+            <h2 class="panel-title">📈 Canlı Portföy Eğrisi (Equity Curve)</h2>
+            <span class="mono pos" style="font-size:12.5px; font-weight:700;">$21,632 → $24,842 (+14.8%)</span>
+          </div>
+          <div class="equity-chart-box">
+            <svg viewBox="0 0 460 200" preserveAspectRatio="none" role="img" aria-label="Portföy büyüme eğrisi: 21.632 dolardan 24.842 dolara yükseliş">
+              <defs>
+                <linearGradient id="eqGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#10b981" stop-opacity="0.32" />
+                  <stop offset="100%" stop-color="#10b981" stop-opacity="0.0" />
+                </linearGradient>
+              </defs>
+              <g stroke="#1e293b" stroke-width="1">
+                <line x1="0" y1="40" x2="460" y2="40" />
+                <line x1="0" y1="90" x2="460" y2="90" />
+                <line x1="0" y1="140" x2="460" y2="140" />
+              </g>
+              <path d="M0,165 L38,158 L76,162 L114,142 L152,148 L190,126 L228,118 L266,124 L304,96 L342,84 L380,68 L418,52 L460,34 L460,200 L0,200 Z" fill="url(#eqGrad)" />
+              <polyline fill="none" stroke="#34d399" stroke-width="2.5" points="0,165 38,158 76,162 114,142 152,148 190,126 228,118 266,124 304,96 342,84 380,68 418,52 460,34" />
+              <circle cx="460" cy="34" r="4.5" fill="#34d399" />
+              <text x="8" y="28" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="10">$25,000</text>
+              <text x="8" y="86" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="10">$23,500</text>
+              <text x="8" y="136" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="10">$22,000</text>
+            </svg>
+          </div>
+          <div class="kpi-sub mono" style="margin-top:10px;">
+            <span>Başlangıç: $21,632.18</span>
+            <span>Maks. Drawdown: <strong class="neg">−2.84%</strong></span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const tabBtns = document.querySelectorAll('.tab-btn');
+      const panels = document.querySelectorAll('.tab-panel');
+
+      function activateTab(id) {
+        tabBtns.forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === id)));
+        panels.forEach(p => p.classList.toggle('active', p.id === 'panel-' + id));
+      }
+
+      tabBtns.forEach(b => b.addEventListener('click', () => activateTab(b.dataset.tab)));
+      document.querySelectorAll('[data-jump]').forEach(el => {
+        el.addEventListener('click', () => activateTab(el.dataset.jump));
+      });
+      document.getElementById('goBacktestBtn').addEventListener('click', () => activateTab('backtest'));
+
+      // Auto trade toggle
+      const autoBtn = document.getElementById('autoTradeBtn');
+      autoBtn.addEventListener('click', () => {
+        const next = autoBtn.getAttribute('aria-pressed') !== 'true';
+        autoBtn.setAttribute('aria-pressed', String(next));
+        autoBtn.textContent = next ? '⚡ Otomatik İşlem: AKTİF' : '⏸ Otomatik İşlem: DURAKLATILDI';
+      });
+
+      // Market filter chips
+      const marketChips = document.querySelectorAll('[data-market-filter]');
+      const spotRows = document.querySelectorAll('#spotTable tbody tr');
+      marketChips.forEach(chip => {
+        chip.addEventListener('click', () => {
+          marketChips.forEach(c => c.classList.remove('active'));
+          chip.classList.add('active');
+          const f = chip.dataset.marketFilter;
+          spotRows.forEach(r => {
+            r.style.display = (f === 'all' || r.dataset.market === f) ? '' : 'none';
+          });
+        });
+      });
+
+      // Toast for paper buttons
+      const toast = document.getElementById('toast');
+      let toastTimer;
+      function showToast(msg) {
+        toast.textContent = '✓ Sanal Emir: ' + msg;
+        toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
+      }
+      document.querySelectorAll('[data-paper]').forEach(btn => {
+        btn.addEventListener('click', () => showToast(btn.dataset.paper));
+      });
+
+      // Live UTC clock
+      const clockEl = document.getElementById('utcClock');
+      function tickClock() {
+        const d = new Date();
+        const hh = String(d.getUTCHours()).padStart(2, '0');
+        const mm = String(d.getUTCMinutes()).padStart(2, '0');
+        const ss = String(d.getUTCSeconds()).padStart(2, '0');
+        clockEl.textContent = `${hh}:${mm}:${ss} UTC`;
+      }
+      tickClock();
+      setInterval(tickClock, 1000);
+    })();
+  </script>
+</body>
+</html>

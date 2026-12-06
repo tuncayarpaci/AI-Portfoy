@@ -1,0 +1,50 @@
+name: aiportfoy
+
+services:
+  aiportfoy:
+    container_name: aiportfoy
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    # Hostinger VPS bellek kisiti: tek worker FastAPI + WS ring-buffer + SQLite cache (~100-140 MB RSS)
+    mem_limit: 384m
+    cpus: 1.0
+    volumes:
+      - aiportfoy_data:/app/data
+    environment:
+      APP_ENV: production
+      DATABASE_PATH: /app/data/quant_terminal.db
+      STATIC_DIR: /app/static
+      ENABLE_LIVE_FEEDS: "true"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CORS_ORIGINS: https://portfoy.appcook.store
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request, sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3).status == 200 else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - platform
+
+volumes:
+  aiportfoy_data:
+
+networks:
+  platform:
+    external: true

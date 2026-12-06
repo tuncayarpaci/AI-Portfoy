@@ -1,0 +1,1 @@
+"""QuantPaperTerminal backend application package."""

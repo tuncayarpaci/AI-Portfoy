@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.Python
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node / Frontend
+node_modules/
+dist/
+frontend/dist/
+frontend/.vite/
+coverage/
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Ortam dosyalari (gercek .env asla commit edilmez)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# SQLite veritabani ve yedekler
+data/
+data/*.db*
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+backups/
+
+# IDE ve isletim sistemi
+.vscode/
+.idea/
+*.swp
+*.swo
+*.log
+.DS_Store
+Thumbs.db

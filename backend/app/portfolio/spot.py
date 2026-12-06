@@ -1,0 +1,529 @@
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from app.db.database import Database, utc_now_iso
+from app.errors import (
+    AppError,
+    ConflictError,
+    InsufficientQuantityError,
+    MarketUnavailableError,
+    NotFoundError,
+)
+from app.market.store import OPTION_SYMBOLS, MarketStore
+from app.market.yahoo_feed import YahooFeedClient, infer_stock_meta, is_valid_yahoo_symbol
+
+GOLD_SYMBOL_ALIASES: dict[str, str] = {
+    "XAUUSD": "XAUUSD",
+    "XAU_ONS": "XAUUSD",
+    "XAUTRY_GR": "XAUTRY_GR",
+    "XAU_GRAM": "XAUTRY_GR",
+}
+
+CRYPTO_SPOT_SYMBOLS: frozenset[str] = frozenset(OPTION_SYMBOLS)
+
+
+def normalize_spot_symbol(symbol: str) -> str:
+    sym = symbol.upper().strip()
+    return GOLD_SYMBOL_ALIASES.get(sym, sym)
+
+
+def is_valid_spot_symbol(symbol: str) -> bool:
+    sym = symbol.upper().strip()
+    return sym in GOLD_SYMBOL_ALIASES or sym in CRYPTO_SPOT_SYMBOLS or is_valid_yahoo_symbol(sym)
+
+
+def _market_label_for_asset(asset_type: str) -> str:
+    mapping = {
+        "BIST_STOCK": "BIST",
+        "US_STOCK": "US",
+        "WORLD_STOCK": "WORLD",
+        "COMMODITY": "COMMODITY",
+        "GOLD": "GOLD",
+        "CRYPTO_SPOT": "CRYPTO",
+    }
+    return mapping.get(asset_type, "US")
+
+
+class SpotService:
+    """Gold (XAUUSD, XAUTRY_GR) + US/BIST stock spot trading and watchlist service."""
+
+    def __init__(self, db: Database, store: MarketStore, yahoo: YahooFeedClient) -> None:
+        self.db = db
+        self.store = store
+        self.yahoo = yahoo
+
+    async def get_quotes(self) -> dict[str, Any]:
+        fx = self.store.usd_try_rate
+        gold = self.store.gold_quotes()
+        rows = await self.db.fetchall("SELECT * FROM watchlist_symbols ORDER BY is_default DESC, symbol ASC")
+
+        stocks: list[dict[str, Any]] = []
+        crypto: list[dict[str, Any]] = []
+        assets: list[dict[str, Any]] = []
+
+        for row in rows:
+            sym = str(row["symbol"])
+            atype = str(row["asset_type"])
+            currency = str(row["currency"])
+            data_source = str(row.get("data_source") or "YAHOO").upper()
+
+            if data_source == "BINANCE":
+                if sym == "XAUUSD":
+                    price_local = float(gold["ons"]["price_usd"])
+                    price_usd = price_local
+                    change_pct = float(gold["ons"]["change_24h_pct"])
+                    sparkline = list(gold["ons"]["sparkline"])
+                    prev_close = round(price_local / (1.0 + change_pct / 100.0), 4) if (price_local > 0 and abs(1.0 + change_pct / 100.0) > 1e-6) else price_local
+                    is_stale = price_local <= 0
+                    source = str(gold["ons"]["source"])
+                elif sym == "XAUTRY_GR":
+                    price_local = float(gold["gram"]["price_try"])
+                    price_usd = float(gold["gram"]["price_usd"])
+                    change_pct = float(gold["gram"]["change_24h_pct"])
+                    sparkline = list(gold["gram"]["sparkline"])
+                    prev_close = round(price_local / (1.0 + change_pct / 100.0), 4) if (price_local > 0 and abs(1.0 + change_pct / 100.0) > 1e-6) else price_local
+                    is_stale = price_local <= 0 or price_usd <= 0
+                    source = str(gold["gram"]["source"])
+                else:
+                    st = self.store.get(sym)
+                    price_local = round(st.price, 4) if (st and st.price > 0) else 0.0
+                    price_usd = price_local
+                    prev_close = round(st.open_24h, 4) if (st and st.open_24h > 0) else price_local
+                    change_pct = round(st.change_24h_pct, 2) if st else 0.0
+                    sparkline = list(st.sparkline) if st else []
+                    is_stale = price_local <= 0
+                    source = "Binance 7/24"
+
+                item = {
+                    "symbol": sym,
+                    "asset_type": atype,
+                    "market": _market_label_for_asset(atype),
+                    "display_name": row["display_name"],
+                    "currency": currency,
+                    "price_local": round(price_local, 4),
+                    "price_usd": round(price_usd, 4),
+                    "prev_close": round(prev_close, 4),
+                    "change_pct": change_pct,
+                    "sparkline": sparkline,
+                    "market_closed": False,
+                    "market_open": True,
+                    "is_stale": is_stale,
+                    "stale": is_stale,
+                    "source": source,
+                    "last_fetched_at": None,
+                    "is_default": bool(row["is_default"]),
+                }
+                assets.append(item)
+                if atype == "CRYPTO_SPOT":
+                    crypto.append(item)
+                continue
+
+            quote = await self.yahoo.get_quote(sym, allow_network=False)
+            if quote is not None:
+                price_local = quote.price_local
+                prev_close = quote.prev_close
+                change_pct = quote.change_pct
+                sparkline = quote.sparkline
+                market_closed = quote.market_closed
+                is_stale = quote.is_stale
+                fetched_at = quote.fetched_at_iso
+            else:
+                price_local = float(row["last_price"]) if row["last_price"] is not None else 0.0
+                prev_close = float(row["prev_close"]) if row["prev_close"] is not None else price_local
+                change_pct = (
+                    round(((price_local - prev_close) / prev_close) * 100.0, 2)
+                    if prev_close > 0
+                    else 0.0
+                )
+                sparkline = [price_local] if price_local > 0 else []
+                market_closed = True
+                is_stale = True
+                fetched_at = row["last_fetched_at"]
+
+            if currency == "TRY":
+                price_usd = round(price_local / fx, 4) if (fx > 0 and price_local > 0) else 0.0
+            else:
+                price_usd = round(price_local, 4)
+
+            item = {
+                "symbol": sym,
+                "asset_type": atype,
+                "market": _market_label_for_asset(atype),
+                "display_name": row["display_name"],
+                "currency": currency,
+                "price_local": round(price_local, 4),
+                "price_usd": price_usd,
+                "prev_close": round(prev_close, 4),
+                "change_pct": change_pct,
+                "sparkline": sparkline,
+                "market_closed": market_closed,
+                "market_open": not market_closed,
+                "is_stale": is_stale,
+                "stale": is_stale,
+                "source": "Yahoo Finance",
+                "last_fetched_at": fetched_at,
+                "is_default": bool(row["is_default"]),
+            }
+            stocks.append(item)
+            assets.append(item)
+
+        return {
+            "usd_try_rate": round(fx, 4),
+            "gold": gold,
+            "crypto": crypto,
+            "stocks": stocks,
+            "assets": assets,
+        }
+
+    async def _resolve_spot_pricing(
+        self, raw_symbol: str
+    ) -> tuple[str, str, str, float, float, bool]:
+        """Return (symbol, asset_type, currency, price_local, fx_rate, market_closed)."""
+        if not is_valid_spot_symbol(raw_symbol):
+            raise AppError(f"Geçersiz sembol formatı: {raw_symbol}", status_code=400, code="INVALID_SYMBOL")
+        sym = normalize_spot_symbol(raw_symbol)
+        if sym == "XAUUSD":
+            price = self.store.xau_usd
+            if price <= 0:
+                raise MarketUnavailableError("XAUUSD (PAXGUSDT) canlı fiyatı hazır değil")
+            return sym, "GOLD", "USD", price, 1.0, False
+
+        if sym == "XAUTRY_GR":
+            price_try = self.store.xau_try_gram
+            fx = self.store.usd_try_rate
+            if price_try <= 0 or fx <= 0:
+                raise MarketUnavailableError("XAUTRY_GR (PAXG×USDTTRY) canlı fiyatı hazır değil")
+            return sym, "GOLD", "TRY", price_try, fx, False
+
+        if sym in CRYPTO_SPOT_SYMBOLS:
+            st = self.store.get(sym)
+            if st is None or st.price <= 0:
+                raise MarketUnavailableError(f"{sym} Binance canlı fiyatı hazır değil")
+            return sym, "CRYPTO_SPOT", "USD", st.price, 1.0, False
+
+        quote = await self.yahoo.get_quote(sym, allow_network=True)
+        if quote is None or quote.price_local <= 0:
+            raise MarketUnavailableError(f"{sym} için fiyat verisi alınamadı")
+
+        asset_type = quote.asset_type
+        wl_row = await self.db.fetchone(
+            "SELECT asset_type FROM watchlist_symbols WHERE symbol = ?",
+            (sym,),
+        )
+        if wl_row and wl_row.get("asset_type") in ("US_STOCK", "BIST_STOCK", "WORLD_STOCK", "COMMODITY"):
+            asset_type = str(wl_row["asset_type"])
+
+        fx = 1.0
+        if quote.currency == "TRY":
+            fx = self.store.usd_try_rate
+            if fx <= 0:
+                raise MarketUnavailableError("BIST/TRY işlemi için canlı USDTTRY kuru hazır değil")
+
+        return (
+            quote.symbol,
+            asset_type,
+            quote.currency,
+            quote.price_local,
+            fx,
+            quote.market_closed,
+        )
+
+    async def execute_order(
+        self,
+        symbol: str,
+        action: Literal["BUY", "SELL"],
+        amount_usd: float | None = None,
+        quantity: float | None = None,
+        portfolio_id: str = "USER",
+    ) -> dict[str, Any]:
+        pid = portfolio_id.upper()
+        sym, asset_type, currency, price_local, fx_rate, market_closed = await self._resolve_spot_pricing(symbol)
+        settings_row = await self.db.get_settings()
+        fee_pct = float(settings_row["spot_fee_pct"])
+        now_iso = utc_now_iso()
+
+        if action == "BUY":
+            if amount_usd is not None:
+                total_debit_usd = round(float(amount_usd), 4)
+                fee_usd = round(total_debit_usd * (fee_pct / 100.0), 6)
+                gross_usd = round(total_debit_usd - fee_usd, 6)
+                if gross_usd <= 0:
+                    raise AppError("İşlem tutarı çok düşük", status_code=400, code="INVALID_AMOUNT")
+                qty = round((gross_usd * fx_rate) / price_local, 8)
+            else:
+                qty = round(float(quantity or 0.0), 8)
+                if qty <= 0:
+                    raise AppError("Adet pozitif olmalıdır", status_code=400, code="INVALID_QUANTITY")
+                gross_usd = round((qty * price_local) / fx_rate, 6)
+                fee_usd = round(gross_usd * (fee_pct / 100.0), 6)
+                total_debit_usd = round(gross_usd + fee_usd, 6)
+
+            price_usd = price_local / fx_rate
+
+            async with self.db.transaction() as conn:
+                cash_after = await self.db.debit_cash_in_tx(conn, total_debit_usd, portfolio_id=pid)
+                existing = await (
+                    await conn.execute(
+                        "SELECT * FROM spot_positions WHERE portfolio_id = ? AND symbol = ?",
+                        (pid, sym),
+                    )
+                ).fetchone()
+
+                if existing is not None:
+                    old_qty = float(existing["quantity"])
+                    old_avg_local = float(existing["avg_cost_local"])
+                    old_cost_usd = float(existing["cost_basis_usd"])
+
+                    new_qty = round(old_qty + qty, 8)
+                    new_avg_local = round(((old_qty * old_avg_local) + (qty * price_local)) / new_qty, 6)
+                    new_cost_usd = round(old_cost_usd + total_debit_usd, 6)
+                    new_avg_usd = round(new_cost_usd / new_qty, 6)
+
+                    await conn.execute(
+                        """
+                        UPDATE spot_positions
+                        SET quantity = ?, avg_cost_local = ?, avg_cost_usd = ?,
+                            cost_basis_usd = ?, entry_fx_rate = ?, updated_at = ?
+                        WHERE id = ?
+                        """,
+                        (new_qty, new_avg_local, new_avg_usd, new_cost_usd, fx_rate, now_iso, existing["id"]),
+                    )
+                    pos_id = int(existing["id"])
+                    avg_local_out = new_avg_local
+                else:
+                    avg_usd = round(total_debit_usd / qty, 6) if qty > 0 else round(price_usd, 6)
+                    cur = await conn.execute(
+                        """
+                        INSERT INTO spot_positions (
+                            portfolio_id, symbol, asset_type, currency, quantity, avg_cost_local,
+                            avg_cost_usd, cost_basis_usd, entry_fx_rate, opened_at, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            pid,
+                            sym,
+                            asset_type,
+                            currency,
+                            qty,
+                            round(price_local, 6),
+                            avg_usd,
+                            total_debit_usd,
+                            fx_rate,
+                            now_iso,
+                            now_iso,
+                        ),
+                    )
+                    pos_id = int(cur.lastrowid)
+                    avg_local_out = round(price_local, 6)
+
+                t_cur = await conn.execute(
+                    """
+                    INSERT INTO trades (
+                        portfolio_id, asset_type, symbol, action, side, currency, quantity,
+                        price_local, fx_rate, gross_usd, fee_usd, realized_pnl_usd,
+                        close_reason, ref_id, created_at
+                    ) VALUES (?, ?, ?, 'BUY', 'LONG', ?, ?, ?, ?, ?, ?, 0.0, NULL, ?, ?)
+                    """,
+                    (
+                        pid,
+                        asset_type,
+                        sym,
+                        currency,
+                        qty,
+                        round(price_local, 6),
+                        fx_rate,
+                        round(gross_usd, 4),
+                        round(fee_usd, 4),
+                        pos_id,
+                        now_iso,
+                    ),
+                )
+                trade_id = int(t_cur.lastrowid)
+
+            return {
+                "portfolio_id": pid,
+                "trade_id": trade_id,
+                "position_id": pos_id,
+                "symbol": sym,
+                "asset_type": asset_type,
+                "action": "BUY",
+                "currency": currency,
+                "quantity": qty,
+                "exec_price_local": round(price_local, 4),
+                "fx_rate": round(fx_rate, 4),
+                "gross_usd": round(gross_usd, 2),
+                "fee_usd": round(fee_usd, 4),
+                "avg_cost_local": round(avg_local_out, 4),
+                "realized_pnl_usd": 0.0,
+                "cash_after_usd": round(cash_after, 2),
+                "market_closed_warning": market_closed,
+            }
+
+        # SELL flow
+        async with self.db.transaction() as conn:
+            existing = await (
+                await conn.execute(
+                    "SELECT * FROM spot_positions WHERE portfolio_id = ? AND symbol = ?",
+                    (pid, sym),
+                )
+            ).fetchone()
+            if existing is None:
+                raise InsufficientQuantityError(f"{sym} için açık spot pozisyon bulunamadı ({pid})")
+
+            old_qty = float(existing["quantity"])
+            if quantity is not None:
+                sell_qty = round(float(quantity), 8)
+            else:
+                sell_qty = round((float(amount_usd or 0.0) * fx_rate) / price_local, 8)
+                # Clamp tiny rounding overshoot if selling ~all
+                if sell_qty > old_qty and (sell_qty - old_qty) <= old_qty * 0.001:
+                    sell_qty = old_qty
+
+            if sell_qty <= 0:
+                raise AppError("Satış adedi pozitif olmalıdır", status_code=400, code="INVALID_QUANTITY")
+            if sell_qty > old_qty + 1e-8:
+                raise InsufficientQuantityError(
+                    f"Yetersiz pozisyon adedi: istenen {sell_qty:.6f}, mevcut {old_qty:.6f}"
+                )
+
+            sell_qty = min(sell_qty, old_qty)
+            gross_usd = round((sell_qty * price_local) / fx_rate, 6)
+            fee_usd = round(gross_usd * (fee_pct / 100.0), 6)
+            net_proceeds_usd = round(max(0.0, gross_usd - fee_usd), 6)
+
+            old_cost_usd = float(existing["cost_basis_usd"])
+            cost_portion_usd = round(old_cost_usd * (sell_qty / old_qty), 6)
+            realized_pnl_usd = round(net_proceeds_usd - cost_portion_usd, 6)
+
+            remaining_qty = round(old_qty - sell_qty, 8)
+            pos_id = int(existing["id"])
+            if remaining_qty <= 1e-8:
+                cur = await conn.execute("DELETE FROM spot_positions WHERE id = ?", (pos_id,))
+                if cur.rowcount != 1:
+                    raise ConflictError("Spot pozisyon güncellenemedi")
+            else:
+                remaining_cost_usd = round(max(0.0, old_cost_usd - cost_portion_usd), 6)
+                cur = await conn.execute(
+                    """
+                    UPDATE spot_positions
+                    SET quantity = ?, cost_basis_usd = ?, updated_at = ?
+                    WHERE id = ? AND quantity + 1e-8 >= ?
+                    """,
+                    (remaining_qty, remaining_cost_usd, now_iso, pos_id, sell_qty),
+                )
+                if cur.rowcount != 1:
+                    raise ConflictError("Spot pozisyon güncellenemedi")
+
+            cash_after = await self.db.credit_cash_in_tx(conn, net_proceeds_usd, portfolio_id=pid)
+            t_cur = await conn.execute(
+                """
+                INSERT INTO trades (
+                    portfolio_id, asset_type, symbol, action, side, currency, quantity,
+                    price_local, fx_rate, gross_usd, fee_usd, realized_pnl_usd,
+                    close_reason, ref_id, created_at
+                ) VALUES (?, ?, ?, 'SELL', 'LONG', ?, ?, ?, ?, ?, ?, ?, 'SPOT_SELL', ?, ?)
+                """,
+                (
+                    pid,
+                    asset_type,
+                    sym,
+                    currency,
+                    sell_qty,
+                    round(price_local, 6),
+                    fx_rate,
+                    round(gross_usd, 4),
+                    round(fee_usd, 4),
+                    round(realized_pnl_usd, 4),
+                    pos_id,
+                    now_iso,
+                ),
+            )
+            trade_id = int(t_cur.lastrowid)
+
+        return {
+            "portfolio_id": pid,
+            "trade_id": trade_id,
+            "position_id": pos_id,
+            "symbol": sym,
+            "asset_type": asset_type,
+            "action": "SELL",
+            "currency": currency,
+            "quantity": sell_qty,
+            "exec_price_local": round(price_local, 4),
+            "fx_rate": round(fx_rate, 4),
+            "gross_usd": round(gross_usd, 2),
+            "fee_usd": round(fee_usd, 4),
+            "avg_cost_local": round(float(existing["avg_cost_local"]), 4),
+            "realized_pnl_usd": round(realized_pnl_usd, 2),
+            "cash_after_usd": round(cash_after, 2),
+            "market_closed_warning": market_closed,
+        }
+
+    async def add_watchlist_symbol(
+        self, symbol: str, display_name: str | None = None
+    ) -> dict[str, Any]:
+        sym = symbol.upper().strip()
+        if not is_valid_yahoo_symbol(sym):
+            raise AppError(f"Geçersiz sembol formatı: {sym}", status_code=400, code="INVALID_SYMBOL")
+
+        existing = await self.db.fetchone("SELECT symbol FROM watchlist_symbols WHERE symbol = ?", (sym,))
+        if existing is not None:
+            raise ConflictError(f"{sym} zaten izleme listesinde")
+
+        cnt_row = await self.db.fetchone("SELECT COUNT(*) AS cnt FROM watchlist_symbols")
+        if cnt_row is not None and int(cnt_row["cnt"]) >= 50:
+            raise AppError(
+                "İzleme listesi üst sınırına ulaşıldı (maksimum 50 sembol)",
+                status_code=400,
+                code="WATCHLIST_LIMIT_REACHED",
+            )
+
+        asset_type, currency = infer_stock_meta(sym)
+        price_local: float | None = None
+        prev_close: float | None = None
+        name = display_name or sym
+
+        quote = await self.yahoo.get_quote(sym, allow_network=True)
+        if quote is not None:
+            asset_type = quote.asset_type
+            currency = quote.currency
+            price_local = quote.price_local
+            prev_close = quote.prev_close
+            name = display_name or quote.display_name
+        elif self.yahoo.settings.enable_live_feeds:
+            raise AppError(f"Sembol Yahoo Finance üzerinde doğrulanamadı: {sym}", status_code=400, code="SYMBOL_NOT_FOUND")
+
+        now_iso = utc_now_iso()
+        async with self.db.transaction() as conn:
+            await conn.execute(
+                """
+                INSERT INTO watchlist_symbols (
+                    symbol, asset_type, display_name, currency, data_source,
+                    last_price, prev_close, last_fetched_at, is_default, created_at
+                ) VALUES (?, ?, ?, ?, 'YAHOO', ?, ?, ?, 0, ?)
+                """,
+                (sym, asset_type, name, currency, price_local, prev_close, now_iso if price_local else None, now_iso),
+            )
+
+        return {
+            "symbol": sym,
+            "asset_type": asset_type,
+            "market": "BIST" if asset_type == "BIST_STOCK" else "US",
+            "currency": currency,
+            "display_name": name,
+            "price_local": price_local,
+        }
+
+    async def remove_watchlist_symbol(self, symbol: str) -> dict[str, Any]:
+        sym = symbol.upper().strip()
+        open_pos = await self.db.fetchone("SELECT id FROM spot_positions WHERE symbol = ?", (sym,))
+        if open_pos is not None:
+            raise ConflictError(f"{sym} için açık pozisyon varken izleme listesinden silinemez")
+
+        async with self.db.transaction() as conn:
+            cur = await conn.execute("DELETE FROM watchlist_symbols WHERE symbol = ?", (sym,))
+            if cur.rowcount != 1:
+                raise NotFoundError(f"İzleme listesinde sembol bulunamadı: {sym}")
+
+        return {"status": "deleted", "symbol": sym}

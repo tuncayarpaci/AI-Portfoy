@@ -1,0 +1,48 @@
+# Surum kontrolu ve dokumanlar
+.git
+.gitignore
+.github
+docs/
+README.md
+CLAUDE.md
+
+# Ortam dosyalari ve sirlar
+.env
+.env.*
+!.env.example
+
+# Python artefaktlari ve testler
+**/__pycache__/
+**/*.py[cod]
+**/*$py.class
+**/.pytest_cache/
+**/.ruff_cache/
+**/.mypy_cache/
+**/.coverage
+**/htmlcov/
+backend/.venv/
+backend/venv/
+backend/tests/
+backend/requirements-dev.txt
+
+# Node / Frontend artefaktlari
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/coverage/
+**/npm-debug.log*
+
+# Yerel veritabanlari ve yedekler
+data/
+backups/
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/*.sqlite*
+
+# IDE ve isletim sistemi
+.vscode/
+.idea/
+*.log
+.DS_Store
+Thumbs.db

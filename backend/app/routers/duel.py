@@ -1,0 +1,167 @@
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Query, Request
+
+from app.errors import AppError, InsufficientFundsError
+from app.portfolio.spot import is_valid_spot_symbol
+from app.schemas import QuickAllocateRequest
+
+router = APIRouter(prefix="/api/duel", tags=["duel"])
+
+QUICK_ALLOCATE_PRESETS: dict[str, list[tuple[str, float]]] = {
+    "BALANCED_TR_GLOBAL": [
+        ("XAUUSD", 20.0),
+        ("AAPL", 20.0),
+        ("THYAO.IS", 20.0),
+        ("BTCUSDT", 15.0),
+        ("VAULT_TRY", 15.0),
+        ("VAULT_USD", 10.0),
+    ],
+    "AGGRESSIVE_CRYPTO_TECH": [
+        ("BTCUSDT", 30.0),
+        ("ETHUSDT", 20.0),
+        ("NVDA", 25.0),
+        ("AAPL", 15.0),
+        ("XAUUSD", 10.0),
+    ],
+    "DEFENSIVE_GOLD_FAIZ": [
+        ("XAUUSD", 30.0),
+        ("XAUTRY_GR", 15.0),
+        ("VAULT_USD", 30.0),
+        ("VAULT_TRY", 25.0),
+    ],
+}
+
+
+def compute_duel_leader(user_equity: float, ai_equity: float) -> str:
+    diff = user_equity - ai_equity
+    if diff > 0.005:
+        return "USER"
+    if diff < -0.005:
+        return "AI"
+    return "TIE"
+
+
+@router.get("/overview")
+async def duel_overview(request: Request) -> dict[str, Any]:
+    summary_svc = request.app.state.summary_service
+    ai_manager = request.app.state.ai_manager
+
+    user_summary = await summary_svc.get_summary(portfolio_id="USER")
+    ai_summary = await summary_svc.get_summary(portfolio_id="AI")
+    ai_config = await ai_manager.get_config()
+
+    user_eq = float(user_summary["equity_usd"])
+    ai_eq = float(ai_summary["equity_usd"])
+    leader = compute_duel_leader(user_eq, ai_eq)
+    spread_usd = round(user_eq - ai_eq, 2)
+    spread_pct = round(
+        float(user_summary["total_return_pct"]) - float(ai_summary["total_return_pct"]),
+        2,
+    )
+
+    return {
+        "user": user_summary,
+        "ai": ai_summary,
+        "leader": leader,
+        "spread_usd": spread_usd,
+        "spread_pct": spread_pct,
+        "ai_config": ai_config,
+    }
+
+
+@router.get("/equity-curve")
+async def duel_equity_curve(
+    request: Request,
+    range: str = Query(default="7d", pattern="^(1d|7d|30d|all)$"),
+) -> dict[str, Any]:
+    return await request.app.state.summary_service.get_duel_equity_curve(range)
+
+
+@router.post("/quick-allocate")
+async def quick_allocate(
+    body: QuickAllocateRequest,
+    request: Request,
+) -> dict[str, Any]:
+    db = request.app.state.db
+    spot_svc = request.app.state.spot_service
+    interest_svc = request.app.state.interest_service
+    summary_svc = request.app.state.summary_service
+
+    user_pf = await db.get_portfolio("USER")
+    available_cash = float(user_pf["cash_usd"])
+    if available_cash < 10.0:
+        raise InsufficientFundsError(
+            f"Hızlı dağıtım için en az $10.00 serbest nakit gereklidir (mevcut: ${available_cash:.2f})"
+        )
+
+    budget = available_cash if body.amount_usd is None else min(available_cash, float(body.amount_usd))
+    if budget < 10.0:
+        raise AppError("Dağıtım tutarı en az $10.00 olmalıdır", status_code=400, code="INVALID_AMOUNT")
+
+    if body.allocations:
+        plan: list[tuple[str, float]] = [
+            (item.symbol.upper().strip(), float(item.weight_pct))
+            for item in body.allocations
+        ]
+    else:
+        plan = list(QUICK_ALLOCATE_PRESETS[body.preset or "BALANCED_TR_GLOBAL"])
+
+    for sym, _ in plan:
+        if sym not in ("VAULT_USD", "VAULT_TRY") and not is_valid_spot_symbol(sym):
+            raise AppError(f"Geçersiz sembol: {sym}", status_code=400, code="INVALID_SYMBOL")
+
+    executed: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []
+    remaining_budget = budget
+
+    for idx, (sym, weight_pct) in enumerate(plan):
+        if remaining_budget < 5.0:
+            skipped.append({"symbol": sym, "weight_pct": weight_pct, "reason": "Yetersiz kalan bütçe"})
+            continue
+
+        # On the last item of a 100% plan, cap strictly to remaining cash to avoid rounding overshoot
+        target_amt = round(budget * (weight_pct / 100.0), 2)
+        if idx == len(plan) - 1:
+            target_amt = round(min(target_amt, remaining_budget), 2)
+        else:
+            target_amt = round(min(target_amt, remaining_budget), 2)
+
+        if target_amt < 1.0:
+            skipped.append({"symbol": sym, "weight_pct": weight_pct, "reason": "Tutar çok düşük"})
+            continue
+
+        try:
+            if sym == "VAULT_USD":
+                res = await interest_svc.deposit(currency="USD", amount_usd=target_amt, portfolio_id="USER")
+                executed.append({"type": "INTEREST_DEPOSIT", "symbol": sym, "amount_usd": target_amt, **res})
+                remaining_budget = max(0.0, remaining_budget - target_amt)
+            elif sym == "VAULT_TRY":
+                res = await interest_svc.deposit(currency="TRY", amount_usd=target_amt, portfolio_id="USER")
+                executed.append({"type": "INTEREST_DEPOSIT", "symbol": sym, "amount_usd": target_amt, **res})
+                remaining_budget = max(0.0, remaining_budget - target_amt)
+            else:
+                res = await spot_svc.execute_order(
+                    symbol=sym,
+                    action="BUY",
+                    amount_usd=target_amt,
+                    portfolio_id="USER",
+                )
+                executed.append({"type": "SPOT_BUY", "symbol": sym, "amount_usd": target_amt, **res})
+                remaining_budget = max(0.0, remaining_budget - target_amt)
+        except Exception as exc:
+            skipped.append({"symbol": sym, "weight_pct": weight_pct, "reason": str(exc)})
+
+    await summary_svc.record_equity_snapshot(portfolio_id="USER")
+    summary_after = await summary_svc.get_summary(portfolio_id="USER")
+    return {
+        "preset": body.preset,
+        "budget_usd": round(budget, 2),
+        "executed_count": len(executed),
+        "executed": executed,
+        "skipped": skipped,
+        "cash_after_usd": summary_after["cash_usd"],
+        "summary": summary_after,
+    }

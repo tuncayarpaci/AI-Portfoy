@@ -1,0 +1,292 @@
+from __future__ import annotations
+
+import asyncio
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, AsyncIterator
+
+import aiosqlite
+
+from app.errors import InsufficientFundsError
+
+MIGRATIONS_DIR = Path(__file__).parent / "migrations"
+
+DEFAULT_WATCHLIST: list[tuple[str, str, str, str, str]] = [
+    ("THYAO.IS", "BIST_STOCK", "Türk Hava Yolları", "TRY", "YAHOO"),
+    ("ASELS.IS", "BIST_STOCK", "Aselsan Elektronik", "TRY", "YAHOO"),
+    ("GARAN.IS", "BIST_STOCK", "Garanti BBVA", "TRY", "YAHOO"),
+    ("BIMAS.IS", "BIST_STOCK", "BİM Birleşik Mağazalar", "TRY", "YAHOO"),
+    ("KCHOL.IS", "BIST_STOCK", "Koç Holding", "TRY", "YAHOO"),
+    ("AKBNK.IS", "BIST_STOCK", "Akbank", "TRY", "YAHOO"),
+    ("AAPL", "US_STOCK", "Apple Inc.", "USD", "YAHOO"),
+    ("NVDA", "US_STOCK", "NVIDIA Corp.", "USD", "YAHOO"),
+    ("MSFT", "US_STOCK", "Microsoft Corp.", "USD", "YAHOO"),
+    ("TSLA", "US_STOCK", "Tesla Inc.", "USD", "YAHOO"),
+    ("SPY", "US_STOCK", "SPDR S&P 500 ETF", "USD", "YAHOO"),
+    ("QQQ", "US_STOCK", "Invesco QQQ Trust", "USD", "YAHOO"),
+    ("EWG", "WORLD_STOCK", "iShares MSCI Germany ETF", "USD", "YAHOO"),
+    ("EWU", "WORLD_STOCK", "iShares MSCI UK ETF", "USD", "YAHOO"),
+    ("EWJ", "WORLD_STOCK", "iShares MSCI Japan ETF", "USD", "YAHOO"),
+    ("SLV", "COMMODITY", "iShares Silver Trust", "USD", "YAHOO"),
+    ("USO", "COMMODITY", "United States Oil Fund", "USD", "YAHOO"),
+    ("XAUUSD", "GOLD", "Altın (Ons / USD)", "USD", "BINANCE"),
+    ("XAUTRY_GR", "GOLD", "Gram Altın (TRY)", "TRY", "BINANCE"),
+    ("BTCUSDT", "CRYPTO_SPOT", "Bitcoin (Spot)", "USD", "BINANCE"),
+    ("ETHUSDT", "CRYPTO_SPOT", "Ethereum (Spot)", "USD", "BINANCE"),
+    ("SOLUSDT", "CRYPTO_SPOT", "Solana (Spot)", "USD", "BINANCE"),
+    ("XRPUSDT", "CRYPTO_SPOT", "XRP (Spot)", "USD", "BINANCE"),
+]
+
+DEFAULT_INTEREST_ACCOUNTS: list[tuple[str, float]] = [
+    ("USD", 4.5),
+    ("TRY", 40.0),
+]
+
+
+def utc_now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def utc_today_str() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
+class Database:
+    """Single shared aiosqlite connection with asyncio.Lock and WAL pragmas."""
+
+    def __init__(self, db_path: str) -> None:
+        self.db_path = db_path
+        self._conn: aiosqlite.Connection | None = None
+        self.lock = asyncio.Lock()
+
+    @property
+    def conn(self) -> aiosqlite.Connection:
+        if self._conn is None:
+            raise RuntimeError("Database is not initialized")
+        return self._conn
+
+    async def connect(self) -> None:
+        if self.db_path != ":memory:":
+            Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+        self._conn = await aiosqlite.connect(
+            self.db_path,
+            isolation_level=None,  # Explicit BEGIN IMMEDIATE / COMMIT control
+        )
+        self._conn.row_factory = aiosqlite.Row
+        await self._apply_pragmas()
+        await self._run_migrations()
+        await self.seed_defaults()
+
+    async def close(self) -> None:
+        if self._conn is not None:
+            await self._conn.close()
+            self._conn = None
+
+    async def _apply_pragmas(self) -> None:
+        pragmas = [
+            "PRAGMA foreign_keys = ON;",
+            "PRAGMA journal_mode = WAL;",
+            "PRAGMA synchronous = NORMAL;",
+            "PRAGMA busy_timeout = 10000;",
+            "PRAGMA cache_size = -8000;",
+            "PRAGMA temp_store = MEMORY;",
+        ]
+        for pragma in pragmas:
+            await self.conn.execute(pragma)
+
+    async def _run_migrations(self) -> None:
+        await self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS schema_migrations (
+                version INTEGER PRIMARY KEY,
+                name TEXT NOT NULL,
+                applied_at TEXT NOT NULL
+            )
+            """
+        )
+        cursor = await self.conn.execute("SELECT version FROM schema_migrations")
+        applied = {row["version"] for row in await cursor.fetchall()}
+
+        migration_files = sorted(MIGRATIONS_DIR.glob("*.sql"))
+        for path in migration_files:
+            prefix = path.name.split("_", 1)[0]
+            version = int(prefix)
+            if version in applied:
+                continue
+            sql = path.read_text(encoding="utf-8")
+            await self.conn.executescript(sql)
+            await self.conn.execute("PRAGMA foreign_keys = ON;")
+            fk_cursor = await self.conn.execute("PRAGMA foreign_key_check;")
+            fk_errors = await fk_cursor.fetchall()
+            if fk_errors:
+                raise RuntimeError(
+                    f"Foreign key check failed after migration {path.name}: {[dict(r) for r in fk_errors]}"
+                )
+            await self.conn.execute(
+                "INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+                (version, path.name, utc_now_iso()),
+            )
+        await self.conn.execute("PRAGMA foreign_keys = ON;")
+
+    async def seed_defaults(self, initial_balance_usd: float = 1000.0) -> None:
+        now = utc_now_iso()
+        today = utc_today_str()
+        async with self.transaction() as conn:
+            await conn.execute(
+                """
+                INSERT OR IGNORE INTO portfolio_settings (
+                    id, initial_balance_usd, cash_usd, spot_fee_pct, auto_trade_enabled,
+                    max_open_positions, max_window_risk_usd, kelly_fraction,
+                    tp_pct, sl_pct, min_edge_bps, max_spread_pct, default_trade_usd, updated_at
+                ) VALUES (1, ?, ?, 0.10, 0, 3, 100.0, 0.25, 35.0, 25.0, 250.0, 8.0, 25.0, ?)
+                """,
+                (initial_balance_usd, initial_balance_usd, now),
+            )
+            await conn.execute(
+                """
+                INSERT OR IGNORE INTO portfolios (
+                    id, display_name, initial_balance_usd, cash_usd,
+                    ai_enabled, ai_risk_profile, ai_schedule_minutes, created_at, updated_at
+                ) VALUES ('USER', 'Senin Portföyün', ?, ?, 0, 'BALANCED', 60, ?, ?)
+                """,
+                (initial_balance_usd, initial_balance_usd, now, now),
+            )
+            await conn.execute(
+                """
+                INSERT OR IGNORE INTO portfolios (
+                    id, display_name, initial_balance_usd, cash_usd,
+                    ai_enabled, ai_risk_profile, ai_schedule_minutes, created_at, updated_at
+                ) VALUES ('AI', 'Yapay Zekâ Portföyü', ?, ?, 1, 'BALANCED', 60, ?, ?)
+                """,
+                (initial_balance_usd, initial_balance_usd, now, now),
+            )
+            for symbol, asset_type, display_name, currency, data_source in DEFAULT_WATCHLIST:
+                await conn.execute(
+                    """
+                    INSERT OR IGNORE INTO watchlist_symbols (
+                        symbol, asset_type, display_name, currency, data_source, is_default, created_at
+                    ) VALUES (?, ?, ?, ?, ?, 1, ?)
+                    """,
+                    (symbol, asset_type, display_name, currency, data_source, now),
+                )
+            for pid in ("USER", "AI"):
+                for currency, rate in DEFAULT_INTEREST_ACCOUNTS:
+                    await conn.execute(
+                        """
+                        INSERT OR IGNORE INTO interest_accounts (
+                            portfolio_id, currency, principal_local, accrued_interest_local,
+                            annual_rate_pct, last_accrual_date, updated_at
+                        ) VALUES (?, ?, 0.0, 0.0, ?, ?, ?)
+                        """,
+                        (pid, currency, rate, today, now),
+                    )
+
+    @asynccontextmanager
+    async def transaction(self) -> AsyncIterator[aiosqlite.Connection]:
+        async with self.lock:
+            await self.conn.execute("BEGIN IMMEDIATE")
+            try:
+                yield self.conn
+            except BaseException:
+                await self.conn.execute("ROLLBACK")
+                raise
+            else:
+                await self.conn.execute("COMMIT")
+
+    async def fetchone(self, sql: str, params: tuple[Any, ...] = ()) -> dict[str, Any] | None:
+        async with self.lock:
+            cursor = await self.conn.execute(sql, params)
+            row = await cursor.fetchone()
+            return dict(row) if row is not None else None
+
+    async def fetchall(self, sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
+        async with self.lock:
+            cursor = await self.conn.execute(sql, params)
+            rows = await cursor.fetchall()
+            return [dict(r) for r in rows]
+
+    async def get_journal_mode(self) -> str:
+        row = await self.fetchone("PRAGMA journal_mode;")
+        if not row:
+            return "unknown"
+        return str(next(iter(row.values()))).lower()
+
+    async def debit_cash_in_tx(
+        self,
+        conn: aiosqlite.Connection,
+        amount_usd: float,
+        portfolio_id: str = "USER",
+    ) -> float:
+        """Atomically deduct cash inside an active transaction."""
+        pid = portfolio_id.upper()
+        amount = round(float(amount_usd), 6)
+        if amount <= 0:
+            raise ValueError("Debit tutarı pozitif olmalıdır")
+        now = utc_now_iso()
+        cur = await conn.execute(
+            """
+            UPDATE portfolios
+            SET cash_usd = ROUND(cash_usd - ?, 6), updated_at = ?
+            WHERE id = ? AND cash_usd + 1e-9 >= ?
+            """,
+            (amount, now, pid, amount),
+        )
+        if cur.rowcount != 1:
+            row = await (await conn.execute("SELECT cash_usd FROM portfolios WHERE id = ?", (pid,))).fetchone()
+            avail = float(row["cash_usd"]) if row else 0.0
+            raise InsufficientFundsError(
+                f"Yetersiz nakit bakiyesi ({pid}): gerekli ${amount:.2f}, mevcut ${avail:.2f}"
+            )
+        row = await (await conn.execute("SELECT cash_usd FROM portfolios WHERE id = ?", (pid,))).fetchone()
+        new_cash = max(0.0, float(row["cash_usd"]))
+        if pid == "USER":
+            await conn.execute(
+                "UPDATE portfolio_settings SET cash_usd = ?, updated_at = ? WHERE id = 1",
+                (new_cash, now),
+            )
+        return new_cash
+
+    async def credit_cash_in_tx(
+        self,
+        conn: aiosqlite.Connection,
+        amount_usd: float,
+        portfolio_id: str = "USER",
+    ) -> float:
+        """Atomically add cash inside an active transaction."""
+        pid = portfolio_id.upper()
+        amount = round(float(amount_usd), 6)
+        if amount < 0:
+            raise ValueError("Credit tutarı negatif olamaz")
+        now = utc_now_iso()
+        cur = await conn.execute(
+            """
+            UPDATE portfolios
+            SET cash_usd = ROUND(cash_usd + ?, 6), updated_at = ?
+            WHERE id = ?
+            """,
+            (amount, now, pid),
+        )
+        if cur.rowcount != 1:
+            raise RuntimeError(f"portfolios satırı güncellenemedi: {pid}")
+        row = await (await conn.execute("SELECT cash_usd FROM portfolios WHERE id = ?", (pid,))).fetchone()
+        new_cash = float(row["cash_usd"])
+        if pid == "USER":
+            await conn.execute(
+                "UPDATE portfolio_settings SET cash_usd = ?, updated_at = ? WHERE id = 1",
+                (new_cash, now),
+            )
+        return new_cash
+
+    async def get_portfolio(self, portfolio_id: str = "USER") -> dict[str, Any]:
+        pid = portfolio_id.upper()
+        row = await self.fetchone("SELECT * FROM portfolios WHERE id = ?", (pid,))
+        if row is None:
+            raise RuntimeError(f"portfolios kaydı bulunamadı: {pid}")
+        return row
+
+    async def get_settings(self) -> dict[str, Any]:
+        row = await self.fetchone("SELECT * FROM portfolio_settings WHERE id = 1")
+        if row is None:
+            raise RuntimeError("portfolio_settings bulunamadı")
+        return row
