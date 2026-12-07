@@ -7,6 +7,7 @@ from fastapi import APIRouter, Body, Query, Request
 from app.schemas import (
     AIConfigUpdateRequest,
     AIRunRequest,
+    LLMModelsRequest,
     LLMSettingsUpdateRequest,
     LLMTestRequest,
 )
@@ -79,4 +80,15 @@ async def test_llm_settings(
         provider=body.provider if body is not None else None,
         model=body.model if body is not None else None,
         api_key=body.api_key if body is not None else None,
+    )
+
+
+@router.post("/llm-models")
+async def list_llm_models(
+    body: LLMModelsRequest,
+    request: Request,
+) -> dict[str, Any]:
+    return await request.app.state.ai_manager.fetch_llm_models(
+        provider=body.provider,
+        api_key=body.api_key,
     )

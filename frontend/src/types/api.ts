@@ -445,6 +445,15 @@ export interface LLMTestResponse {
   message_tr?: string;
   message?: string;
   error?: string | null;
+  available_models?: LLMModelOption[];
+}
+
+export interface LLMModelsResponse {
+  ok: boolean;
+  provider: string;
+  count: number;
+  models: LLMModelOption[];
+  message?: string;
 }
 
 export interface DuelPortfolioSnapshot {

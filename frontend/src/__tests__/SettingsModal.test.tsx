@@ -376,4 +376,96 @@ describe('SettingsModal — LLM & API Ayarları', () => {
       engine_mode: 'LLM_DEEPSEEK',
     });
   });
+
+  it('fetches live models on button click, updates dropdown and selects first valid model', async () => {
+    const fetchLiveSpy = vi.spyOn(apiClient, 'fetchLiveLlmModels').mockResolvedValue({
+      ok: true,
+      provider: 'gemini',
+      count: 2,
+      models: [
+        { id: 'gemini-3-flash', label: 'Gemini 3 Flash', recommended: true },
+        { id: 'gemini-3-pro', label: 'Gemini 3 Pro' },
+      ],
+    });
+
+    render(
+      <SettingsModal
+        open={true}
+        initialTab="llm"
+        settings={mockPortfolioSettings}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+        onResetDone={vi.fn()}
+        onError={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('llm-status-banner')).toHaveTextContent('••••1234');
+    });
+
+    const liveBtn = screen.getByRole('button', { name: 'Canlı Modelleri Getir' });
+    expect(liveBtn).not.toBeDisabled();
+
+    fireEvent.click(liveBtn);
+
+    await waitFor(() => {
+      expect(fetchLiveSpy).toHaveBeenCalledWith('gemini', undefined);
+    });
+
+    const modelSelect = screen.getByLabelText(/Önerilen Model/i) as HTMLSelectElement;
+    await waitFor(() => {
+      expect(modelSelect.value).toBe('gemini-3-flash');
+      expect(Array.from(modelSelect.options).map((o) => o.value)).toEqual([
+        'gemini-3-flash',
+        'gemini-3-pro',
+      ]);
+    });
+
+    expect(screen.getByTestId('llm-live-models-notice')).toHaveTextContent(
+      '2 adet güncel model anahtarınızdan getirildi',
+    );
+  });
+
+  it('auto-populates dropdown and selects first model when llm-test returns available_models (404)', async () => {
+    vi.spyOn(apiClient, 'testLlmConnection').mockResolvedValue({
+      ok: false,
+      provider: 'gemini',
+      model_name: 'gemini-2.5-flash',
+      message_tr: 'Model bulunamadı (404). Kullanılabilir modeller listelendi.',
+      available_models: [
+        { id: 'gemini-2.5-flash-latest', label: 'Gemini 2.5 Flash Latest', recommended: true },
+        { id: 'gemini-2.5-pro-latest', label: 'Gemini 2.5 Pro Latest' },
+      ],
+    });
+
+    render(
+      <SettingsModal
+        open={true}
+        initialTab="llm"
+        settings={mockPortfolioSettings}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+        onResetDone={vi.fn()}
+        onError={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('llm-status-banner')).toHaveTextContent('••••1234');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bağlantıyı Test Et' }));
+
+    const modelSelect = screen.getByLabelText(/Önerilen Model/i) as HTMLSelectElement;
+    await waitFor(() => {
+      expect(modelSelect.value).toBe('gemini-2.5-flash-latest');
+      expect(Array.from(modelSelect.options).map((o) => o.value)).toEqual([
+        'gemini-2.5-flash-latest',
+        'gemini-2.5-pro-latest',
+      ]);
+    });
+
+    expect(screen.getByTestId('llm-test-result')).toHaveTextContent('Model bulunamadı (404)');
+  });
 });

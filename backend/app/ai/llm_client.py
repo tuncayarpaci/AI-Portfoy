@@ -13,9 +13,9 @@ from app.config import Settings
 
 logger = logging.getLogger(__name__)
 
-GEMINI_DEFAULT_MODEL = "gemini-2.5-flash"
+GEMINI_DEFAULT_MODEL = "gemini-3.8-flash"
 OPENAI_DEFAULT_MODEL = "gpt-4o-mini"
-ANTHROPIC_DEFAULT_MODEL = "claude-sonnet-4-20250514"
+ANTHROPIC_DEFAULT_MODEL = "claude-sonnet-5-5"
 DEEPSEEK_DEFAULT_MODEL = "deepseek-chat"
 GROK_DEFAULT_MODEL = "grok-3-mini"
 OPENROUTER_DEFAULT_MODEL = "qwen/qwen3-235b-a22b"
@@ -23,8 +23,12 @@ OPENROUTER_DEFAULT_MODEL = "qwen/qwen3-235b-a22b"
 GEMINI_URL_TEMPLATE = (
     "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 )
+GEMINI_MODELS_URL = (
+    "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100"
+)
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
+ANTHROPIC_MODELS_URL = "https://api.anthropic.com/v1/models?limit=100"
 DEEPSEEK_URL = "https://api.deepseek.com/v1/chat/completions"
 GROK_URL = "https://api.x.ai/v1/chat/completions"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -36,6 +40,13 @@ OPENAI_COMPAT_URLS: dict[str, str] = {
     "deepseek": DEEPSEEK_URL,
     "grok": GROK_URL,
     "openrouter": OPENROUTER_URL,
+}
+
+OPENAI_COMPAT_MODELS_URLS: dict[str, str] = {
+    "openai": "https://api.openai.com/v1/models",
+    "deepseek": "https://api.deepseek.com/v1/models",
+    "grok": "https://api.x.ai/v1/models",
+    "openrouter": "https://openrouter.ai/api/v1/models",
 }
 
 PROVIDER_LABELS: dict[str, str] = {
@@ -55,14 +66,19 @@ SUPPORTED_LLM_PROVIDERS: list[dict[str, Any]] = [
         "default_model": GEMINI_DEFAULT_MODEL,
         "models": [
             {
-                "id": "gemini-2.5-flash",
-                "label": "Gemini 2.5 Flash",
-                "note_tr": "Hızlı, ekonomik ve varsayılan portföy motoru.",
+                "id": "gemini-3.8-flash",
+                "label": "Gemini 3.8 Flash",
+                "note_tr": "Hızlı, güncel ve varsayılan portföy motoru.",
             },
             {
-                "id": "gemini-2.5-pro",
-                "label": "Gemini 2.5 Pro",
+                "id": "gemini-4-argon",
+                "label": "Gemini 4 Argon",
                 "note_tr": "Derin çoklu varlık analizi ve yüksek doğruluk.",
+            },
+            {
+                "id": "gemini-2.5-flash",
+                "label": "Gemini 2.5 Flash (Eski/Fallback)",
+                "note_tr": "Eski/fallback sürüm; eski anahtarlarla geriye dönük uyumluluk için.",
             },
         ],
     },
@@ -96,14 +112,19 @@ SUPPORTED_LLM_PROVIDERS: list[dict[str, Any]] = [
         "default_model": ANTHROPIC_DEFAULT_MODEL,
         "models": [
             {
-                "id": "claude-sonnet-4-20250514",
-                "label": "Claude Sonnet 4",
+                "id": "claude-sonnet-5-5",
+                "label": "Claude Sonnet 5.5",
                 "note_tr": "Güçlü portföy muhakemesi ve yüksek talimat uyumu.",
             },
             {
-                "id": "claude-3-5-haiku-20241022",
-                "label": "Claude 3.5 Haiku",
+                "id": "claude-haiku-5-5",
+                "label": "Claude Haiku 5.5",
                 "note_tr": "Çok hızlı ve düşük maliyetli karar turları.",
+            },
+            {
+                "id": "claude-opus-5-5",
+                "label": "Claude Opus 5.5",
+                "note_tr": "En derin stratejik risk ve çoklu varlık muhakemesi.",
             },
         ],
     },
@@ -180,6 +201,10 @@ _FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE | re.DOTALL)
 
 class LLMClientError(Exception):
     """Raised when an LLM HTTP call or JSON parse fails (triggers quant fallback)."""
+
+    def __init__(self, message: str, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
 
 
 def get_default_model(provider: str) -> str:
@@ -258,8 +283,9 @@ async def call_gemini(
     gen_config: dict[str, Any] = {
         "temperature": 0.2,
         "maxOutputTokens": max_output_tokens,
-        "thinkingConfig": {"thinkingBudget": 0},
     }
+    if "2.5" in model:
+        gen_config["thinkingConfig"] = {"thinkingBudget": 0}
     if json_mode:
         gen_config["responseMimeType"] = "application/json"
 
@@ -283,7 +309,7 @@ async def call_gemini(
 
     latency_ms = int((time.monotonic() - t0) * 1000)
     if resp.status_code != 200:
-        raise LLMClientError(f"Gemini HTTP {resp.status_code}")
+        raise LLMClientError(f"Gemini HTTP {resp.status_code}", status_code=resp.status_code)
 
     try:
         body = orjson.loads(resp.content)
@@ -343,7 +369,7 @@ async def call_anthropic(
 
     latency_ms = int((time.monotonic() - t0) * 1000)
     if resp.status_code != 200:
-        raise LLMClientError(f"Anthropic HTTP {resp.status_code}")
+        raise LLMClientError(f"Anthropic HTTP {resp.status_code}", status_code=resp.status_code)
 
     try:
         body = orjson.loads(resp.content)
@@ -430,7 +456,7 @@ async def call_openai_compatible(
 
     latency_ms = int((time.monotonic() - t0) * 1000)
     if resp.status_code != 200:
-        raise LLMClientError(f"{label} HTTP {resp.status_code}")
+        raise LLMClientError(f"{label} HTTP {resp.status_code}", status_code=resp.status_code)
 
     try:
         body = orjson.loads(resp.content)
@@ -557,6 +583,175 @@ async def request_llm_decision(
     return decision, call_res
 
 
+_GEMINI_EXCLUDE_TOKENS = ("embedding", "imagen", "veo", "tts", "aqa")
+_OPENAI_COMPAT_EXCLUDE_TOKENS = (
+    "embedding",
+    "whisper",
+    "tts",
+    "dall-e",
+    "moderation",
+    "audio",
+    "realtime",
+    "transcribe",
+    "image",
+    "sora",
+    "davinci",
+    "babbage",
+    "curie",
+    "ada",
+)
+_VERSION_RE = re.compile(r"(\d+)(?:\.(\d+))?")
+
+
+def _gemini_model_sort_key(item: dict[str, str]) -> tuple[int, int, int, int, str]:
+    mid = item["id"].lower()
+    is_gemini = 1 if mid.startswith("gemini") else 0
+    m = _VERSION_RE.search(mid)
+    major = int(m.group(1)) if m else 0
+    minor = int(m.group(2) or 0) if m else 0
+    is_stable = 0 if any(tok in mid for tok in ("exp", "preview", "experimental")) else 1
+    return (-is_gemini, -major, -minor, -is_stable, mid)
+
+
+async def fetch_live_models(
+    provider: str,
+    api_key: str,
+    timeout_sec: float = 12.0,
+) -> list[dict[str, str]]:
+    pid = (provider or "gemini").strip().lower()
+    if not is_supported_provider(pid):
+        raise LLMClientError(f"Desteklenmeyen LLM sağlayıcısı: {pid}")
+
+    eff_key = (api_key or "").strip()
+    if not eff_key:
+        raise LLMClientError("LLM API anahtarı tanımlı değil")
+
+    timeout = max(2.0, float(timeout_sec))
+    label = PROVIDER_LABELS.get(pid, pid)
+
+    if pid == "gemini":
+        url = GEMINI_MODELS_URL
+        headers = {"x-goog-api-key": eff_key}
+    elif pid == "anthropic":
+        url = ANTHROPIC_MODELS_URL
+        headers = {
+            "x-api-key": eff_key,
+            "anthropic-version": ANTHROPIC_VERSION,
+        }
+    else:
+        url = OPENAI_COMPAT_MODELS_URLS[pid]
+        headers = {"Authorization": f"Bearer {eff_key}"}
+        if pid == "openrouter":
+            headers["X-Title"] = "QuantPaperTerminal"
+
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await client.get(url, headers=headers)
+    except httpx.TimeoutException as exc:
+        raise LLMClientError(f"{label} model listesi zaman aşımı ({timeout:.0f}sn)") from exc
+    except Exception as exc:
+        msg = _sanitize_error_message(f"{label} model listesi bağlantı hatası: {type(exc).__name__}", eff_key)
+        raise LLMClientError(msg) from exc
+
+    if resp.status_code != 200:
+        raise LLMClientError(
+            _sanitize_error_message(f"{label} model listesi HTTP {resp.status_code}", eff_key),
+            status_code=resp.status_code,
+        )
+
+    try:
+        body = orjson.loads(resp.content)
+    except Exception as exc:
+        raise LLMClientError(f"{label} model listesi yanıt okuma hatası: {type(exc).__name__}") from exc
+
+    if not isinstance(body, dict):
+        raise LLMClientError(f"{label} model listesi geçersiz yanıt döndürdü")
+
+    models: list[dict[str, str]] = []
+    seen_ids: set[str] = set()
+
+    if pid == "gemini":
+        raw_items = body.get("models") or []
+        for item in raw_items:
+            if not isinstance(item, dict):
+                continue
+            methods = item.get("supportedGenerationMethods") or []
+            if "generateContent" not in methods:
+                continue
+            raw_name = str(item.get("name") or "").strip()
+            model_id = raw_name[7:] if raw_name.startswith("models/") else raw_name
+            if not model_id or model_id in seen_ids:
+                continue
+            lower_id = model_id.lower()
+            if any(tok in lower_id for tok in _GEMINI_EXCLUDE_TOKENS):
+                continue
+            seen_ids.add(model_id)
+            display = str(item.get("displayName") or model_id).strip() or model_id
+            models.append(
+                {
+                    "id": model_id,
+                    "label": display,
+                    "note_tr": "Google Gemini canlı model",
+                }
+            )
+        models.sort(key=_gemini_model_sort_key)
+        return models[:60]
+
+    if pid == "anthropic":
+        raw_items = body.get("data") or []
+        for item in raw_items:
+            if not isinstance(item, dict):
+                continue
+            model_id = str(item.get("id") or "").strip()
+            if not model_id or model_id in seen_ids:
+                continue
+            seen_ids.add(model_id)
+            display = str(item.get("display_name") or model_id).strip() or model_id
+            models.append(
+                {
+                    "id": model_id,
+                    "label": display,
+                    "note_tr": "Anthropic canlı model",
+                }
+            )
+        return models[:60]
+
+    # OpenAI-compatible (openai, deepseek, grok, openrouter)
+    raw_items = body.get("data") or []
+    sortable: list[tuple[int, str, dict[str, str]]] = []
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        model_id = str(item.get("id") or "").strip()
+        if not model_id or model_id in seen_ids:
+            continue
+        lower_id = model_id.lower()
+        if any(tok in lower_id for tok in _OPENAI_COMPAT_EXCLUDE_TOKENS):
+            continue
+        if pid == "openai" and not lower_id.startswith(("gpt-", "o1", "o3", "o4", "chatgpt-")):
+            continue
+        seen_ids.add(model_id)
+        display = str(item.get("name") or model_id).strip() or model_id
+        created_val = item.get("created")
+        try:
+            created_ts = int(created_val) if created_val is not None else 0
+        except (TypeError, ValueError):
+            created_ts = 0
+        sortable.append(
+            (
+                -created_ts,
+                lower_id,
+                {
+                    "id": model_id,
+                    "label": display,
+                    "note_tr": f"{label} canlı model",
+                },
+            )
+        )
+    sortable.sort(key=lambda t: (t[0], t[1]))
+    return [entry for _, _, entry in sortable[:60]]
+
+
 async def test_llm_connection(
     *,
     provider: str,
@@ -607,6 +802,30 @@ async def test_llm_connection(
         }
     except LLMClientError as exc:
         elapsed_ms = int((time.monotonic() - t0) * 1000)
+        is_not_found = exc.status_code == 404 or "HTTP 404" in str(exc)
+        if is_not_found:
+            available_models: list[dict[str, str]] = []
+            try:
+                live_models = await fetch_live_models(
+                    provider=pid,
+                    api_key=eff_key,
+                    timeout_sec=max(2.0, float(timeout_sec)),
+                )
+                available_models = live_models[:10]
+            except Exception:
+                available_models = []
+            if available_models:
+                return {
+                    "ok": False,
+                    "provider": pid,
+                    "model": eff_model,
+                    "latency_ms": elapsed_ms,
+                    "message": (
+                        "Seçili model bulunamadı (404). Anahtarınızla çalışan güncel modeller getirildi "
+                        "— listeden birini seçip tekrar deneyin."
+                    ),
+                    "available_models": available_models,
+                }
         return {
             "ok": False,
             "provider": pid,

@@ -13,6 +13,7 @@ from app.ai.guardrails import validate_and_sanitize_decision
 from app.ai.llm_client import (
     LLMClientError,
     SUPPORTED_LLM_PROVIDERS,
+    fetch_live_models,
     get_default_model,
     request_llm_decision,
     test_llm_connection,
@@ -195,6 +196,42 @@ class AiPortfolioManager:
             api_key=eff_key,
             timeout_sec=min(12.0, max(2.0, float(self.settings.llm_timeout_sec))),
         )
+
+    async def fetch_llm_models(
+        self,
+        *,
+        provider: str,
+        api_key: str | None = None,
+    ) -> dict[str, Any]:
+        eff_provider = (provider or "").strip().lower()
+        eff_key = (api_key or "").strip()
+        if not eff_key:
+            creds = await self._resolve_llm_credentials()
+            eff_key = str(creds.get("api_key") or "").strip()
+        if not eff_key:
+            raise AppError(
+                "Canlı model listesini çekmek için API anahtarı gereklidir",
+                status_code=400,
+                code="LLM_API_KEY_REQUIRED",
+            )
+        try:
+            models = await fetch_live_models(
+                provider=eff_provider,
+                api_key=eff_key,
+                timeout_sec=min(12.0, max(2.0, float(self.settings.llm_timeout_sec))),
+            )
+        except LLMClientError as exc:
+            raise AppError(
+                str(exc),
+                status_code=502,
+                code="LLM_MODELS_FETCH_FAILED",
+            ) from exc
+        return {
+            "ok": True,
+            "provider": eff_provider,
+            "count": len(models),
+            "models": models,
+        }
 
     async def get_config(self) -> dict[str, Any]:
         row = await self.db.get_portfolio("AI")

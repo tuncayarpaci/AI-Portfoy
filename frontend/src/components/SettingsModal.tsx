@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { apiClient, ApiError } from '../api/client';
 import type {
+  LLMModelOption,
   LLMProviderId,
   LLMProviderMeta,
   LLMSettingsResponse,
@@ -154,9 +155,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [llmClearing, setLlmClearing] = useState(false);
   const [llmTesting, setLlmTesting] = useState(false);
   const [testResult, setTestResult] = useState<LLMTestResponse | null>(null);
+  const [liveModelsByProvider, setLiveModelsByProvider] = useState<
+    Partial<Record<LLMProviderId, LLMModelOption[]>>
+  >({});
+  const [liveModelsLoading, setLiveModelsLoading] = useState(false);
+  const [liveModelsNotice, setLiveModelsNotice] = useState<{ ok: boolean; text: string } | null>(
+    null,
+  );
 
   const firstInputRef = useRef<HTMLInputElement | null>(null);
   const cancelResetRef = useRef<HTMLButtonElement | null>(null);
+  const selectedProviderRef = useRef<LLMProviderId>(selectedProvider);
+  selectedProviderRef.current = selectedProvider;
 
   const providers = useMemo<LLMProviderMeta[]>(() => {
     if (llmSettings?.providers && llmSettings.providers.length > 0) {
@@ -169,23 +179,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     return providers.find((p) => p.id === selectedProvider) ?? providers[0];
   }, [providers, selectedProvider]);
 
+  const activeModels = useMemo<LLMModelOption[]>(() => {
+    const live = liveModelsByProvider[selectedProvider];
+    if (live && live.length > 0) {
+      return live;
+    }
+    return activeProviderMeta.models;
+  }, [liveModelsByProvider, selectedProvider, activeProviderMeta]);
+
   const applyLlmResponseToForm = (res: LLMSettingsResponse) => {
     const list = res.providers && res.providers.length > 0 ? res.providers : FALLBACK_LLM_PROVIDERS;
     const providerId: LLMProviderId = isValidProviderId(res.provider) ? res.provider : 'gemini';
     const meta = list.find((p) => p.id === providerId) ?? list[0];
+    const cachedLive = liveModelsByProvider[providerId];
+    const modelPool = cachedLive && cachedLive.length > 0 ? cachedLive : meta.models;
     const incomingModel = (res.model_name ?? '').trim();
-    const matchesPreset = meta.models.some((m) => m.id === incomingModel);
+    const matchesPreset = modelPool.some((m) => m.id === incomingModel);
 
     setLlmSettings(res);
+    selectedProviderRef.current = providerId;
     setSelectedProvider(providerId);
     if (incomingModel && matchesPreset) {
       setSelectedModel(incomingModel);
       setCustomModel('');
     } else if (incomingModel) {
-      setSelectedModel(meta.default_model || meta.models[0]?.id || '');
+      setSelectedModel(meta.default_model || modelPool[0]?.id || '');
       setCustomModel(incomingModel);
     } else {
-      setSelectedModel(meta.default_model || meta.models[0]?.id || '');
+      setSelectedModel(meta.default_model || modelPool[0]?.id || '');
       setCustomModel('');
     }
   };
@@ -194,6 +215,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (!open) {
       setApiKeyInput('');
       setTestResult(null);
+      setLiveModelsByProvider({});
+      setLiveModelsNotice(null);
       return;
     }
     setActiveTab(initialTab);
@@ -217,6 +240,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setResetScope('BOTH');
     setApiKeyInput('');
     setTestResult(null);
+    setLiveModelsByProvider({});
+    setLiveModelsNotice(null);
     setLlmLoadError(null);
 
     if (initialTab === 'risk') {
@@ -265,27 +290,88 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const effectiveModel = customModel.trim() || selectedModel;
 
+  const applyAvailableModels = (
+    providerId: LLMProviderId,
+    models: LLMModelOption[],
+    forceFirst = false,
+  ) => {
+    if (!models.length) return;
+    setLiveModelsByProvider((prev) => ({ ...prev, [providerId]: models }));
+    if (selectedProviderRef.current !== providerId) return;
+    const current = (customModel.trim() || selectedModel).trim();
+    const matchesCurrent = !forceFirst && Boolean(current) && models.some((m) => m.id === current);
+    setSelectedModel(matchesCurrent ? current : models[0].id);
+    setCustomModel('');
+  };
+
   const handleSelectProvider = (providerId: LLMProviderId) => {
+    selectedProviderRef.current = providerId;
     setSelectedProvider(providerId);
     setTestResult(null);
+    setLiveModelsNotice(null);
     const meta = providers.find((p) => p.id === providerId);
     if (!meta) return;
 
+    const cachedLive = liveModelsByProvider[providerId];
+    const providerModels = cachedLive && cachedLive.length > 0 ? cachedLive : meta.models;
+    const fallbackModel =
+      (cachedLive && cachedLive.length > 0 ? cachedLive[0]?.id : meta.default_model) ||
+      providerModels[0]?.id ||
+      '';
+
     if (llmSettings && llmSettings.provider === providerId && llmSettings.model_name) {
       const savedModel = llmSettings.model_name.trim();
-      const inPreset = meta.models.some((m) => m.id === savedModel);
+      const inPreset = providerModels.some((m) => m.id === savedModel);
       if (inPreset) {
         setSelectedModel(savedModel);
         setCustomModel('');
       } else {
-        setSelectedModel(meta.default_model || meta.models[0]?.id || '');
+        setSelectedModel(fallbackModel);
         setCustomModel(savedModel);
       }
       return;
     }
 
-    setSelectedModel(meta.default_model || meta.models[0]?.id || '');
+    setSelectedModel(fallbackModel);
     setCustomModel('');
+  };
+
+  const handleFetchLiveModels = async () => {
+    const requestProvider = selectedProvider;
+    setLiveModelsLoading(true);
+    setLiveModelsNotice(null);
+    setTestResult(null);
+    try {
+      const trimmedKey = apiKeyInput.trim();
+      const res = await apiClient.fetchLiveLlmModels(
+        requestProvider,
+        trimmedKey || undefined,
+      );
+      if (res.ok && res.models.length > 0) {
+        applyAvailableModels(requestProvider, res.models, false);
+        if (selectedProviderRef.current === requestProvider) {
+          const count = res.count || res.models.length;
+          setLiveModelsNotice({
+            ok: true,
+            text: `${count} adet güncel model anahtarınızdan getirildi`,
+          });
+        }
+      } else if (selectedProviderRef.current === requestProvider) {
+        setLiveModelsNotice({
+          ok: false,
+          text: res.message || 'Güncel model listesi getirilemedi',
+        });
+      }
+    } catch (err) {
+      if (selectedProviderRef.current === requestProvider) {
+        setLiveModelsNotice({
+          ok: false,
+          text: err instanceof ApiError ? err.message : 'Güncel model listesi getirilemedi',
+        });
+      }
+    } finally {
+      setLiveModelsLoading(false);
+    }
   };
 
   const handleTestLlm = async () => {
@@ -293,21 +379,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       onError('Lütfen bir model seçin veya özel model adı girin.');
       return;
     }
+    const requestProvider = selectedProvider;
     setLlmTesting(true);
     setTestResult(null);
     try {
       const trimmedKey = apiKeyInput.trim();
       const res = await apiClient.testLlmConnection({
-        provider: selectedProvider,
+        provider: requestProvider,
         model_name: effectiveModel,
         ...(trimmedKey ? { api_key: trimmedKey } : {}),
       });
-      setTestResult(res);
+      if (selectedProviderRef.current === requestProvider) {
+        setTestResult(res);
+      }
+      if (res.available_models && res.available_models.length > 0) {
+        applyAvailableModels(requestProvider, res.available_models, true);
+        if (selectedProviderRef.current === requestProvider) {
+          setLiveModelsNotice({
+            ok: true,
+            text: `${res.available_models.length} adet güncel model anahtarınızdan getirildi — ilk geçerli model seçildi`,
+          });
+        }
+      }
     } catch (err) {
-      setTestResult({
-        ok: false,
-        message_tr: err instanceof ApiError ? err.message : 'Bağlantı testi başarısız oldu',
-      });
+      if (selectedProviderRef.current === requestProvider) {
+        setTestResult({
+          ok: false,
+          message_tr: err instanceof ApiError ? err.message : 'Bağlantı testi başarısız oldu',
+        });
+      }
     } finally {
       setLlmTesting(false);
     }
@@ -455,6 +555,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const currentSavedProviderName =
     providers.find((p) => p.id === llmSettings?.provider)?.name ?? llmSettings?.provider ?? '';
   const hasDbKey = Boolean(llmSettings?.has_api_key && llmSettings?.api_key_source === 'db');
+  const hasKeyForLiveFetch = Boolean(apiKeyInput.trim() || llmSettings?.has_api_key);
 
   return (
     <div
@@ -577,22 +678,48 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="form-row" style={{ marginBottom: 12 }}>
                 <div className="field">
                   <label htmlFor="llmModelSelect">Önerilen Model ({activeProviderMeta.name})</label>
-                  <select
-                    id="llmModelSelect"
-                    value={selectedModel}
-                    onChange={(e) => {
-                      setSelectedModel(e.target.value);
-                      setCustomModel('');
-                      setTestResult(null);
-                    }}
-                  >
-                    {activeProviderMeta.models.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.label}
-                        {m.recommended ? ' (Önerilen)' : ''}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="llm-model-select-row">
+                    <select
+                      id="llmModelSelect"
+                      value={selectedModel}
+                      onChange={(e) => {
+                        setSelectedModel(e.target.value);
+                        setCustomModel('');
+                        setTestResult(null);
+                      }}
+                    >
+                      {activeModels.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.label}
+                          {m.recommended ? ' (Önerilen)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="btn llm-live-models-btn"
+                      disabled={
+                        !hasKeyForLiveFetch ||
+                        liveModelsLoading ||
+                        llmTesting ||
+                        llmSaving ||
+                        llmClearing
+                      }
+                      onClick={() => void handleFetchLiveModels()}
+                    >
+                      {liveModelsLoading ? 'Getiriliyor...' : 'Canlı Modelleri Getir'}
+                    </button>
+                  </div>
+                  {liveModelsNotice && (
+                    <div
+                      className={`llm-live-notice ${liveModelsNotice.ok ? 'ok' : 'fail'}`}
+                      role="status"
+                      data-testid="llm-live-models-notice"
+                    >
+                      {liveModelsNotice.ok ? '✓ ' : '✕ '}
+                      {liveModelsNotice.text}
+                    </div>
+                  )}
                 </div>
 
                 <div className="field">

@@ -11,13 +11,17 @@ import pytest
 
 from app.ai.crypto import CryptoError, decrypt_secret, encrypt_secret, mask_api_key
 from app.ai.llm_client import (
+    ANTHROPIC_MODELS_URL,
     ANTHROPIC_URL,
     ANTHROPIC_VERSION,
     DEEPSEEK_URL,
+    GEMINI_MODELS_URL,
     GROK_URL,
     OPENAI_URL,
     OPENROUTER_URL,
+    call_gemini,
     request_llm_decision,
+    test_llm_connection as check_llm_connection,
 )
 from app.config import Settings
 from app.db.database import Database
@@ -420,3 +424,204 @@ async def test_llm_test_endpoint_success_failure_and_no_key_leak(app_client, mon
     d_fail = r_fail.json()
     assert d_fail["ok"] is False
     assert "401" in d_fail["message"]
+
+
+@pytest.mark.asyncio
+async def test_llm_models_endpoint_gemini_anthropic_and_no_key(app_client, monkeypatch) -> None:
+    client, _ = app_client
+    orig_get = httpx.AsyncClient.get
+
+    # 1. No key configured and none passed -> 400
+    r_no_key = await client.post("/api/ai/llm-models", json={"provider": "gemini"})
+    assert r_no_key.status_code == 400
+
+    seen_gets: list[dict[str, Any]] = []
+
+    async def fake_get(self, url: str, *args: Any, **kwargs: Any):
+        if not str(url).startswith("https://"):
+            return await orig_get(self, url, *args, **kwargs)
+        headers = dict(kwargs.get("headers") or {})
+        seen_gets.append({"url": str(url), "headers": headers})
+        if str(url) == GEMINI_MODELS_URL:
+            payload = {
+                "models": [
+                    {
+                        "name": "models/gemini-2.5-flash",
+                        "displayName": "Gemini 2.5 Flash",
+                        "supportedGenerationMethods": ["generateContent"],
+                    },
+                    {
+                        "name": "models/gemini-4-argon",
+                        "displayName": "Gemini 4 Argon",
+                        "supportedGenerationMethods": ["generateContent"],
+                    },
+                    {
+                        "name": "models/gemini-3.8-flash",
+                        "displayName": "Gemini 3.8 Flash",
+                        "supportedGenerationMethods": ["generateContent"],
+                    },
+                    {
+                        "name": "models/text-embedding-004",
+                        "displayName": "Text Embedding",
+                        "supportedGenerationMethods": ["embedContent"],
+                    },
+                    {
+                        "name": "models/imagen-3.0-generate",
+                        "displayName": "Imagen 3",
+                        "supportedGenerationMethods": ["generateContent"],
+                    },
+                    {
+                        "name": "models/veo-2.0-generate",
+                        "displayName": "Veo 2",
+                        "supportedGenerationMethods": ["generateContent"],
+                    },
+                    {
+                        "name": "models/gemini-2.5-flash-tts",
+                        "displayName": "Gemini TTS",
+                        "supportedGenerationMethods": ["generateContent"],
+                    },
+                    {
+                        "name": "models/aqa",
+                        "displayName": "AQA",
+                        "supportedGenerationMethods": ["generateContent"],
+                    },
+                ]
+            }
+            return httpx.Response(200, content=orjson.dumps(payload))
+        if str(url) == ANTHROPIC_MODELS_URL:
+            payload = {
+                "data": [
+                    {"id": "claude-sonnet-5-5", "display_name": "Claude Sonnet 5.5"},
+                    {"id": "claude-haiku-5-5", "display_name": "Claude Haiku 5.5"},
+                    {"id": "claude-opus-5-5"},
+                ]
+            }
+            return httpx.Response(200, content=orjson.dumps(payload))
+        return httpx.Response(404, content=b"{}")
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+
+    # 2. Gemini live models: filtered & sorted newest first, no key leak
+    gem_key = "AIzaSy-secret-gemini-1234"
+    r_gem = await client.post(
+        "/api/ai/llm-models",
+        json={"provider": "gemini", "api_key": gem_key},
+    )
+    assert r_gem.status_code == 200
+    assert gem_key not in r_gem.text
+    d_gem = r_gem.json()
+    assert d_gem["ok"] is True
+    assert d_gem["provider"] == "gemini"
+    assert d_gem["count"] == 3
+    assert [m["id"] for m in d_gem["models"]] == [
+        "gemini-4-argon",
+        "gemini-3.8-flash",
+        "gemini-2.5-flash",
+    ]
+    assert seen_gets[-1]["headers"]["x-goog-api-key"] == gem_key
+
+    # 3. Anthropic live models (using saved DB key when api_key omitted)
+    ant_key = "sk-ant-saved-secret-6789"
+    r_save = await client.put(
+        "/api/ai/llm-settings",
+        json={"provider": "anthropic", "model": "claude-sonnet-5-5", "api_key": ant_key},
+    )
+    assert r_save.status_code == 200
+
+    r_ant = await client.post("/api/ai/llm-models", json={"provider": "anthropic"})
+    assert r_ant.status_code == 200
+    assert ant_key not in r_ant.text
+    d_ant = r_ant.json()
+    assert d_ant["ok"] is True
+    assert d_ant["provider"] == "anthropic"
+    assert d_ant["count"] == 3
+    assert d_ant["models"][0] == {
+        "id": "claude-sonnet-5-5",
+        "label": "Claude Sonnet 5.5",
+        "note_tr": "Anthropic canlı model",
+    }
+    assert d_ant["models"][2]["label"] == "claude-opus-5-5"
+    assert seen_gets[-1]["headers"]["x-api-key"] == ant_key
+    assert seen_gets[-1]["headers"]["anthropic-version"] == ANTHROPIC_VERSION
+
+
+@pytest.mark.asyncio
+async def test_llm_connection_404_returns_available_models_and_gemini_thinking_config(
+    monkeypatch,
+) -> None:
+    posted_bodies: list[dict[str, Any]] = []
+
+    async def fake_post(self, url: str, *, content: bytes, headers: dict[str, str]):
+        posted_bodies.append(orjson.loads(content))
+        if "gemini-old-removed" in str(url):
+            return httpx.Response(404, content=b'{"error": {"message": "not found"}}')
+        return httpx.Response(
+            200,
+            content=orjson.dumps(
+                {
+                    "candidates": [{"content": {"parts": [{"text": "OK"}]}}],
+                    "usageMetadata": {"promptTokenCount": 5, "candidatesTokenCount": 2},
+                }
+            ),
+        )
+
+    async def fake_get(self, url: str, *, headers: dict[str, str]):
+        assert str(url) == GEMINI_MODELS_URL
+        return httpx.Response(
+            200,
+            content=orjson.dumps(
+                {
+                    "models": [
+                        {
+                            "name": "models/gemini-3.8-flash",
+                            "displayName": "Gemini 3.8 Flash",
+                            "supportedGenerationMethods": ["generateContent"],
+                        },
+                        {
+                            "name": "models/gemini-4-argon",
+                            "displayName": "Gemini 4 Argon",
+                            "supportedGenerationMethods": ["generateContent"],
+                        },
+                    ]
+                }
+            ),
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+
+    # 1. 404 on test_llm_connection -> fetches live models & returns available_models
+    secret_key = "AIzaSy-404-secret-key"
+    res_404 = await check_llm_connection(
+        provider="gemini",
+        model="gemini-old-removed",
+        api_key=secret_key,
+    )
+    assert res_404["ok"] is False
+    assert "404" in res_404["message"]
+    assert "Seçili model bulunamadı (404)" in res_404["message"]
+    assert secret_key not in res_404["message"]
+    assert [m["id"] for m in res_404["available_models"]] == [
+        "gemini-4-argon",
+        "gemini-3.8-flash",
+    ]
+
+    # 2. call_gemini sends thinkingConfig ONLY for 2.5 models, NOT for 3.8/4 models
+    posted_bodies.clear()
+    await call_gemini(
+        api_key=secret_key,
+        model="gemini-3.8-flash",
+        system_prompt="SYS",
+        user_prompt="USR",
+        json_mode=False,
+    )
+    assert "thinkingConfig" not in posted_bodies[-1]["generationConfig"]
+
+    await call_gemini(
+        api_key=secret_key,
+        model="gemini-2.5-flash",
+        system_prompt="SYS",
+        user_prompt="USR",
+        json_mode=False,
+    )
+    assert posted_bodies[-1]["generationConfig"]["thinkingConfig"] == {"thinkingBudget": 0}

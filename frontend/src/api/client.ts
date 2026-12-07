@@ -13,6 +13,9 @@ import type {
   EquityRange,
   HealthResponse,
   InterestAccountsResponse,
+  LLMModelOption,
+  LLMModelsResponse,
+  LLMProviderId,
   LLMSettingsResponse,
   LLMSettingsUpdatePayload,
   LLMTestPayload,
@@ -486,6 +489,32 @@ export const apiClient = {
       message_tr: typeof raw.message_tr === 'string' ? raw.message_tr : undefined,
       message: typeof raw.message === 'string' ? raw.message : undefined,
       error: typeof raw.error === 'string' ? raw.error : null,
+      available_models: Array.isArray(raw.available_models)
+        ? (raw.available_models as LLMModelOption[])
+        : undefined,
+    };
+  },
+
+  fetchLiveLlmModels: async (
+    provider: LLMProviderId,
+    apiKey?: string,
+  ): Promise<LLMModelsResponse> => {
+    const trimmedKey = apiKey?.trim();
+    const body: Record<string, unknown> = {
+      provider,
+      ...(trimmedKey ? { api_key: trimmedKey } : {}),
+    };
+    const raw = await request<Record<string, unknown>>('/api/ai/llm-models', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    const models = Array.isArray(raw.models) ? (raw.models as LLMModelOption[]) : [];
+    return {
+      ok: Boolean(raw.ok),
+      provider: typeof raw.provider === 'string' ? raw.provider : provider,
+      count: typeof raw.count === 'number' ? raw.count : models.length,
+      models,
+      message: typeof raw.message === 'string' ? raw.message : undefined,
     };
   },
 };

@@ -132,6 +132,11 @@ class LLMTestRequest(BaseModel):
     api_key: str | None = Field(default=None, max_length=512)
 
 
+class LLMModelsRequest(BaseModel):
+    provider: Literal["gemini", "openai", "anthropic", "deepseek", "grok", "openrouter"]
+    api_key: str | None = Field(default=None, max_length=512)
+
+
 class QuickAllocationItem(BaseModel):
     symbol: str = Field(..., min_length=1, max_length=24)
     weight_pct: float = Field(..., gt=0.0, le=100.0)
