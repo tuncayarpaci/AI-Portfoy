@@ -681,13 +681,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div className="llm-model-select-row">
                     <select
                       id="llmModelSelect"
-                      value={selectedModel}
+                      value={customModel.trim() ? '' : selectedModel}
                       onChange={(e) => {
                         setSelectedModel(e.target.value);
                         setCustomModel('');
                         setTestResult(null);
                       }}
                     >
+                      {customModel.trim() && (
+                        <option value="" disabled>
+                          Özel model aktif (listeden seçmek için tıklayın)
+                        </option>
+                      )}
                       {activeModels.map((m) => (
                         <option key={m.id} value={m.id}>
                           {m.label}

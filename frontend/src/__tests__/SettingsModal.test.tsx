@@ -468,4 +468,49 @@ describe('SettingsModal — LLM & API Ayarları', () => {
 
     expect(screen.getByTestId('llm-test-result')).toHaveTextContent('Model bulunamadı (404)');
   });
+
+  it('clears customModel when selecting a dropdown model and submits the new dropdown model on save', async () => {
+    vi.spyOn(apiClient, 'getLlmSettings').mockResolvedValue({
+      ...mockActiveLlmSettings,
+      provider: 'gemini',
+      model_name: 'gemini-legacy-custom-001',
+    });
+    const updateSpy = vi.spyOn(apiClient, 'updateLlmSettings').mockResolvedValue({
+      ...mockActiveLlmSettings,
+      provider: 'gemini',
+      model_name: 'gemini-2.5-flash',
+    });
+
+    render(
+      <SettingsModal
+        open={true}
+        initialTab="llm"
+        settings={mockPortfolioSettings}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+        onResetDone={vi.fn()}
+        onError={vi.fn()}
+      />,
+    );
+
+    const customInput = (await screen.findByLabelText(/Özel Model Adı/i)) as HTMLInputElement;
+    await waitFor(() => {
+      expect(customInput.value).toBe('gemini-legacy-custom-001');
+    });
+
+    // Dropdown'dan varsayılan/yeni modeli seç -> customModel temizlenmeli ve kayıtta yeni model gitmeli
+    fireEvent.change(screen.getByLabelText(/Önerilen Model/i), {
+      target: { value: 'gemini-2.5-flash' },
+    });
+    expect(customInput.value).toBe('');
+
+    fireEvent.click(screen.getByRole('button', { name: 'LLM Ayarlarını Kaydet' }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith({
+        provider: 'gemini',
+        model_name: 'gemini-2.5-flash',
+      });
+    });
+  });
 });
