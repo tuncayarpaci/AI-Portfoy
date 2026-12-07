@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { apiClient, ApiError } from '../api/client';
 import type { PortfolioId, PositionItem, TradeItem } from '../types/api';
 import { formatDurationSec, formatTry, formatUsd } from '../utils/format';
+import { AssetTooltip } from './AssetTooltip';
 
 interface PositionsHistoryTableProps {
   portfolioFilter: PortfolioId;
@@ -134,7 +135,9 @@ export const PositionsHistoryTable: React.FC<PositionsHistoryTableProps> = ({
       return (
         <tr key={`${pos.asset_type}-${pos.id}`}>
           <td>
-            <strong>{pos.symbol}</strong>{' '}
+            <AssetTooltip symbol={pos.symbol} assetType={pos.asset_type}>
+              <strong>{pos.symbol}</strong>
+            </AssetTooltip>{' '}
             <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>
               ({ASSET_LABELS[pos.asset_type] ?? pos.asset_type})
             </span>
@@ -337,7 +340,9 @@ export const PositionsHistoryTable: React.FC<PositionsHistoryTableProps> = ({
                   <tr key={tr.id}>
                     <td className="mono">{tr.created_at.slice(5, 16).replace('T', ' ')}</td>
                     <td>
-                      <strong>{tr.symbol}</strong>
+                      <AssetTooltip symbol={tr.symbol} assetType={tr.asset_type}>
+                        <strong>{tr.symbol}</strong>
+                      </AssetTooltip>
                     </td>
                     <td>
                       <span className="pill pill-neutral">

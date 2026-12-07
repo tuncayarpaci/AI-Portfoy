@@ -14,6 +14,7 @@ import type {
   QuickAllocateTemplate,
 } from '../types/api';
 import { formatPct, formatTry, formatUsd } from '../utils/format';
+import { AssetTooltip } from './AssetTooltip';
 import { DuelEquityChart } from './DuelEquityChart';
 
 interface DuelArenaTabProps {
@@ -110,6 +111,8 @@ interface HoldingRow {
   key: string;
   kind: 'position' | 'interest';
   symbol: string;
+  tooltipSymbol: string;
+  assetType?: string;
   badge: string;
   badgeCls: string;
   valueUsd: number;
@@ -172,6 +175,8 @@ function buildHoldingRows(
       key: `pos-${pos.portfolio_id ?? 'P'}-${pos.asset_type}-${pos.id}`,
       kind: 'position',
       symbol: pos.symbol,
+      tooltipSymbol: pos.symbol,
+      assetType: pos.asset_type,
       badge: SHORT_ASSET_LABELS[pos.asset_type] ?? pos.asset_type,
       badgeCls: 'pill-neutral',
       valueUsd,
@@ -189,6 +194,8 @@ function buildHoldingRows(
       key: `int-${acc.currency}`,
       kind: 'interest',
       symbol: `${acc.currency} Faiz %${rateStr}`,
+      tooltipSymbol: acc.currency === 'TRY' ? 'VAULT_TRY' : 'VAULT_USD',
+      assetType: 'INTEREST',
       badge: 'Faiz',
       badgeCls: 'pill-indigo',
       valueUsd: acc.total_usd,
@@ -624,7 +631,9 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
                     <tr key={`${portfolioId}-${row.key}`}>
                       <td>
                         <div className="duel-holding-symbol-cell">
-                          <strong className="mono">{row.symbol}</strong>
+                          <AssetTooltip symbol={row.tooltipSymbol} assetType={row.assetType}>
+                            <strong className="mono">{row.symbol}</strong>
+                          </AssetTooltip>
                           <span className={`duel-type-badge ${row.badgeCls}`}>{row.badge}</span>
                         </div>
                       </td>
@@ -696,7 +705,9 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
                 return (
                   <tr key={`${pos.portfolio_id ?? title}-${pos.asset_type}-${pos.id}`}>
                     <td>
-                      <strong>{pos.symbol}</strong>
+                      <AssetTooltip symbol={pos.symbol} assetType={pos.asset_type}>
+                        <strong>{pos.symbol}</strong>
+                      </AssetTooltip>
                     </td>
                     <td>
                       <span className="pill pill-neutral">
@@ -1131,7 +1142,14 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
                                 <div className="ai-action-head">
                                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                                     <span className={`pill ${actMeta.pill}`}>{actMeta.label}</span>
-                                    <strong className="mono">{act.symbol}</strong>
+                                    <AssetTooltip
+                                      symbol={act.symbol}
+                                      assetType={
+                                        act.action_type.startsWith('INTEREST') ? 'INTEREST' : undefined
+                                      }
+                                    >
+                                      <strong className="mono">{act.symbol}</strong>
+                                    </AssetTooltip>
                                   </div>
                                   {act.action_type !== 'HOLD' && (
                                     <span className="mono">{formatUsd(act.amount_usd)}</span>

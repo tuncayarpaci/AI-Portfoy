@@ -8,6 +8,7 @@ import type {
   SpotWatchlistResponse,
 } from '../types/api';
 import { formatPct, formatTry, formatUsd } from '../utils/format';
+import { AssetTooltip } from './AssetTooltip';
 import { SpotOrderModal, type SpotOrderTarget } from './SpotOrderModal';
 import { SvgSparkline } from './SvgSparkline';
 
@@ -184,7 +185,11 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
               <span className="pill pill-amber">{gramSource}</span>
             </div>
-            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Gram Altın (XAUTRY_GR / TRY)</div>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+              <AssetTooltip symbol="XAUTRY_GR" assetType="GOLD">
+                <span>Gram Altın (XAUTRY_GR / TRY)</span>
+              </AssetTooltip>
+            </div>
             <div className="kpi-value" style={{ margin: '4px 0' }}>
               {formatTry(gramPriceTry)}{' '}
               <span className={`${gramChange >= 0 ? 'pos' : 'neg'} mono`} style={{ fontSize: 14 }}>
@@ -249,7 +254,11 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
                 <span className="pill pill-neutral mono">Yahoo GC=F: {formatUsd(onsYahooRef)}</span>
               )}
             </div>
-            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Ons Altın (XAUUSD / USD)</div>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+              <AssetTooltip symbol="XAUUSD" assetType="GOLD">
+                <span>Ons Altın (XAUUSD / USD)</span>
+              </AssetTooltip>
+            </div>
             <div className="kpi-value" style={{ margin: '4px 0' }}>
               {formatUsd(onsPriceUsd)}{' '}
               <span className={`${onsChange >= 0 ? 'pos' : 'neg'} mono`} style={{ fontSize: 14 }}>
@@ -458,7 +467,13 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
                   return (
                     <tr key={st.symbol}>
                       <td>
-                        <strong>{st.symbol}</strong>{' '}
+                        <AssetTooltip
+                          symbol={st.symbol}
+                          assetType={st.asset_type}
+                          displayName={st.display_name}
+                        >
+                          <strong>{st.symbol}</strong>
+                        </AssetTooltip>{' '}
                         <span style={{ color: 'var(--text-secondary)' }}>{st.display_name}</span>
                       </td>
                       <td>
