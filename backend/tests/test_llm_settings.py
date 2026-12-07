@@ -625,3 +625,63 @@ async def test_llm_connection_404_returns_available_models_and_gemini_thinking_c
         json_mode=False,
     )
     assert posted_bodies[-1]["generationConfig"]["thinkingConfig"] == {"thinkingBudget": 0}
+
+
+@pytest.mark.asyncio
+async def test_gemini_thought_parts_filtering_and_max_tokens(monkeypatch) -> None:
+    posted_bodies: list[dict[str, Any]] = []
+    responses: list[dict[str, Any]] = [
+        # 1. Mixed thought + normal text -> thought skipped
+        {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {"text": "Internal chain of thought...", "thought": True},
+                            {"text": "OK"},
+                        ]
+                    }
+                }
+            ],
+            "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 12},
+        },
+        # 2. Only thought text -> fallback keeps thought text instead of empty error
+        {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {"text": "Fallback thought answer", "thought": True},
+                        ]
+                    }
+                }
+            ],
+            "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 12},
+        },
+    ]
+
+    async def fake_post(self, url: str, *, content: bytes, headers: dict[str, str]):
+        posted_bodies.append(orjson.loads(content))
+        return httpx.Response(200, content=orjson.dumps(responses.pop(0)))
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
+
+    # test_llm_connection uses maxOutputTokens=256 for Gemini and succeeds despite thought part
+    res_conn = await check_llm_connection(
+        provider="gemini",
+        model="gemini-flash-latest",
+        api_key="AIzaSy-thought-test",
+    )
+    assert res_conn["ok"] is True
+    assert posted_bodies[-1]["generationConfig"]["maxOutputTokens"] == 256
+
+    # call_gemini default maxOutputTokens=1500 and fallback when only thought part exists
+    res_call = await call_gemini(
+        api_key="AIzaSy-thought-test",
+        model="gemini-flash-latest",
+        system_prompt="SYS",
+        user_prompt="USR",
+        json_mode=False,
+    )
+    assert posted_bodies[-1]["generationConfig"]["maxOutputTokens"] == 1500
+    assert res_call.raw_text == "Fallback thought answer"

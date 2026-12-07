@@ -13,7 +13,7 @@ from app.config import Settings
 
 logger = logging.getLogger(__name__)
 
-GEMINI_DEFAULT_MODEL = "gemini-3.8-flash"
+GEMINI_DEFAULT_MODEL = "gemini-flash-latest"
 OPENAI_DEFAULT_MODEL = "gpt-4o-mini"
 ANTHROPIC_DEFAULT_MODEL = "claude-sonnet-5-5"
 DEEPSEEK_DEFAULT_MODEL = "deepseek-chat"
@@ -66,19 +66,24 @@ SUPPORTED_LLM_PROVIDERS: list[dict[str, Any]] = [
         "default_model": GEMINI_DEFAULT_MODEL,
         "models": [
             {
-                "id": "gemini-3.8-flash",
-                "label": "Gemini 3.8 Flash",
-                "note_tr": "Hızlı, güncel ve varsayılan portföy motoru.",
+                "id": "gemini-flash-latest",
+                "label": "Gemini Flash (En Güncel)",
+                "note_tr": "Otomatik en güncel hızlı Gemini Flash sürümü.",
             },
             {
-                "id": "gemini-4-argon",
-                "label": "Gemini 4 Argon",
-                "note_tr": "Derin çoklu varlık analizi ve yüksek doğruluk.",
+                "id": "gemini-3.8-flash",
+                "label": "Gemini 3.8 Flash",
+                "note_tr": "Yüksek hızlı, gelişmiş finansal akıl yürütme.",
             },
             {
                 "id": "gemini-2.5-flash",
-                "label": "Gemini 2.5 Flash (Eski/Fallback)",
-                "note_tr": "Eski/fallback sürüm; eski anahtarlarla geriye dönük uyumluluk için.",
+                "label": "Gemini 2.5 Flash",
+                "note_tr": "Kararlı ve ekonomik Flash modeli.",
+            },
+            {
+                "id": "gemini-pro-latest",
+                "label": "Gemini Pro (En Güncel)",
+                "note_tr": "Derin çoklu varlık analizi.",
             },
         ],
     },
@@ -277,7 +282,7 @@ async def call_gemini(
     user_prompt: str,
     timeout_sec: float = 20.0,
     json_mode: bool = True,
-    max_output_tokens: int = 600,
+    max_output_tokens: int = 1500,
 ) -> LLMCallResult:
     url = GEMINI_URL_TEMPLATE.format(model=model)
     gen_config: dict[str, Any] = {
@@ -315,7 +320,16 @@ async def call_gemini(
         body = orjson.loads(resp.content)
         candidates = body.get("candidates") or []
         parts = ((candidates[0].get("content") or {}).get("parts") or []) if candidates else []
-        raw_text = "".join(str(p.get("text") or "") for p in parts).strip()
+        normal_text = "".join(
+            str(p.get("text") or "")
+            for p in parts
+            if isinstance(p, dict) and p.get("thought") is not True
+        ).strip()
+        raw_text = normal_text or "".join(
+            str(p.get("text") or "")
+            for p in parts
+            if isinstance(p, dict)
+        ).strip()
         usage = body.get("usageMetadata") or {}
         prompt_tokens = usage.get("promptTokenCount")
         completion_tokens = usage.get("candidatesTokenCount")
@@ -576,14 +590,30 @@ async def request_llm_decision(
         user_prompt=user_prompt,
         timeout_sec=timeout_sec,
         json_mode=True,
-        max_tokens=600,
+        max_tokens=1500 if provider == "gemini" else 600,
     )
 
     decision = parse_llm_decision(call_res.raw_text)
     return decision, call_res
 
 
-_GEMINI_EXCLUDE_TOKENS = ("embedding", "imagen", "veo", "tts", "aqa")
+_GEMINI_EXCLUDE_TOKENS = (
+    "tts",
+    "image",
+    "embedding",
+    "imagen",
+    "veo",
+    "aqa",
+    "lyria",
+    "nano-banana",
+    "transcribe",
+    "antigravity",
+    "deep-research",
+    "robotics",
+    "computer",
+    "audio",
+    "gemma",
+)
 _OPENAI_COMPAT_EXCLUDE_TOKENS = (
     "embedding",
     "whisper",
@@ -791,7 +821,7 @@ async def test_llm_connection(
             user_prompt="Ping. Reply with OK.",
             timeout_sec=max(2.0, float(timeout_sec)),
             json_mode=False,
-            max_tokens=32,
+            max_tokens=256 if pid == "gemini" else 32,
         )
         return {
             "ok": True,
