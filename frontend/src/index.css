@@ -2298,24 +2298,25 @@ th.num, td.num {
 
   /* Kompakt 2 satırlı mobil TopBar */
   .topbar {
-    padding: 10px 12px;
-    gap: 10px;
-    margin-bottom: 12px;
+    padding: 8px 10px;
+    gap: 6px;
+    margin-bottom: 10px;
   }
 
   .brand-logo {
-    width: 32px;
-    height: 32px;
+    width: 30px;
+    height: 30px;
     border-radius: 8px;
     background: #047857;
-    font-size: 13px;
+    font-size: 12px;
   }
 
   .brand-title {
-    font-size: 16px;
+    font-size: 15px;
   }
 
   .brand-sub,
+  .brand-title-row .pill-neutral,
   .clock-chip {
     display: none;
   }
@@ -2325,10 +2326,15 @@ th.num, td.num {
     gap: 6px;
   }
 
+  .topbar-actions .pill {
+    font-size: 11px;
+    padding: 2px 7px;
+  }
+
   .topbar-actions .btn {
     flex: 1 1 auto;
-    min-height: 44px;
-    padding: 0 10px;
+    min-height: 38px;
+    padding: 0 8px;
     font-size: 12px;
   }
 
@@ -2360,7 +2366,68 @@ th.num, td.num {
   .bt-kpis,
   .form-row,
   .llm-provider-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kpi-grid > *,
+  .quant-grid > *,
+  .spot-top-grid > *,
+  .vault-grid > *,
+  .bottom-grid > *,
+  .duel-scoreboard > *,
+  .duel-main-grid > *,
+  .duel-positions-grid > *,
+  .quick-alloc-bar > *,
+  .bt-controls > *,
+  .bt-kpis > *,
+  .form-row > *,
+  .llm-provider-grid > *,
+  .duel-card,
+  .duel-vs-card,
+  .panel-card,
+  .vault-card,
+  .gold-card,
+  .duel-holdings-section,
+  .duel-chart-card,
+  .duel-ai-feed {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .duel-card {
+    padding: 12px;
+    overflow: hidden;
+  }
+
+  .duel-card-head {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .duel-metrics {
+    gap: 6px;
+  }
+
+  .duel-metrics > * {
+    min-width: 0;
+  }
+
+  .duel-mini-badges {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+
+  .duel-holdings-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .duel-holdings-table th,
+  .duel-holdings-table td {
+    padding: 7px 4px;
+    font-size: 12px;
   }
 
   .panel-card,
