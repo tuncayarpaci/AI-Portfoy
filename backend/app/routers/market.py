@@ -1,19 +1,25 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import re
 import time
 from typing import Any
 
 import orjson
 from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
 
+from app.errors import AppError
 from app.market.store import OPTION_SYMBOLS, current_window_bounds
 from app.quant.pricing import build_symbol_market_view
 from app.routers.duel import compute_duel_leader
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(tags=["market"])
 MAX_WS_CONNECTIONS = 20
 _active_ws_count = 0
+_VALID_SYMBOL_RE = re.compile(r"^[A-Z0-9]{1,12}([._-][A-Z0-9]{1,4})?$")
 
 
 async def build_market_tick_payload(app_state: Any) -> dict[str, Any]:
@@ -88,6 +94,105 @@ async def build_market_tick_payload(app_state: Any) -> dict[str, Any]:
 @router.get("/api/market/snapshot")
 async def market_snapshot(request: Request) -> dict[str, Any]:
     return await build_market_tick_payload(request.app.state)
+
+
+@router.get("/api/market/fundamentals/{symbol}")
+async def market_fundamentals(symbol: str, request: Request) -> dict[str, Any]:
+    sym = (symbol or "").strip().upper()
+    if not sym or not _VALID_SYMBOL_RE.match(sym):
+        raise AppError(
+            "Geçersiz sembol formatı",
+            status_code=400,
+            code="INVALID_SYMBOL",
+        )
+
+    svc = getattr(request.app.state, "fundamentals_service", None)
+    db = getattr(request.app.state, "db", None)
+    data: dict[str, Any] = {}
+    kap_disclosures: list[dict[str, Any]] = []
+    asset_class: str | None = None
+
+    allow_fetch = sym in OPTION_SYMBOLS
+    if not allow_fetch and db is not None:
+        try:
+            tracked = await db.fetchone(
+                """
+                SELECT 1 AS ok FROM watchlist_symbols WHERE symbol = ?
+                UNION ALL
+                SELECT 1 AS ok FROM spot_positions WHERE symbol = ? AND quantity > 0
+                LIMIT 1
+                """,
+                (sym, sym),
+            )
+            allow_fetch = tracked is not None
+        except Exception as exc:
+            logger.debug("Tracked symbol lookup failed for %s: %s", sym, exc)
+            allow_fetch = False
+
+    if svc is not None:
+        try:
+            fetched = await svc.get_fundamentals(sym, allow_fetch=allow_fetch)
+            if isinstance(fetched, dict):
+                data = fetched
+        except Exception as exc:
+            logger.warning("GET /api/market/fundamentals/%s failed: %s", sym, exc)
+
+        asset_class = data.get("asset_class")
+        if not asset_class:
+            try:
+                asset_class = await svc._resolve_asset_class(sym)
+            except Exception:
+                asset_class = None
+
+        if asset_class == "BIST_STOCK" or sym.endswith(".IS"):
+            try:
+                kap_rows = await svc.get_kap_for_symbol(sym, allow_fetch=allow_fetch)
+                if isinstance(kap_rows, list):
+                    kap_disclosures = kap_rows
+            except Exception as exc:
+                logger.warning("GET /api/market/fundamentals/%s KAP failed: %s", sym, exc)
+
+    return {
+        "symbol": sym,
+        "asset_class": asset_class,
+        "pe_ratio": data.get("pe_ratio"),
+        "pb_ratio": data.get("pb_ratio"),
+        "roe_pct": data.get("roe_pct"),
+        "market_cap_try": data.get("market_cap_try"),
+        "market_cap_usd": data.get("market_cap_usd"),
+        "return_1m_pct": data.get("return_1m_pct"),
+        "return_3m_pct": data.get("return_3m_pct"),
+        "return_1y_pct": data.get("return_1y_pct"),
+        "allocation": data.get("allocation") or [],
+        "kap_disclosures": kap_disclosures,
+        "source": data.get("source"),
+        "updated_at": data.get("updated_at"),
+        "stale": bool(data.get("is_stale", False)),
+    }
+
+
+@router.get("/api/market/macro")
+async def market_macro(request: Request) -> dict[str, Any]:
+    svc = getattr(request.app.state, "fundamentals_service", None)
+    data: dict[str, Any] = {}
+    if svc is not None:
+        try:
+            fetched = await svc.get_macro_summary()
+            if isinstance(fetched, dict):
+                data = fetched
+        except Exception as exc:
+            logger.warning("GET /api/market/macro failed: %s", exc)
+
+    return {
+        "tufe_yoy_pct": data.get("tufe_yoy_pct"),
+        "tufe_mom_pct": data.get("tufe_mom_pct"),
+        "tr_bond_2y_pct": data.get("tr_bond_2y_pct"),
+        "tr_bond_10y_pct": data.get("tr_bond_10y_pct"),
+        "period": data.get("period"),
+        "source": data.get("source"),
+        "updated_at": data.get("updated_at"),
+        "stale": bool(data.get("is_stale", False)),
+    }
 
 
 @router.websocket("/ws/market")

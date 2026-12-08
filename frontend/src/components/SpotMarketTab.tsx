@@ -8,6 +8,7 @@ import type {
   SpotWatchlistResponse,
 } from '../types/api';
 import { formatPct, formatTry, formatUsd } from '../utils/format';
+import { AssetDetailDrawer, type AssetDetailContext } from './AssetDetailDrawer';
 import { AssetTooltip } from './AssetTooltip';
 import { SpotOrderModal, type SpotOrderTarget } from './SpotOrderModal';
 import { SvgSparkline } from './SvgSparkline';
@@ -88,6 +89,7 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
   const [marketHint, setMarketHint] = useState<MarketHint>('BIST');
   const [adding, setAdding] = useState(false);
   const [orderTarget, setOrderTarget] = useState<SpotOrderTarget | null>(null);
+  const [detailAsset, setDetailAsset] = useState<AssetDetailContext | null>(null);
 
   const loadWatchlist = useCallback(async () => {
     try {
@@ -173,6 +175,54 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
       const msg = err instanceof ApiError ? err.message : 'Sembol kaldırılamadı';
       onTradeError(msg);
     }
+  };
+
+  const handleOpenTradeFromDrawer = (symbol: string) => {
+    setDetailAsset(null);
+    if (symbol === 'XAUTRY_GR') {
+      setOrderTarget({
+        symbol: 'XAUTRY_GR',
+        displayName: 'Gram Altın (HAS / TRY)',
+        currency: 'TRY',
+        priceLocal: gramPriceTry,
+        priceUsd: gramPriceUsd,
+        fxRate: usdTry,
+        marketOpen: true,
+        stale: false,
+        heldQuantity: gramHeld,
+        initialAction: 'BUY',
+      });
+      return;
+    }
+    if (symbol === 'XAUUSD') {
+      setOrderTarget({
+        symbol: 'XAUUSD',
+        displayName: 'Ons Altın (XAU / USD)',
+        currency: 'USD',
+        priceLocal: onsPriceUsd,
+        priceUsd: onsPriceUsd,
+        fxRate: 1,
+        marketOpen: true,
+        stale: false,
+        heldQuantity: onsHeld,
+        initialAction: 'BUY',
+      });
+      return;
+    }
+    const found = stocks.find((s) => s.symbol === symbol);
+    if (!found) return;
+    setOrderTarget({
+      symbol: found.symbol,
+      displayName: found.display_name,
+      currency: found.currency,
+      priceLocal: found.price_local,
+      priceUsd: found.price_usd,
+      fxRate: usdTry,
+      marketOpen: found.market_open,
+      stale: found.stale,
+      heldQuantity: getHeldQty(found.symbol),
+      initialAction: 'BUY',
+    });
   };
 
   return (
@@ -512,6 +562,26 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
                         <div style={{ display: 'inline-flex', gap: 6 }}>
                           <button
                             type="button"
+                            className="mini-btn mini-btn-detail"
+                            title={`${st.symbol} temel analiz ve detay`}
+                            aria-label={`${st.symbol} temel analiz detayı`}
+                            onClick={() =>
+                              setDetailAsset({
+                                symbol: st.symbol,
+                                displayName: st.display_name,
+                                assetType: st.asset_type ?? category,
+                                currency: st.currency,
+                                priceLocal: st.price_local,
+                                priceUsd: st.price_usd,
+                                changePct: st.change_pct,
+                                sparkline: st.sparkline,
+                              })
+                            }
+                          >
+                            ℹ
+                          </button>
+                          <button
+                            type="button"
                             className="mini-btn mini-btn-buy"
                             onClick={() =>
                               setOrderTarget({
@@ -581,6 +651,12 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
           void loadWatchlist();
         }}
         onError={onTradeError}
+      />
+
+      <AssetDetailDrawer
+        asset={detailAsset}
+        onClose={() => setDetailAsset(null)}
+        onOpenTrade={handleOpenTradeFromDrawer}
       />
     </section>
   );

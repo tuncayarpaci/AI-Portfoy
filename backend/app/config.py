@@ -42,6 +42,13 @@ class Settings(BaseSettings):
     ai_max_actions_per_turn: int = 4
     ai_min_trade_usd: float = 10.0
 
+    # --- Temel Analiz, KAP ve Makro Onbellek ---
+    fundamentals_enabled: bool = True
+    fundamentals_ttl_sec: int = 21600        # 6 saat (BIST temel rasyolar & TEFAS detay)
+    fundamentals_kap_ttl_sec: int = 1800     # 30 dakika (KAP bildirimleri)
+    fundamentals_macro_ttl_sec: int = 43200  # 12 saat (TCMB TUFE & tahvil)
+    fundamentals_timeout_sec: float = 8.0
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

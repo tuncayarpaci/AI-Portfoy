@@ -25,8 +25,147 @@ except Exception:  # pragma: no cover - fallback path
 logger = logging.getLogger(__name__)
 
 TEFAS_API_URL = "https://www.tefas.gov.tr/api/funds/fonGnlBlgSiraliGetir"
+TEFAS_ALLOCATION_URL = "https://www.tefas.gov.tr/api/funds/dagilimSiraliGetirT"
 TEFAS_CODE_RE = re.compile(r"^[A-Z0-9]{2,5}$")
 TEFAS_CACHE_TTL_SEC = 900.0  # 15 minutes
+
+TEFAS_ALLOCATION_LABELS: dict[str, str] = {
+    "hs": "Hisse Senedi",
+    "yhs": "Yabancı Hisse",
+    "dt": "Devlet Tahvili",
+    "ost": "Özel Sektör Tahvili",
+    "km": "Kıymetli Maden / Altın",
+    "tr": "Ters Repo",
+    "r": "Repo",
+    "vm": "Vadeli Mevduat",
+    "tpp": "Para Piyasası",
+    "byf": "Borsa Yatırım Fonu",
+    "fb": "Finansman Bonosu",
+    "kks": "Kira Sertifikası",
+    "kksd": "Döviz Kira Sertifikası",
+    "kksyd": "Yabancı Kira Sertifikası",
+    "ybyf": "Yabancı ETF",
+    "yba": "Yabancı Borçlanma",
+    "ypa": "Yabancı Para Piyasası",
+    "db": "Döviz Ödemeli Bono",
+    "vdmk": "VDMK",
+    "vma": "Vadeli Mevduat (Altın)",
+    "vmd": "Vadeli Mevduat (Döviz)",
+    "vmtl": "Vadeli Mevduat (TL)",
+    "fkb": "Fon Katılma Belgesi",
+    "d": "Diğer",
+}
+
+
+def parse_tefas_allocation(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """Parse TEFAS dagilimSiraliGetirT JSON into sorted [{label, pct}] (pct > 0)."""
+    rows = payload.get("resultList") or payload.get("data") or []
+    if not isinstance(rows, list) or not rows:
+        return []
+    valid = [r for r in rows if isinstance(r, dict)]
+    if not valid:
+        return []
+    valid.sort(key=_date_sort_key)
+    latest = valid[-1]
+
+    items: list[dict[str, Any]] = []
+    for raw_key, raw_val in latest.items():
+        key = str(raw_key).strip().lower()
+        label = TEFAS_ALLOCATION_LABELS.get(key)
+        if not label:
+            continue
+        pct = _parse_tefas_float(raw_val)
+        if pct > 0:
+            items.append({"label": label, "pct": round(pct, 2)})
+
+    items.sort(key=lambda x: x["pct"], reverse=True)
+    return items
+
+
+def parse_tefas_period_returns(
+    symbol: str,
+    payload: dict[str, Any],
+) -> dict[str, float | None]:
+    """Compute 1M / 3M / 1Y percentage returns from TEFAS price history rows."""
+    sym = symbol.upper().strip()
+    rows = payload.get("resultList") or payload.get("data") or []
+    if not isinstance(rows, list) or not rows:
+        return {"return_1m_pct": None, "return_3m_pct": None, "return_1y_pct": None}
+
+    dated_prices: list[tuple[datetime, float]] = []
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        code = str(r.get("fonKodu") or r.get("FONKODU") or sym).upper().strip()
+        if code != sym:
+            continue
+        price = _parse_tefas_float(r.get("fiyat") if "fiyat" in r else r.get("FIYAT"))
+        if price <= 0:
+            continue
+        dt = _parse_tefas_date(r.get("tarih") or r.get("TARIH"))
+        if dt is not None:
+            dated_prices.append((dt, price))
+
+    if len(dated_prices) < 2:
+        return {"return_1m_pct": None, "return_3m_pct": None, "return_1y_pct": None}
+
+    dated_prices.sort(key=lambda pair: pair[0])
+    latest_dt, latest_price = dated_prices[-1]
+
+    def _calc_return(days_back: int, min_span_days: int) -> float | None:
+        target = latest_dt - timedelta(days=days_back)
+        # Pick the closest observation on or before target; otherwise earliest if span >= min_span_days
+        candidates = [pair for pair in dated_prices if pair[0] <= target]
+        if candidates:
+            base_dt, base_price = candidates[-1]
+        else:
+            base_dt, base_price = dated_prices[0]
+            if (latest_dt - base_dt).days < min_span_days:
+                return None
+        if base_price <= 0:
+            return None
+        return round(((latest_price - base_price) / base_price) * 100.0, 2)
+
+    return {
+        "return_1m_pct": _calc_return(30, 20),
+        "return_3m_pct": _calc_return(90, 60),
+        "return_1y_pct": _calc_return(365, 250),
+    }
+
+
+def _parse_tefas_date(raw: Any) -> datetime | None:
+    if raw is None:
+        return None
+    if isinstance(raw, (int, float)):
+        ts = float(raw)
+        if ts > 1e11:
+            ts /= 1000.0
+        try:
+            return datetime.fromtimestamp(ts, tz=timezone.utc)
+        except (ValueError, OSError):
+            return None
+    s = str(raw).strip()
+    if not s:
+        return None
+    if s.isdigit():
+        if len(s) == 8:
+            try:
+                return datetime.strptime(s, "%Y%m%d").replace(tzinfo=timezone.utc)
+            except ValueError:
+                return None
+        try:
+            ts = float(s)
+            if ts > 1e11:
+                ts /= 1000.0
+            return datetime.fromtimestamp(ts, tz=timezone.utc)
+        except (ValueError, OSError):
+            return None
+    for fmt in ("%d.%m.%Y", "%Y-%m-%d", "%Y/%m/%d"):
+        try:
+            return datetime.strptime(s[:10], fmt).replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+    return None
 
 
 def is_valid_tefas_code(symbol: str) -> bool:
@@ -98,13 +237,13 @@ class TefasFeedClient:
         headers: dict[str, str],
     ) -> tuple[int, dict[str, Any] | None]:
         if HAS_CURL_CFFI and CurlAsyncSession is not None:
-            async with CurlAsyncSession(impersonate="chrome", timeout=12) as session:
+            async with CurlAsyncSession(impersonate="chrome", timeout=12, verify=True) as session:
                 resp = await session.post(url, json=payload, headers=headers)
                 if resp.status_code == 200:
                     return 200, resp.json()
                 return resp.status_code, None
 
-        async with httpx.AsyncClient(timeout=12.0, headers=headers) as client:
+        async with httpx.AsyncClient(timeout=12.0, headers=headers, verify=True) as client:
             resp = await client.post(url, json=payload)
             if resp.status_code == 200:
                 return 200, resp.json()
@@ -220,6 +359,84 @@ class TefasFeedClient:
             logger.warning("TEFAS fetch failed for %s: %s", sym, exc)
 
         return await self._fallback_quote(sym, display_name)
+
+    async def fetch_fund_detail(self, symbol: str) -> dict[str, Any] | None:
+        """Fetch TEFAS 1M/3M/1Y returns and portfolio asset allocation (best-effort, SSL verified)."""
+        sym = symbol.upper().strip()
+        if not is_valid_tefas_code(sym):
+            return None
+
+        now_utc = datetime.now(timezone.utc)
+        headers = {
+            "Origin": "https://www.tefas.gov.tr",
+            "Referer": "https://www.tefas.gov.tr/tr/fon-verileri",
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+
+        alloc_payload: dict[str, Any] = {
+            "fonTipi": "YAT",
+            "fonKodu": sym,
+            "basTarih": (now_utc - timedelta(days=14)).strftime("%Y%m%d"),
+            "bitTarih": now_utc.strftime("%Y%m%d"),
+            "basSira": 1,
+            "bitSira": 10,
+            "dil": "TR",
+        }
+        hist_payload: dict[str, Any] = {
+            "fonTipi": "YAT",
+            "fonKodu": sym,
+            "aramaMetni": None,
+            "fonTurKod": None,
+            "fonGrubu": None,
+            "sfonTurKod": None,
+            "basTarih": (now_utc - timedelta(days=375)).strftime("%Y%m%d"),
+            "bitTarih": now_utc.strftime("%Y%m%d"),
+            "basSira": 1,
+            "bitSira": 400,
+            "fonTurAciklama": None,
+            "dil": "TR",
+            "kurucuKod": None,
+        }
+
+        allocation: list[dict[str, Any]] = []
+        returns: dict[str, float | None] = {
+            "return_1m_pct": None,
+            "return_3m_pct": None,
+            "return_1y_pct": None,
+        }
+        got_any = False
+
+        try:
+            status, data = await self._http_post_json(TEFAS_ALLOCATION_URL, alloc_payload, headers)
+            if status == 200 and data:
+                allocation = parse_tefas_allocation(data)
+                if allocation:
+                    got_any = True
+        except Exception as exc:
+            logger.debug("TEFAS allocation fetch failed for %s: %s", sym, exc)
+
+        try:
+            status, data = await self._http_post_json(TEFAS_API_URL, hist_payload, headers)
+            if status == 200 and data:
+                returns = parse_tefas_period_returns(sym, data)
+                if any(v is not None for v in returns.values()):
+                    got_any = True
+        except Exception as exc:
+            logger.debug("TEFAS period returns fetch failed for %s: %s", sym, exc)
+
+        if not got_any:
+            return None
+
+        return {
+            "symbol": sym,
+            "asset_class": "TEFAS_FUND",
+            "return_1m_pct": returns["return_1m_pct"],
+            "return_3m_pct": returns["return_3m_pct"],
+            "return_1y_pct": returns["return_1y_pct"],
+            "allocation": allocation,
+            "source": "TEFAS",
+        }
 
     async def _persist_price(self, quote: TefasQuote) -> None:
         try:

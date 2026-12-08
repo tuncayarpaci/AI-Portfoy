@@ -14,6 +14,7 @@ import type {
   QuickAllocateTemplate,
 } from '../types/api';
 import { formatPct, formatTry, formatUsd } from '../utils/format';
+import { AssetDetailDrawer, type AssetDetailContext } from './AssetDetailDrawer';
 import { AssetTooltip } from './AssetTooltip';
 import { DuelEquityChart } from './DuelEquityChart';
 
@@ -22,6 +23,7 @@ interface DuelArenaTabProps {
   aiRunBusy?: boolean;
   onRunAiTurnExternal?: () => Promise<void>;
   onJumpMarkets: () => void;
+  onOpenQuickTrade?: (symbol: string) => void;
   onOpenLlmSettings?: () => void;
   onActionSuccess: (message: string) => void;
   onActionError: (message: string) => void;
@@ -113,6 +115,8 @@ interface HoldingRow {
   symbol: string;
   tooltipSymbol: string;
   assetType?: string;
+  currency?: 'USD' | 'TRY';
+  priceLocal?: number;
   badge: string;
   badgeCls: string;
   valueUsd: number;
@@ -177,6 +181,8 @@ function buildHoldingRows(
       symbol: pos.symbol,
       tooltipSymbol: pos.symbol,
       assetType: pos.asset_type,
+      currency: pos.currency,
+      priceLocal: pos.mark_price ?? pos.entry_price,
       badge: SHORT_ASSET_LABELS[pos.asset_type] ?? pos.asset_type,
       badgeCls: 'pill-neutral',
       valueUsd,
@@ -329,6 +335,7 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
   aiRunBusy = false,
   onRunAiTurnExternal,
   onJumpMarkets,
+  onOpenQuickTrade,
   onOpenLlmSettings,
   onActionSuccess,
   onActionError,
@@ -355,6 +362,7 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
   const [quickAllocBusy, setQuickAllocBusy] = useState<QuickAllocateTemplate | null>(null);
   const [topUpAmount, setTopUpAmount] = useState<string>('5000');
   const [topUpBusy, setTopUpBusy] = useState(false);
+  const [detailAsset, setDetailAsset] = useState<AssetDetailContext | null>(null);
 
   const loadArenaData = useCallback(
     async (rangeOverride?: EquityRange) => {
@@ -635,6 +643,24 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
                             <strong className="mono">{row.symbol}</strong>
                           </AssetTooltip>
                           <span className={`duel-type-badge ${row.badgeCls}`}>{row.badge}</span>
+                          {row.kind === 'position' && (
+                            <button
+                              type="button"
+                              className="duel-detail-btn"
+                              title={`${row.symbol} temel analiz detayı`}
+                              aria-label={`${row.symbol} temel analiz detayı`}
+                              onClick={() =>
+                                setDetailAsset({
+                                  symbol: row.symbol,
+                                  assetType: row.assetType,
+                                  currency: row.currency,
+                                  priceLocal: row.priceLocal,
+                                })
+                              }
+                            >
+                              ℹ
+                            </button>
+                          )}
                         </div>
                       </td>
                       <td className="num mono">{formatUsd(row.valueUsd)}</td>
@@ -705,9 +731,27 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
                 return (
                   <tr key={`${pos.portfolio_id ?? title}-${pos.asset_type}-${pos.id}`}>
                     <td>
-                      <AssetTooltip symbol={pos.symbol} assetType={pos.asset_type}>
-                        <strong>{pos.symbol}</strong>
-                      </AssetTooltip>
+                      <div className="duel-holding-symbol-cell">
+                        <AssetTooltip symbol={pos.symbol} assetType={pos.asset_type}>
+                          <strong>{pos.symbol}</strong>
+                        </AssetTooltip>
+                        <button
+                          type="button"
+                          className="duel-detail-btn"
+                          title={`${pos.symbol} temel analiz detayı`}
+                          aria-label={`${pos.symbol} temel analiz detayı`}
+                          onClick={() =>
+                            setDetailAsset({
+                              symbol: pos.symbol,
+                              assetType: pos.asset_type,
+                              currency: pos.currency,
+                              priceLocal: pos.mark_price ?? pos.entry_price,
+                            })
+                          }
+                        >
+                          ℹ
+                        </button>
+                      </div>
                     </td>
                     <td>
                       <span className="pill pill-neutral">
@@ -1185,6 +1229,19 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
           'Yapay Zekâ henüz pozisyon açmadı. "YZ Karar Turu Çalıştır" ile ilk hamleyi başlat.',
         )}
       </div>
+
+      <AssetDetailDrawer
+        asset={detailAsset}
+        onClose={() => setDetailAsset(null)}
+        onOpenTrade={(symbol) => {
+          setDetailAsset(null);
+          if (onOpenQuickTrade) {
+            onOpenQuickTrade(symbol);
+          } else {
+            onJumpMarkets();
+          }
+        }}
+      />
     </section>
   );
 };

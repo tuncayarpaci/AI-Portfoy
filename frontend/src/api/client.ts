@@ -2,6 +2,7 @@ import type {
   AIConfig,
   AIDecisionLog,
   AIRiskProfile,
+  AssetFundamentalsResponse,
   BacktestRunRequest,
   BacktestRunResponse,
   BacktestRunSummary,
@@ -20,6 +21,7 @@ import type {
   LLMSettingsUpdatePayload,
   LLMTestPayload,
   LLMTestResponse,
+  MacroSummaryResponse,
   MarketHint,
   MarketTick,
   OptionCloseResponse,
@@ -219,6 +221,13 @@ export const apiClient = {
   getHealth: () => request<HealthResponse>('/api/health'),
 
   getMarketSnapshot: () => request<MarketTick>('/api/market/snapshot'),
+
+  getAssetFundamentals: (symbol: string) =>
+    request<AssetFundamentalsResponse>(
+      `/api/market/fundamentals/${encodeURIComponent(symbol.trim().toUpperCase())}`,
+    ),
+
+  getMacroSummary: () => request<MacroSummaryResponse>('/api/market/macro'),
 
   getPortfolioSummary: () => request<PortfolioSummary>('/api/portfolio/summary'),
 

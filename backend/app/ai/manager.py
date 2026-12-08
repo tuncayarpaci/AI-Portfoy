@@ -24,6 +24,7 @@ from app.ai.schemas import AITurnResult, EngineMode
 from app.config import Settings
 from app.db.database import Database, utc_now_iso
 from app.errors import AppError
+from app.market.fundamentals_feed import FundamentalsService
 from app.portfolio.interest import InterestService
 from app.portfolio.spot import SpotService
 from app.portfolio.summary import PortfolioSummaryService
@@ -41,12 +42,14 @@ class AiPortfolioManager:
         spot_service: SpotService,
         interest_service: InterestService,
         summary_service: PortfolioSummaryService,
+        fundamentals_service: FundamentalsService | None = None,
     ) -> None:
         self.settings = settings
         self.db = db
         self.spot_service = spot_service
         self.interest_service = interest_service
         self.summary_service = summary_service
+        self.fundamentals_service = fundamentals_service
         self.quant_ai = QuantPortfolioAI()
         self._lock = asyncio.Lock()
         self._stop_event = asyncio.Event()
@@ -385,6 +388,48 @@ class AiPortfolioManager:
         fallback_reason: str | None = None
         raw_decision = None
 
+        # Best-effort fundamentals, KAP disclosures and macro context (never breaks AI turn)
+        fundamentals_map: dict[str, dict[str, Any]] = {}
+        kap_items: list[dict[str, Any]] = []
+        macro_data: dict[str, Any] | None = None
+        if self.fundamentals_service is not None:
+            valid_symbols = list(allowed_symbols.keys())
+            bist_symbols = [
+                sym
+                for sym, a in allowed_symbols.items()
+                if str(a.get("asset_type") or "").upper() == "BIST_STOCK"
+            ]
+            try:
+                res_fund = await asyncio.wait_for(
+                    self.fundamentals_service.get_fundamentals_bulk(valid_symbols, timeout_sec=3.0),
+                    timeout=3.5,
+                )
+                if isinstance(res_fund, dict):
+                    fundamentals_map = res_fund
+            except Exception as exc:
+                logger.warning("AI fundamentals bulk fetch skipped: %s", exc)
+
+            if bist_symbols:
+                try:
+                    res_kap = await asyncio.wait_for(
+                        self.fundamentals_service.get_recent_kap(bist_symbols, limit_total=8),
+                        timeout=2.0,
+                    )
+                    if isinstance(res_kap, list):
+                        kap_items = res_kap
+                except Exception as exc:
+                    logger.warning("AI KAP disclosures fetch skipped: %s", exc)
+
+            try:
+                res_macro = await asyncio.wait_for(
+                    self.fundamentals_service.get_macro_summary(),
+                    timeout=2.0,
+                )
+                if isinstance(res_macro, dict):
+                    macro_data = res_macro
+            except Exception as exc:
+                logger.warning("AI macro summary fetch skipped: %s", exc)
+
         creds = await self._resolve_llm_credentials()
         has_llm_key = bool(creds["api_key"]) and not force_quant
         if has_llm_key:
@@ -402,6 +447,9 @@ class AiPortfolioManager:
                 positions=positions,
                 assets=assets,
                 min_trade_usd=self.settings.ai_min_trade_usd,
+                fundamentals_map=fundamentals_map,
+                kap_items=kap_items,
+                macro_data=macro_data,
             )
             effective_settings = self.settings.model_copy(
                 update={
@@ -438,6 +486,8 @@ class AiPortfolioManager:
                 interest_accounts=interest_resp["accounts"],
                 max_actions=self.settings.ai_max_actions_per_turn,
                 min_trade_usd=self.settings.ai_min_trade_usd,
+                fundamentals_map=fundamentals_map,
+                macro_data=macro_data,
             )
 
         sanitized = validate_and_sanitize_decision(

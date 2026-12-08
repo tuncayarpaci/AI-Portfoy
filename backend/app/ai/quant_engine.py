@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from app.ai.schemas import (
@@ -89,9 +90,32 @@ def detect_market_regime(assets: list[dict[str, Any]]) -> MarketRegime:
     return "NEUTRAL"
 
 
+def _finite_float(val: Any) -> float | None:
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
+
+
+def _extract_tufe_yoy(macro_data: dict[str, Any] | None) -> float | None:
+    if not macro_data:
+        return None
+    raw = (
+        macro_data.get("tufe_yoy_pct")
+        if macro_data.get("tufe_yoy_pct") is not None
+        else macro_data.get("tufe_yoy")
+    )
+    return _finite_float(raw)
+
+
 def compute_regime_targets(
     risk_profile: str,
     regime: MarketRegime,
+    macro_data: dict[str, Any] | None = None,
+    rate_try: float = 40.0,
 ) -> dict[str, tuple[float, float, float]]:
     base = PROFILE_BANDS.get(risk_profile, PROFILE_BANDS["BALANCED"])
     adjusted: dict[str, list[float]] = {k: [t, lo, hi] for k, (t, lo, hi) in base.items()}
@@ -106,6 +130,12 @@ def compute_regime_targets(
             adjusted[k][0] = max(adjusted[k][1], adjusted[k][0] - 0.04)
         for k in ("CRYPTO", "US_GLOBAL"):
             adjusted[k][0] = min(adjusted[k][2], adjusted[k][0] + 0.04)
+
+    # High inflation + deeply negative real TRY yield -> shift +3pt from INTEREST to COMMODITY (Gold buffer)
+    tufe_yoy = _extract_tufe_yoy(macro_data)
+    if tufe_yoy is not None and tufe_yoy >= 40.0 and (rate_try - tufe_yoy) < -5.0:
+        adjusted["COMMODITY"][0] = min(adjusted["COMMODITY"][2], adjusted["COMMODITY"][0] + 0.03)
+        adjusted["INTEREST"][0] = max(adjusted["INTEREST"][1], adjusted["INTEREST"][0] - 0.03)
 
     total_t = sum(v[0] for v in adjusted.values())
     if total_t > 0:
@@ -127,6 +157,99 @@ def score_momentum(chg: float, asset_class: str) -> float:
     return -1.0
 
 
+def score_fundamental_bonus(
+    item: dict[str, Any],
+    fundamental_data: dict[str, Any] | None = None,
+) -> float:
+    """Pure-Python tie-breaker & quality filter in [-1.5, +2.0]; returns 0.0 when data is absent."""
+    fd = fundamental_data or {}
+
+    def _pick(key: str) -> float | None:
+        v = fd.get(key) if fd.get(key) is not None else item.get(key)
+        return _finite_float(v)
+
+    asset_type = str(item.get("asset_type") or fd.get("asset_class") or "").upper()
+    asset_class = map_asset_class(asset_type)
+    bonus = 0.0
+
+    # 1. TEFAS Fund: 1M / 3M return bonus in [-1.0, +1.0]
+    if asset_type == "TEFAS_FUND":
+        r1 = _pick("return_1m_pct")
+        r3 = _pick("return_3m_pct")
+        if r1 is not None:
+            if r1 >= 3.0:
+                bonus += 0.6
+            elif r1 <= -3.0:
+                bonus -= 0.5
+        if r3 is not None:
+            if r3 >= 10.0:
+                bonus += 0.4
+            elif r3 <= -5.0:
+                bonus -= 0.4
+        return max(-1.0, min(1.0, bonus))
+
+    # 2. BIST / US Stock: P/E, P/B, ROE% bonus in [-1.5, +2.0]
+    if asset_class in ("BIST", "US_GLOBAL"):
+        fk = _pick("pe_ratio")
+        pddd = _pick("pb_ratio")
+        roe = _pick("roe_pct")
+
+        if fk is not None:
+            if 0.0 < fk <= 8.0:
+                bonus += 0.8
+            elif 8.0 < fk <= 15.0:
+                bonus += 0.4
+            elif fk > 35.0 or fk < 0.0:
+                bonus -= 0.6
+
+        if pddd is not None:
+            if 0.0 < pddd <= 1.2:
+                bonus += 0.6
+            elif 1.2 < pddd <= 2.5:
+                bonus += 0.2
+            elif pddd > 5.0:
+                bonus -= 0.4
+
+        if roe is not None:
+            if roe >= 25.0:
+                bonus += 0.6
+            elif 15.0 <= roe < 25.0:
+                bonus += 0.2
+            elif roe < 0.0:
+                bonus -= 0.5
+
+    return max(-1.5, min(2.0, bonus))
+
+
+def _format_fundamental_suffix(
+    item: dict[str, Any],
+    fundamental_data: dict[str, Any] | None = None,
+) -> str:
+    fd = fundamental_data or {}
+
+    def _pick(key: str) -> float | None:
+        v = fd.get(key) if fd.get(key) is not None else item.get(key)
+        return _finite_float(v)
+
+    asset_type = str(item.get("asset_type") or fd.get("asset_class") or "").upper()
+    parts: list[str] = []
+    if asset_type == "TEFAS_FUND":
+        r1 = _pick("return_1m_pct")
+        r3 = _pick("return_3m_pct")
+        if r1 is not None:
+            parts.append(f"1A {r1:+.1f}%")
+        if r3 is not None:
+            parts.append(f"3A {r3:+.1f}%")
+    else:
+        fk = _pick("pe_ratio")
+        roe = _pick("roe_pct")
+        if fk is not None and fk > 0:
+            parts.append(f"F/K {fk:.1f}")
+        if roe is not None:
+            parts.append(f"ROE %{roe:.1f}")
+    return f" ({', '.join(parts)})" if parts else ""
+
+
 class QuantPortfolioAI:
     """Zero-cost deterministic quantitative portfolio manager (quant-rules-v1)."""
 
@@ -141,10 +264,37 @@ class QuantPortfolioAI:
         interest_accounts: list[dict[str, Any]],
         max_actions: int = 4,
         min_trade_usd: float = 10.0,
+        fundamentals_map: dict[str, dict[str, Any]] | None = None,
+        macro_data: dict[str, Any] | None = None,
     ) -> AIDecisionResponse:
         profile_tr = RISK_PROFILE_TR.get(risk_profile, "DENGELI")
+
+        # Interest vault state (read early so real TRY spread can inform regime targets)
+        vault_usd_val = 0.0
+        vault_try_val = 0.0
+        rate_usd = 4.5
+        rate_try = 40.0
+        for acc in interest_accounts:
+            curr = str(acc.get("currency") or "").upper()
+            if curr == "USD":
+                vault_usd_val = float(acc.get("total_usd") or 0.0)
+                rate_usd = float(acc.get("annual_rate_pct") or 4.5)
+            elif curr == "TRY":
+                vault_try_val = float(acc.get("total_usd") or 0.0)
+                rate_try = float(acc.get("annual_rate_pct") or 40.0)
+        interest_total_usd = vault_usd_val + vault_try_val
+
+        tufe_yoy = _extract_tufe_yoy(macro_data)
+        real_try_spread: float | None = (rate_try - tufe_yoy) if tufe_yoy is not None else None
+        fmap = {k.upper(): v for k, v in (fundamentals_map or {}).items()}
+
         regime = detect_market_regime(assets)
-        targets = compute_regime_targets(risk_profile, regime)
+        targets = compute_regime_targets(
+            risk_profile,
+            regime,
+            macro_data=macro_data,
+            rate_try=rate_try,
+        )
         max_single_pct = MAX_SINGLE_ORDER_PCT.get(risk_profile, 0.30)
         max_order_usd = max(min_trade_usd, round(total_equity_usd * max_single_pct, 2))
         tp_threshold = TAKE_PROFIT_PCT.get(risk_profile, 12.0)
@@ -166,21 +316,6 @@ class QuantPortfolioAI:
             cls = map_asset_class(str(a.get("asset_type") or ""))
             if cls in assets_by_class:
                 assets_by_class[cls].append(a)
-
-        # Interest vault state
-        vault_usd_val = 0.0
-        vault_try_val = 0.0
-        rate_usd = 4.5
-        rate_try = 40.0
-        for acc in interest_accounts:
-            curr = str(acc.get("currency") or "").upper()
-            if curr == "USD":
-                vault_usd_val = float(acc.get("total_usd") or 0.0)
-                rate_usd = float(acc.get("annual_rate_pct") or 4.5)
-            elif curr == "TRY":
-                vault_try_val = float(acc.get("total_usd") or 0.0)
-                rate_try = float(acc.get("annual_rate_pct") or 40.0)
-        interest_total_usd = vault_usd_val + vault_try_val
 
         # Current class values and weights
         class_values: dict[str, float] = {
@@ -332,8 +467,14 @@ class QuantPortfolioAI:
             gap_usd = gap * eq
 
             if cls == "INTEREST":
-                # Choose TRY vs USD vault based on yield attractiveness
-                if rate_try >= 30.0 and vault_try_val <= vault_usd_val * 1.5:
+                # Choose TRY vs USD vault based on real yield (when macro TUFE exists) or nominal yield
+                neg_real_try = real_try_spread is not None and real_try_spread < -5.0
+                if real_try_spread is not None:
+                    if real_try_spread >= -2.0 and vault_try_val <= vault_usd_val * 1.5:
+                        pref_curr, pref_rate = "TRY", rate_try
+                    else:
+                        pref_curr, pref_rate = "USD", rate_usd
+                elif rate_try >= 30.0 and vault_try_val <= vault_usd_val * 1.5:
                     pref_curr, pref_rate = "TRY", rate_try
                 else:
                     pref_curr, pref_rate = "USD", rate_usd
@@ -346,23 +487,31 @@ class QuantPortfolioAI:
                     continue
                 dep_amt = round(min(gap_usd, max_order_usd, sim_cash), 2)
                 if dep_amt >= min_trade_usd:
+                    if neg_real_try and pref_curr == "USD" and tufe_yoy is not None:
+                        dep_reason = (
+                            f"Yıllık %{tufe_yoy:.1f} TÜFE karşısında TRY reel getirisi negatif "
+                            f"({real_try_spread:+.1f} puan) olduğundan %{pref_rate:.1f} USD faiz kasasına "
+                            f"%{target_w * 100:.1f} hedefi için ${dep_amt:.0f} yatırıldı."
+                        )
+                    else:
+                        dep_reason = (
+                            f"Yıllık %{pref_rate:.1f} {pref_curr} faiz getirisiyle boşta duran nakdi "
+                            f"değerlendirip sabit getiri ağırlığını %{target_w * 100:.1f} hedefine taşımak için ${dep_amt:.0f} yatırıldı."
+                        )
                     actions.append(
                         AIAction(
                             action_type="INTEREST_DEPOSIT",
                             symbol=v_sym,
                             currency=pref_curr,  # type: ignore[arg-type]
                             amount_usd=dep_amt,
-                            reason_tr=(
-                                f"Yıllık %{pref_rate:.1f} {pref_curr} faiz getirisiyle boşta duran nakdi "
-                                f"değerlendirip sabit getiri ağırlığını %{target_w * 100:.1f} hedefine taşımak için ${dep_amt:.0f} yatırıldı."
-                            ),
+                            reason_tr=dep_reason[:320],
                         )
                     )
                     used_symbols.add(v_sym)
                     sim_cash = max(0.0, sim_cash - dep_amt)
                 continue
 
-            # Spot class candidate selection via momentum score
+            # Spot class candidate selection via momentum + optional fundamental bonus
             if regime == "RISK_OFF" and cls == "CRYPTO":
                 continue
 
@@ -370,33 +519,38 @@ class QuantPortfolioAI:
                 a for a in assets_by_class.get(cls, [])
                 if str(a["symbol"]).upper() not in used_symbols
             ]
-            scored: list[tuple[float, dict[str, Any]]] = []
+            scored: list[tuple[float, dict[str, Any], dict[str, Any] | None]] = []
             for a in candidates:
                 chg = float(a.get("change_pct") or 0.0)
-                sc = score_momentum(chg, cls)
-                if sc > 0.0:
-                    scored.append((sc, a))
+                base_sc = score_momentum(chg, cls)
+                if base_sc > 0.0:
+                    cand_sym = str(a["symbol"]).upper()
+                    f_data = fmap.get(cand_sym)
+                    total_sc = base_sc + score_fundamental_bonus(a, f_data)
+                    scored.append((total_sc, a, f_data))
             if not scored:
                 continue
             scored.sort(key=lambda x: x[0], reverse=True)
-            best = scored[0][1]
+            best, best_fd = scored[0][1], scored[0][2]
             sym = str(best["symbol"]).upper()
             chg = float(best.get("change_pct") or 0.0)
             curr = str(best.get("currency") or "USD")
             cur_w = class_weights.get(cls, 0.0)
             buy_amt = round(min(gap_usd, max_order_usd, sim_cash * 0.998), 2)
             if buy_amt >= min_trade_usd:
+                fund_suffix = _format_fundamental_suffix(best, best_fd)
+                buy_reason = (
+                    f"{sym} günlük {chg:+.2f}% değişimle {CLASS_TR_LABELS[cls]} sınıfında en güçlü "
+                    f"sağlıklı momentumu sergiliyor{fund_suffix}; sınıf ağırlığını %{cur_w * 100:.1f} seviyesinden "
+                    f"%{target_w * 100:.1f} hedefine yaklaştırmak için ${buy_amt:.0f} alım yapıldı."
+                )
                 actions.append(
                     AIAction(
                         action_type="SPOT_BUY",
                         symbol=sym,
                         currency=curr,  # type: ignore[arg-type]
                         amount_usd=buy_amt,
-                        reason_tr=(
-                            f"{sym} günlük {chg:+.2f}% değişimle {CLASS_TR_LABELS[cls]} sınıfında en güçlü "
-                            f"sağlıklı momentumu sergiliyor; sınıf ağırlığını %{cur_w * 100:.1f} seviyesinden "
-                            f"%{target_w * 100:.1f} hedefine yaklaştırmak için ${buy_amt:.0f} alım yapıldı."
-                        ),
+                        reason_tr=buy_reason[:320],
                     )
                 )
                 used_symbols.add(sym)
@@ -405,7 +559,11 @@ class QuantPortfolioAI:
         # 4. Idle cash parking (>15% of portfolio remains uninvested)
         if len(actions) < max_actions and sim_cash > eq * 0.15:
             excess_cash = sim_cash - (eq * 0.10)
-            pref_curr, pref_rate = ("TRY", rate_try) if rate_try >= 30.0 else ("USD", rate_usd)
+            neg_real_try = real_try_spread is not None and real_try_spread < -5.0
+            if real_try_spread is not None:
+                pref_curr, pref_rate = ("TRY", rate_try) if real_try_spread >= -2.0 else ("USD", rate_usd)
+            else:
+                pref_curr, pref_rate = ("TRY", rate_try) if rate_try >= 30.0 else ("USD", rate_usd)
             v_sym = f"VAULT_{pref_curr}"
             if v_sym in used_symbols:
                 pref_curr = "USD" if pref_curr == "TRY" else "TRY"
@@ -413,16 +571,24 @@ class QuantPortfolioAI:
                 v_sym = f"VAULT_{pref_curr}"
             park_amt = round(min(excess_cash, max_order_usd, sim_cash), 2)
             if park_amt >= min_trade_usd and v_sym not in used_symbols:
+                if neg_real_try and pref_curr == "USD" and tufe_yoy is not None:
+                    park_reason = (
+                        f"Serbest nakit oranı %{(sim_cash / eq) * 100:.1f}; yıllık %{tufe_yoy:.1f} TÜFE "
+                        f"karşısında TRY reel getirisi negatif ({real_try_spread:+.1f}) olduğundan "
+                        f"%{pref_rate:.1f} USD kasaya ${park_amt:.0f} park edildi."
+                    )
+                else:
+                    park_reason = (
+                        f"Serbest nakit oranı %{(sim_cash / eq) * 100:.1f} seviyesinde; yıllık %{pref_rate:.1f} "
+                        f"{pref_curr} faiz getirisi için ${park_amt:.0f} boş nakit kasaya park edildi."
+                    )
                 actions.append(
                     AIAction(
                         action_type="INTEREST_DEPOSIT",
                         symbol=v_sym,
                         currency=pref_curr,  # type: ignore[arg-type]
                         amount_usd=park_amt,
-                        reason_tr=(
-                            f"Serbest nakit oranı %{(sim_cash / eq) * 100:.1f} seviyesinde; yıllık %{pref_rate:.1f} "
-                            f"{pref_curr} faiz getirisi için ${park_amt:.0f} boş nakit kasaya park edildi."
-                        ),
+                        reason_tr=park_reason[:320],
                     )
                 )
                 used_symbols.add(v_sym)
@@ -452,9 +618,42 @@ class QuantPortfolioAI:
                 f"Piyasa rejimi {regime} olarak değerlendirildi. {profile_tr} profil hedef ağırlıkları ve "
                 f"momentum puanlarına göre {len(actions)} aksiyon ({acted_syms}) üretildi."
             )
+            if tufe_yoy is not None and real_try_spread is not None and real_try_spread < -5.0:
+                summary += (
+                    f" Yıllık %{tufe_yoy:.1f} TÜFE ve negatif reel TRY faizi ({real_try_spread:+.1f} puan) "
+                    f"nedeniyle Altın ve USD kasa önceliklendirildi."
+                )
 
         return AIDecisionResponse(
-            summary_tr=summary,
+            summary_tr=summary[:500],
             market_regime=regime,
             actions=actions[:max_actions],
         )
+
+
+def decide_builtin_quant(
+    *,
+    risk_profile: str,
+    total_equity_usd: float,
+    cash_usd: float,
+    positions: list[dict[str, Any]],
+    assets: list[dict[str, Any]],
+    interest_accounts: list[dict[str, Any]],
+    max_actions: int = 4,
+    min_trade_usd: float = 10.0,
+    fundamentals_map: dict[str, dict[str, Any]] | None = None,
+    macro_data: dict[str, Any] | None = None,
+) -> AIDecisionResponse:
+    """Module-level convenience wrapper around QuantPortfolioAI.decide()."""
+    return QuantPortfolioAI().decide(
+        risk_profile=risk_profile,
+        total_equity_usd=total_equity_usd,
+        cash_usd=cash_usd,
+        positions=positions,
+        assets=assets,
+        interest_accounts=interest_accounts,
+        max_actions=max_actions,
+        min_trade_usd=min_trade_usd,
+        fundamentals_map=fundamentals_map,
+        macro_data=macro_data,
+    )

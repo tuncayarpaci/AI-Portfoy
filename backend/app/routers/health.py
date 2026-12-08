@@ -15,6 +15,7 @@ async def health(request: Request) -> dict[str, Any]:
     uptime_sec = int(time.monotonic() - state.started_at_mono)
     store = state.market_store
     yahoo = state.yahoo_feed
+    fundamentals = getattr(state, "fundamentals_service", None)
 
     return {
         "status": "ok",
@@ -33,5 +34,8 @@ async def health(request: Request) -> dict[str, Any]:
         "yahoo_feed": {
             "cached_symbols": yahoo.cached_count,
             "rate_limited": yahoo.is_rate_limited,
+        },
+        "fundamentals_cache": {
+            "cached_entries": fundamentals.cached_count if fundamentals is not None else 0,
         },
     }
