@@ -160,6 +160,17 @@ export const App: React.FC = () => {
     void refreshTriggeredAlerts();
   }, [refreshTriggeredAlerts]);
 
+  const handleAlertsChanged = useCallback((triggered: number) => {
+    setTriggeredAlertsCount(triggered);
+  }, []);
+
+  const handleAlertSuccess = useCallback(
+    (msg: string) => {
+      showToast(msg, 'success');
+    },
+    [showToast],
+  );
+
   return (
     <div className="terminal-container" data-active-tab={activeTab}>
       <TopBar
@@ -370,8 +381,8 @@ export const App: React.FC = () => {
         open={alertsOpen}
         initialSymbol={alertInitialSymbol}
         onClose={handleCloseAlerts}
-        onAlertsChanged={(triggered) => setTriggeredAlertsCount(triggered)}
-        onSuccess={(msg) => showToast(msg, 'success')}
+        onAlertsChanged={handleAlertsChanged}
+        onSuccess={handleAlertSuccess}
         onError={handleError}
       />
 

@@ -269,6 +269,41 @@ describe('Paket 2 Features — Strateji Kartları, Alarmlar & Ekonomik Takvim', 
     });
   });
 
+  it('does not refetch alerts when parent rerenders with a new inline onAlertsChanged callback', async () => {
+    const getAlertsSpy = vi.spyOn(apiClient, 'getAlerts').mockResolvedValue(mockAlertsList);
+
+    const { rerender } = render(
+      <AlertsDrawer
+        open={true}
+        initialSymbol="BTCUSDT"
+        onClose={() => {}}
+        onAlertsChanged={() => {}}
+      />,
+    );
+
+    await screen.findByTestId('alert-item-101');
+    expect(getAlertsSpy).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <AlertsDrawer
+        open={true}
+        initialSymbol="BTCUSDT"
+        onClose={() => {}}
+        onAlertsChanged={() => {}}
+      />,
+    );
+    rerender(
+      <AlertsDrawer
+        open={true}
+        initialSymbol="BTCUSDT"
+        onClose={() => {}}
+        onAlertsChanged={() => {}}
+      />,
+    );
+
+    expect(getAlertsSpy).toHaveBeenCalledTimes(1);
+  });
+
   it('filters EconomicCalendarCard from Tümü to TR and renders TÜİK Yıllık TÜFE with Açıklanan value', async () => {
     const calSpy = vi
       .spyOn(apiClient, 'getEconomicCalendar')
