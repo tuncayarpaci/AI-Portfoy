@@ -172,6 +172,7 @@ describe('AuthGateScreen, RBAC ve Yönetici Onay Paneli', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     wsSpy.mockReset();
+    window.localStorage.clear();
     class FakeWebSocket {
       onopen: (() => void) | null = null;
       onclose: (() => void) | null = null;
@@ -192,7 +193,7 @@ describe('AuthGateScreen, RBAC ve Yönetici Onay Paneli', () => {
     vi.stubGlobal('WebSocket', originalWebSocket);
   });
 
-  it('auth_enabled=true ve authenticated=false iken Google ile Giriş ekranını gösterir ve portföy/WS çağrısı yapmaz', async () => {
+  it('auth_enabled=true ve authenticated=false iken AppCook Bento giriş ekranını gösterir, tema değiştirir ve portföy/WS çağrısı yapmaz', async () => {
     const authRes: AuthMeResponse = {
       auth_enabled: true,
       authenticated: false,
@@ -205,9 +206,22 @@ describe('AuthGateScreen, RBAC ve Yönetici Onay Paneli', () => {
     render(<App />);
 
     const loginBtn = await screen.findByTestId('google-login-btn');
-    expect(loginBtn).toHaveTextContent('Google ile Giriş Yap');
+    expect(loginBtn).toHaveTextContent('Google ile devam et');
     expect(loginBtn).toHaveAttribute('href', '/auth/google/login');
-    expect(screen.getByText(/yönetici onayı gerektirir/i)).toBeInTheDocument();
+    expect(screen.getByText(/Yeni hesaplar yönetici onayından sonra açılır/i)).toBeInTheDocument();
+    expect(screen.getByText(/Çoklu varlık & canlı akış/i)).toBeInTheDocument();
+    expect(screen.getByText(/Temel analiz, KAP & YZ asistanı/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /AppCook/i })).toHaveAttribute(
+      'href',
+      'https://appcook.store',
+    );
+
+    const gateRoot = screen.getByTestId('auth-gate-login');
+    expect(gateRoot).toHaveAttribute('data-tema', 'koyu');
+    const themeToggle = screen.getByTestId('auth-theme-toggle');
+    fireEvent.click(themeToggle);
+    expect(gateRoot).toHaveAttribute('data-tema', 'acik');
+    expect(window.localStorage.getItem('ai-portfoy-auth-theme')).toBe('acik');
 
     expect(apiClient.getPortfolioSummary).not.toHaveBeenCalled();
     expect(apiClient.getPortfolioSettings).not.toHaveBeenCalled();

@@ -4576,156 +4576,538 @@ th.num, td.num {
 }
 
 /* =========================================================
-   OTURUM KAPISI (AUTH GATE) & YÖNETİCİ KULLANICI ÇEKMECESİ
-   Seçenek A — Koyu Terminal Pro (Masaüstü + iPhone Safari)
+   OTURUM KAPISI (AUTH GATE) — AppCook Giriş Kiti v2.5 Bento
    ========================================================= */
 
-.auth-gate-page {
+.ac-auth-root {
+  --ac-zemin: #0b0c12;
+  --ac-kutu: #12131b;
+  --ac-kutu-2: #191b25;
+  --ac-cizgi: rgba(255, 255, 255, 0.08);
+  --ac-cizgi-guclu: rgba(255, 255, 255, 0.16);
+  --ac-metin: #f3f2f8;
+  --ac-soluk: #a4a3b5;
+  --ac-cok-soluk: #87869c;
+  --ac-odak: #10b981;
+  --ac-isik: rgba(16, 185, 129, 0.15);
+  --ac-isik-2: rgba(99, 102, 241, 0.12);
+  --ac-golge: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 24px 48px -28px rgba(0, 0, 0, 0.85);
+  --ac-egri: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ac-guvenli-ust: env(safe-area-inset-top, 0px);
+  --ac-guvenli-alt: env(safe-area-inset-bottom, 0px);
+  --ac-guvenli-sol: env(safe-area-inset-left, 0px);
+  --ac-guvenli-sag: env(safe-area-inset-right, 0px);
+  --r: #10b981;
+  --r-ust: #052014;
+
   min-height: 100dvh;
   width: 100%;
-  background: #080d14;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: max(20px, env(safe-area-inset-top, 0px)) 16px
-    max(24px, env(safe-area-inset-bottom, 0px));
-  box-sizing: border-box;
+  max-width: 100%;
+  overflow-x: hidden;
+  color: var(--ac-metin);
+  background:
+    radial-gradient(60vmax 40vmax at 10% -10%, var(--ac-isik), transparent 60%),
+    radial-gradient(50vmax 36vmax at 95% 0%, var(--ac-isik-2), transparent 60%),
+    var(--ac-zemin);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
 
-.auth-gate-card {
+.ac-auth-root[data-tema="acik"] {
+  --ac-zemin: #f6f7fb;
+  --ac-kutu: #ffffff;
+  --ac-kutu-2: #f1f3f8;
+  --ac-cizgi: rgba(20, 18, 40, 0.09);
+  --ac-cizgi-guclu: rgba(20, 18, 40, 0.18);
+  --ac-metin: #16151d;
+  --ac-soluk: #555466;
+  --ac-cok-soluk: #626173;
+  --ac-odak: #047857;
+  --ac-isik: rgba(16, 185, 129, 0.14);
+  --ac-isik-2: rgba(99, 102, 241, 0.09);
+  --ac-golge: 0 1px 2px rgba(30, 20, 60, 0.05), 0 20px 40px -28px rgba(30, 20, 60, 0.22);
+  --r: #047857;
+  --r-ust: #ffffff;
+}
+
+.ac-auth-root :is(a, button):focus-visible {
+  outline: 2px solid var(--ac-odak);
+  outline-offset: 2px;
+}
+
+/* Sahne: 2 sütunlu Bento (sol tanıtım, sağ giriş kartı) */
+.ac-auth-root .ac-sahne {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  min-height: 100dvh;
   width: 100%;
-  max-width: 420px;
-  background: #0f1622;
-  border: 1px solid #223047;
-  border-radius: 14px;
-  padding: 28px 24px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.ac-auth-root .ac-sol {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 18px;
+  padding: 28px clamp(20px, 3vw, 44px);
+  min-width: 0;
 }
 
-.auth-gate-brand {
+.ac-auth-root .ac-sag {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 40px clamp(16px, 4vw, 56px);
+  min-width: 0;
+}
+
+/* Üst sol marka + mobil marka */
+.ac-auth-root .ac-marka {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  align-self: flex-start;
+  color: var(--ac-metin);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.ac-auth-root .ac-marka .ac-isaret {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--r);
+  color: var(--r-ust);
+  box-shadow: 0 8px 22px -10px var(--r);
+}
+
+.ac-auth-root .ac-marka .ac-isaret svg {
+  width: 19px;
+  height: 19px;
+}
+
+.ac-auth-root .ac-marka b {
+  font-weight: inherit;
+  color: var(--r);
+}
+
+.ac-auth-root .ac-mobil-marka {
+  display: none;
+}
+
+/* Tema geçiş düğmesi (üst sağ) */
+.ac-auth-root .ac-ust-sag {
+  position: absolute;
+  top: 18px;
+  inset-inline-end: 20px;
+  display: flex;
+  gap: 8px;
+}
+
+.ac-auth-root .ac-tema-btn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--ac-cizgi-guclu);
+  background: var(--ac-kutu);
+  color: var(--ac-metin);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 0.2s, background-color 0.2s, transform 0.15s;
+}
+
+.ac-auth-root .ac-tema-btn:hover {
+  border-color: var(--r);
+  background: var(--ac-kutu-2);
+}
+
+/* Bento ızgarası: üstte büyük ana kart, altta 2 eşit özellik kartı */
+.ac-auth-root .ac-bento {
+  flex: 1;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: 1fr auto;
+  min-height: 0;
+}
+
+.ac-auth-root .ac-kutu {
+  position: relative;
+  border-radius: 24px;
+  border: 1px solid var(--ac-cizgi);
+  background: var(--ac-kutu);
+  box-shadow: var(--ac-golge);
+  overflow: hidden;
+  isolation: isolate;
+  animation: ac-belir 0.55s var(--ac-egri) both;
+}
+
+.ac-auth-root .ac-kutu::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+  background: radial-gradient(
+    440px circle at var(--mx, 50%) var(--my, 0%),
+    color-mix(in srgb, var(--r) 14%, transparent),
+    transparent 65%
+  );
+}
+
+.ac-auth-root .ac-kutu::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    320px circle at var(--mx, 50%) var(--my, 0%),
+    color-mix(in srgb, var(--r) 70%, transparent),
+    transparent 70%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  transition: opacity 0.35s ease;
+}
+
+.ac-auth-root .ac-kutu:hover::before,
+.ac-auth-root .ac-kutu:hover::after,
+.ac-auth-root .ac-kutu:focus-within::before,
+.ac-auth-root .ac-kutu:focus-within::after {
+  opacity: 1;
+}
+
+.ac-auth-root .ac-ana {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr);
+  align-items: center;
+  gap: 24px;
+  padding: clamp(24px, 3vw, 40px);
+  min-height: 360px;
+}
+
+.ac-auth-root .ac-ikon {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  color: var(--r);
+  background: color-mix(in srgb, var(--r) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--r) 28%, transparent);
+}
+
+.ac-auth-root .ac-ikon svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ac-auth-root .ac-slogan {
+  margin: 18px 0 12px;
+  color: var(--ac-metin);
+  font-size: clamp(26px, 2.6vw, 38px);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+}
+
+.ac-auth-root .ac-slogan span {
+  color: var(--r);
+}
+
+.ac-auth-root .ac-on {
+  margin: 0;
+  color: var(--ac-soluk);
+  font-size: 15px;
+  line-height: 1.55;
+  max-width: 44ch;
+}
+
+/* Mini portföy / düello vitrin kartı (AI-Credits kasa-vitrin yapısı) */
+.ac-auth-root .ac-vitrin {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+  color: var(--r);
+}
+
+.ac-auth-root .kasa-vitrin {
+  width: min(100%, 310px);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  overflow: hidden;
+}
+
+.ac-auth-root .ks-ust {
   display: flex;
   align-items: center;
-  gap: 14px;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 11px;
+  background: var(--ac-kutu-2);
+  border: 1px solid var(--ac-cizgi);
 }
 
-.auth-gate-logo {
-  width: 46px;
-  height: 46px;
-  border-radius: 10px;
-  background: #047857;
-  border: 1px solid #10b981;
-  color: #ffffff;
+.ac-auth-root .ks-tutar {
   font-size: 17px;
   font-weight: 800;
-  letter-spacing: 0.04em;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.auth-gate-title {
-  margin: 0;
-  font-size: 21px;
-  font-weight: 800;
   letter-spacing: -0.02em;
-  color: var(--text-primary);
+  color: var(--ac-metin);
+  font-variant-numeric: tabular-nums;
 }
 
-.auth-gate-subtitle {
-  margin: 3px 0 0;
-  font-size: 12.5px;
-  color: var(--text-secondary);
+.ac-auth-root .ks-kilit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--r);
+  background: color-mix(in srgb, var(--r) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--r) 32%, transparent);
+  white-space: nowrap;
 }
 
-.auth-gate-body {
+.ac-auth-root .ks-kilit svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ac-auth-root .ks-grafik {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  align-items: end;
+  padding: 10px 12px 8px;
+  border-radius: 11px;
+  background: var(--ac-kutu-2);
+  border: 1px solid var(--ac-cizgi);
+}
+
+.ac-auth-root .ks-sutun {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.ac-auth-root .ks-bar {
+  width: 100%;
+  height: 52px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.ac-auth-root .ks-bar i {
+  display: block;
+  width: 100%;
+  max-width: 20px;
+  border-radius: 4px 4px 2px 2px;
+  background: color-mix(in srgb, var(--r) 52%, var(--ac-cizgi-guclu));
+  transform-origin: bottom;
+  animation: ac-ks-yuksel 1.1s var(--ac-egri) both;
+}
+
+.ac-auth-root .ks-bar i.ks-bar-vurgu {
+  background: var(--r);
+}
+
+.ac-auth-root .ks-sutun span {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--ac-soluk);
+  letter-spacing: 0.02em;
+}
+
+/* Özellik kartları */
+.ac-auth-root .ac-ozellik {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 20px;
+}
+
+.ac-auth-root .ac-ozellik .ac-ikon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  margin-bottom: 8px;
+}
+
+.ac-auth-root .ac-ozellik .ac-ikon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.ac-auth-root .ac-ozellik strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--ac-metin);
+  line-height: 1.3;
+}
+
+.ac-auth-root .ac-ozellik > div span {
+  display: block;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ac-soluk);
+}
+
+/* Sağ sütun: Giriş / Durum kartı */
+.ac-auth-root .ac-form {
+  width: min(100%, 440px);
+  padding: 30px 28px;
   display: flex;
   flex-direction: column;
   gap: 14px;
+  animation-delay: 100ms;
 }
 
-.auth-gate-warning {
+.ac-auth-root .ac-form h1 {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--ac-metin);
+}
+
+.ac-auth-root .ac-alt-baslik {
+  margin: -6px 0 4px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ac-soluk);
+}
+
+.ac-auth-root .auth-gate-warning {
   padding: 11px 12px;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid rgba(245, 158, 11, 0.45);
-  background: rgba(245, 158, 11, 0.1);
-  color: #fbbf24;
-  font-size: 12.5px;
+  background: rgba(245, 158, 11, 0.12);
+  color: #f59e0b;
+  font-size: 13px;
   line-height: 1.45;
 }
 
-.google-login-btn {
-  display: inline-flex;
+.ac-auth-root[data-tema="acik"] .auth-gate-warning {
+  color: #92400e;
+}
+
+.ac-auth-root .ac-google-btn {
+  display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
   min-height: 48px;
-  padding: 12px 18px;
-  border-radius: 10px;
-  border: 1px solid #334155;
-  background: #ffffff;
-  color: #0f172a;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--ac-cizgi-guclu);
+  background: var(--ac-kutu-2);
+  color: var(--ac-metin);
+  font: inherit;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
   text-decoration: none;
   cursor: pointer;
-  box-sizing: border-box;
-  transition: background 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+  transition: border-color 0.2s, background-color 0.2s, transform 0.12s;
 }
 
-.google-login-btn:hover {
-  background: #f1f5f9;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+.ac-auth-root .ac-google-btn:hover {
+  border-color: var(--r);
+  background: color-mix(in srgb, var(--r) 8%, var(--ac-kutu-2));
 }
 
-.google-login-btn:active {
+.ac-auth-root .ac-google-btn:active {
   transform: translateY(1px);
 }
 
-.google-login-icon {
+.ac-auth-root .google-login-icon {
   flex-shrink: 0;
 }
 
-.auth-gate-note {
-  margin: 2px 0 0;
-  font-size: 12px;
+.ac-auth-root .ac-form-not {
+  margin: 0;
+  font-size: 13px;
   line-height: 1.5;
-  color: var(--text-muted);
-  text-align: center;
+  color: var(--ac-soluk);
 }
 
-.auth-gate-status-pill {
+/* Pending / Rejected kart içi öğeleri */
+.ac-auth-root .auth-gate-status-pill {
   align-self: flex-start;
   font-size: 12px;
   padding: 5px 10px;
 }
 
-.auth-gate-user-box {
+.ac-auth-root[data-tema="acik"] .pill-amber {
+  color: #92400e;
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(217, 119, 6, 0.35);
+}
+
+.ac-auth-root[data-tema="acik"] .pill-rose {
+  color: #b91c1c;
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(220, 38, 38, 0.32);
+}
+
+.ac-auth-root .auth-gate-user-box {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 12px;
-  border-radius: 10px;
-  background: #141e2e;
-  border: 1px solid #223047;
+  border-radius: 12px;
+  background: var(--ac-kutu-2);
+  border: 1px solid var(--ac-cizgi);
 }
 
-.auth-gate-avatar {
+.ac-auth-root .auth-gate-avatar {
   width: 40px;
   height: 40px;
   border-radius: 50%;
   object-fit: cover;
   flex-shrink: 0;
-  border: 1px solid #334155;
+  border: 1px solid var(--ac-cizgi-guclu);
 }
 
-.auth-gate-avatar-fallback {
-  background: #1e293b;
-  color: var(--text-primary);
+.ac-auth-root .auth-gate-avatar-fallback {
+  background: color-mix(in srgb, var(--r) 16%, var(--ac-kutu));
+  color: var(--r);
   font-weight: 700;
   font-size: 15px;
   display: inline-flex;
@@ -4733,46 +5115,210 @@ th.num, td.num {
   justify-content: center;
 }
 
-.auth-gate-user-meta {
+.ac-auth-root .auth-gate-user-meta {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
 }
 
-.auth-gate-user-name {
+.ac-auth-root .auth-gate-user-name {
   font-size: 14px;
-  color: var(--text-primary);
+  color: var(--ac-metin);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.auth-gate-user-email {
+.ac-auth-root .auth-gate-user-email {
   font-size: 12px;
-  color: var(--text-secondary);
+  color: var(--ac-soluk);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.auth-gate-desc {
+.ac-auth-root .auth-gate-desc {
   margin: 0;
   font-size: 13.5px;
   line-height: 1.55;
-  color: var(--text-secondary);
+  color: var(--ac-soluk);
 }
 
-.auth-gate-actions {
+.ac-auth-root .auth-gate-actions {
   display: flex;
   gap: 10px;
   margin-top: 4px;
 }
 
-.auth-gate-action-btn {
+.ac-auth-root .auth-gate-action-btn {
   flex: 1 1 0;
-  min-height: 44px;
+  min-height: 46px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  transition: filter 0.15s, border-color 0.2s, background-color 0.2s;
+}
+
+.ac-auth-root .ac-btn-birincil {
+  border: 0;
+  background: var(--r);
+  color: var(--r-ust);
+  box-shadow: 0 12px 26px -14px var(--r);
+}
+
+.ac-auth-root .ac-btn-birincil:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.ac-auth-root .ac-btn-ikincil {
+  border: 1px solid var(--ac-cizgi-guclu);
+  background: var(--ac-kutu-2);
+  color: var(--ac-metin);
+}
+
+.ac-auth-root .ac-btn-ikincil:hover:not(:disabled) {
+  border-color: var(--ac-soluk);
+}
+
+.ac-auth-root .auth-gate-action-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Sağ sütun alt not ve AppCook marka kilidi */
+.ac-auth-root .ac-not {
+  margin: 0;
+  color: var(--ac-cok-soluk);
+  font-size: 13px;
+  text-align: center;
+  max-width: 440px;
+  line-height: 1.45;
+}
+
+.ac-auth-root .ac-appcook {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px;
+  border-radius: 8px;
+  color: var(--ac-metin);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-decoration: none;
+  opacity: 0.9;
+  transition: opacity 0.2s;
+}
+
+.ac-auth-root .ac-appcook:hover {
+  opacity: 1;
+}
+
+.ac-auth-root .ac-appcook-isaret {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+
+.ac-auth-root .ac-appcook-app {
+  font-weight: 500;
+}
+
+@keyframes ac-belir {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.99);
+  }
+}
+
+@keyframes ac-ks-yuksel {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@media (max-width: 1180px) {
+  .ac-auth-root .ac-ana {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .ac-auth-root .ac-vitrin {
+    min-height: 160px;
+    order: -1;
+  }
+}
+
+@media (max-width: 900px) {
+  .ac-auth-root .ac-sahne {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ac-auth-root .ac-sag {
+    order: -1;
+    justify-content: flex-start;
+    padding: calc(24px + var(--ac-guvenli-ust)) max(16px, var(--ac-guvenli-sag)) 20px
+      max(16px, var(--ac-guvenli-sol));
+  }
+
+  .ac-auth-root .ac-mobil-marka {
+    display: inline-flex;
+  }
+
+  .ac-auth-root .ac-sol {
+    padding: 0 max(16px, var(--ac-guvenli-sag)) calc(28px + var(--ac-guvenli-alt))
+      max(16px, var(--ac-guvenli-sol));
+  }
+
+  .ac-auth-root .ac-sol > .ac-marka {
+    display: none;
+  }
+
+  .ac-auth-root .ac-bento {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+
+  .ac-auth-root .ac-form {
+    padding: 24px 20px;
+    border-radius: 20px;
+  }
+
+  .ac-auth-root .ac-ust-sag {
+    top: calc(14px + var(--ac-guvenli-ust));
+    inset-inline-end: max(14px, var(--ac-guvenli-sag));
+  }
+
+  .ac-auth-root .ac-tema-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .ac-auth-root .ac-google-btn {
+    min-height: 48px;
+  }
+
+  .ac-auth-root .auth-gate-actions {
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ac-auth-root *,
+  .ac-auth-root *::before,
+  .ac-auth-root *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 /* Üst Çubuk: Kullanıcı Rozeti & Yönetici Butonu */
@@ -5075,15 +5621,6 @@ th.num, td.num {
 }
 
 @media (max-width: 767px) {
-  .auth-gate-card {
-    padding: 22px 18px;
-    border-radius: 12px;
-  }
-
-  .auth-gate-actions {
-    flex-direction: column;
-  }
-
   .user-pill {
     flex: 1 1 auto;
     max-width: 100%;
