@@ -11,6 +11,7 @@ interface TopBarProps {
   onRunAiTurn: () => void;
   onToggleAutoTrade: () => void;
   onOpenSettings: () => void;
+  onOpenAssistant?: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -22,6 +23,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onRunAiTurn,
   onToggleAutoTrade,
   onOpenSettings,
+  onOpenAssistant,
 }) => {
   const [utcNow, setUtcNow] = useState<string>(() => formatUtcTime());
 
@@ -65,6 +67,16 @@ export const TopBar: React.FC<TopBarProps> = ({
           <span className="pill pill-amber mono" aria-label="Canlı USD TRY Kuru">
             USD/TRY {usdTryRate.toFixed(2)}
           </span>
+        )}
+        {onOpenAssistant && (
+          <button
+            type="button"
+            className="btn btn-assistant"
+            onClick={onOpenAssistant}
+            aria-label="Portföy ve Piyasa Asistanı"
+          >
+            ✨ Asistan
+          </button>
         )}
         <button
           type="button"

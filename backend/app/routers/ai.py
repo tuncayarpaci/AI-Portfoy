@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Body, Query, Request
 
 from app.schemas import (
+    AIAskRequest,
     AIConfigUpdateRequest,
     AIRunRequest,
     LLMModelsRequest,
@@ -91,4 +92,26 @@ async def list_llm_models(
     return await request.app.state.ai_manager.fetch_llm_models(
         provider=body.provider,
         api_key=body.api_key,
+    )
+
+
+@router.post("/ask")
+async def ask_portfolio_assistant(
+    body: AIAskRequest,
+    request: Request,
+) -> dict[str, Any]:
+    real_ip = (request.headers.get("x-real-ip") or "").strip()
+    forwarded = request.headers.get("x-forwarded-for") or ""
+    xff_parts = [part.strip() for part in forwarded.split(",") if part.strip()]
+    if real_ip:
+        client_key = real_ip
+    elif xff_parts:
+        client_key = xff_parts[-1]
+    elif request.client and request.client.host:
+        client_key = request.client.host
+    else:
+        client_key = "global"
+    return await request.app.state.ai_manager.ask_question(
+        question=body.question,
+        client_key=client_key,
     )

@@ -283,10 +283,11 @@ async def call_gemini(
     timeout_sec: float = 20.0,
     json_mode: bool = True,
     max_output_tokens: int = 1500,
+    temperature: float = 0.2,
 ) -> LLMCallResult:
     url = GEMINI_URL_TEMPLATE.format(model=model)
     gen_config: dict[str, Any] = {
-        "temperature": 0.2,
+        "temperature": temperature,
         "maxOutputTokens": max_output_tokens,
     }
     m_lower = model.lower()
@@ -358,11 +359,12 @@ async def call_anthropic(
     user_prompt: str,
     timeout_sec: float = 20.0,
     max_tokens: int = 800,
+    temperature: float = 0.2,
 ) -> LLMCallResult:
     payload: dict[str, Any] = {
         "model": model,
         "max_tokens": max_tokens,
-        "temperature": 0.2,
+        "temperature": temperature,
         "system": system_prompt,
         "messages": [
             {"role": "user", "content": user_prompt},
@@ -423,6 +425,7 @@ async def call_openai_compatible(
     timeout_sec: float = 20.0,
     json_mode: bool = True,
     max_tokens: int = 750,
+    temperature: float = 0.2,
 ) -> LLMCallResult:
     pid = provider.strip().lower()
     url = OPENAI_COMPAT_URLS.get(pid)
@@ -447,7 +450,7 @@ async def call_openai_compatible(
         payload["max_tokens"] = max(max_tokens, 1200) if omit_temp else max_tokens
 
     if not omit_temp:
-        payload["temperature"] = 0.2
+        payload["temperature"] = temperature
 
     # OpenRouter and reasoning models may reject response_format=json_object
     if json_mode and not omit_temp and pid != "openrouter":
@@ -528,6 +531,7 @@ async def _dispatch_provider_call(
     timeout_sec: float,
     json_mode: bool = True,
     max_tokens: int = 750,
+    temperature: float = 0.2,
 ) -> LLMCallResult:
     pid = (provider or "gemini").strip().lower()
     if pid == "gemini":
@@ -539,6 +543,7 @@ async def _dispatch_provider_call(
             timeout_sec=timeout_sec,
             json_mode=json_mode,
             max_output_tokens=max_tokens,
+            temperature=temperature,
         )
     if pid == "anthropic":
         return await call_anthropic(
@@ -548,6 +553,7 @@ async def _dispatch_provider_call(
             user_prompt=user_prompt,
             timeout_sec=timeout_sec,
             max_tokens=max(max_tokens, 64),
+            temperature=temperature,
         )
     if pid in OPENAI_COMPAT_URLS:
         return await call_openai_compatible(
@@ -559,8 +565,46 @@ async def _dispatch_provider_call(
             timeout_sec=timeout_sec,
             json_mode=json_mode,
             max_tokens=max_tokens,
+            temperature=temperature,
         )
     raise LLMClientError(f"Desteklenmeyen LLM sağlayıcısı: {pid}")
+
+
+async def request_llm_text(
+    *,
+    settings: Settings,
+    system_prompt: str,
+    user_prompt: str,
+    max_tokens: int = 750,
+    temperature: float = 0.25,
+    timeout_sec: float | None = None,
+    provider_override: str | None = None,
+    model_override: str | None = None,
+    api_key_override: str | None = None,
+) -> LLMCallResult:
+    """Request a plain-text Turkish analysis from the configured LLM provider."""
+    provider = (provider_override or settings.llm_provider or "gemini").strip().lower()
+    if not is_supported_provider(provider):
+        raise LLMClientError(f"Desteklenmeyen LLM sağlayıcısı: {provider}")
+
+    api_key = (api_key_override if api_key_override is not None else settings.llm_api_key or "").strip()
+    if not api_key:
+        raise LLMClientError("LLM API anahtarı tanımlı değil")
+
+    model = (model_override or settings.llm_model or "").strip() or get_default_model(provider)
+    eff_timeout = min(20.0, max(2.0, float(timeout_sec if timeout_sec is not None else settings.llm_timeout_sec)))
+
+    return await _dispatch_provider_call(
+        provider=provider,
+        api_key=api_key,
+        model=model,
+        system_prompt=system_prompt,
+        user_prompt=user_prompt,
+        timeout_sec=eff_timeout,
+        json_mode=False,
+        max_tokens=max_tokens,
+        temperature=temperature,
+    )
 
 
 async def request_llm_decision(

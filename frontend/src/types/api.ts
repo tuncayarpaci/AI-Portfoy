@@ -572,3 +572,45 @@ export interface MacroSummaryResponse {
   updated_at: string | null;
   stale: boolean;
 }
+
+export type DiscoverCategory = 'all' | 'tefas_top' | 'bist_value';
+
+export interface DiscoverItem {
+  symbol: string;
+  display_name: string;
+  market: 'TEFAS' | 'BIST' | string;
+  market_hint: MarketHint;
+  currency: 'TRY' | 'USD' | string;
+  price_local: number | null;
+  change_pct: number | null;
+  pe_ratio: number | null;
+  pb_ratio: number | null;
+  roe_pct: number | null;
+  return_1m_pct: number | null;
+  return_3m_pct: number | null;
+  return_1y_pct: number | null;
+  in_watchlist: boolean;
+  reason_tr: string;
+}
+
+export interface DiscoverResponse {
+  category: DiscoverCategory;
+  count: number;
+  cached: boolean;
+  updated_at: string | null;
+  items: DiscoverItem[];
+}
+
+export interface AIAskContextSummary {
+  positions_count: number;
+  kap_count: number;
+  tufe_yoy_pct: number | null;
+}
+
+export interface AIAskResponse {
+  answer_tr: string;
+  engine_mode: 'LLM' | 'BUILTIN' | 'BUILTIN_FALLBACK' | string;
+  model_name: string | null;
+  latency_ms: number;
+  context_summary: AIAskContextSummary;
+}

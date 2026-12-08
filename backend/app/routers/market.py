@@ -7,9 +7,10 @@ import time
 from typing import Any
 
 import orjson
-from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Query, Request, WebSocket, WebSocketDisconnect
 
 from app.errors import AppError
+from app.market.fundamentals_feed import VALID_DISCOVER_CATEGORIES
 from app.market.store import OPTION_SYMBOLS, current_window_bounds
 from app.quant.pricing import build_symbol_market_view
 from app.routers.duel import compute_duel_leader
@@ -193,6 +194,32 @@ async def market_macro(request: Request) -> dict[str, Any]:
         "updated_at": data.get("updated_at"),
         "stale": bool(data.get("is_stale", False)),
     }
+
+
+@router.get("/api/market/discover")
+async def market_discover(
+    request: Request,
+    category: str = Query(default="all"),
+) -> dict[str, Any]:
+    cat = (category or "all").strip().lower()
+    if cat not in VALID_DISCOVER_CATEGORIES:
+        raise AppError(
+            "Geçersiz keşif kategorisi. Geçerli değerler: all, tefas_top, bist_value",
+            status_code=400,
+            code="INVALID_CATEGORY",
+        )
+
+    svc = getattr(request.app.state, "fundamentals_service", None)
+    if svc is None:
+        return {
+            "category": cat,
+            "count": 0,
+            "cached": False,
+            "updated_at": None,
+            "items": [],
+        }
+
+    return await svc.get_discover_list(category=cat)
 
 
 @router.websocket("/ws/market")

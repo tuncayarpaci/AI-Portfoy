@@ -10,6 +10,7 @@ import type {
 import { formatPct, formatTry, formatUsd } from '../utils/format';
 import { AssetDetailDrawer, type AssetDetailContext } from './AssetDetailDrawer';
 import { AssetTooltip } from './AssetTooltip';
+import { DiscoverPanel } from './DiscoverPanel';
 import { SpotOrderModal, type SpotOrderTarget } from './SpotOrderModal';
 import { SvgSparkline } from './SvgSparkline';
 
@@ -365,6 +366,25 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
         </article>
         </div>
       )}
+
+      {/* Keşfet (TEFAS & BIST) — Varsayılan kapalı kompakt panel */}
+      <DiscoverPanel
+        onAddedSymbol={(symbol, displayName) => {
+          onTradeSuccess(`${symbol} (${displayName}) izleme listesine eklendi`);
+          void loadWatchlist();
+        }}
+        onError={onTradeError}
+        onOpenDetail={(item) =>
+          setDetailAsset({
+            symbol: item.symbol,
+            displayName: item.display_name,
+            assetType: item.market.toUpperCase() === 'TEFAS' ? 'TEFAS_FUND' : 'BIST_STOCK',
+            currency: item.currency === 'USD' ? 'USD' : 'TRY',
+            priceLocal: item.price_local ?? undefined,
+            changePct: item.change_pct ?? undefined,
+          })
+        }
+      />
 
       {/* Çoklu Varlık Piyasa İzleme Tablosu */}
       <div className="panel-card">
