@@ -2,7 +2,68 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiClient, ApiError } from '../api/client';
 import { AssetDetailDrawer } from '../components/AssetDetailDrawer';
-import type { AssetFundamentalsResponse } from '../types/api';
+import type { AssetFundamentalsResponse, TechnicalSummaryResponse } from '../types/api';
+
+const mockEmptyTechnical: TechnicalSummaryResponse = {
+  symbol: 'THYAO.IS',
+  timeframe: '1d',
+  overall: { signal: 'NEUTRAL', label_tr: 'Nötr', buy: 0, sell: 0, neutral: 0 },
+  moving_averages: {
+    items: [],
+    summary: { signal: 'NEUTRAL', buy: 0, sell: 0, neutral: 0 },
+  },
+  indicators: {
+    items: [],
+    summary: { signal: 'NEUTRAL', buy: 0, sell: 0, neutral: 0 },
+  },
+  pivots: null,
+  timeframe_badges: { '15m': null, '1h': null, '1d': null, '1w': null },
+  updated_at: null,
+  stale: false,
+  insufficient_data: true,
+};
+
+const mockStrongBuyTechnical1d: TechnicalSummaryResponse = {
+  symbol: 'THYAO.IS',
+  timeframe: '1d',
+  overall: { signal: 'STRONG_BUY', label_tr: 'Güçlü Al', buy: 10, sell: 1, neutral: 1 },
+  moving_averages: {
+    items: [],
+    summary: { signal: 'STRONG_BUY', buy: 8, sell: 0, neutral: 0 },
+  },
+  indicators: {
+    items: [
+      { name: 'RSI(14)', value: 62.4, signal: 'BUY' },
+      { name: 'MACD(12,26)', value: 4.15, signal: 'BUY' },
+      { name: 'STOCH(14,3)', value: 74.2, signal: 'NEUTRAL' },
+    ],
+    summary: { signal: 'BUY', buy: 2, sell: 1, neutral: 1 },
+  },
+  pivots: {
+    s2: 302.1,
+    s1: 310.4,
+    pivot: 316.2,
+    r1: 324.5,
+    r2: 330.8,
+  },
+  timeframe_badges: { '15m': 'BUY', '1h': 'STRONG_BUY', '1d': 'STRONG_BUY', '1w': 'BUY' },
+  updated_at: '2026-12-08T10:00:00Z',
+  stale: false,
+  insufficient_data: false,
+};
+
+const mockWeeklyTechnical1w: TechnicalSummaryResponse = {
+  ...mockStrongBuyTechnical1d,
+  timeframe: '1w',
+  overall: { signal: 'BUY', label_tr: 'Al', buy: 7, sell: 3, neutral: 2 },
+  pivots: {
+    s2: 280.0,
+    s1: 295.0,
+    pivot: 312.0,
+    r1: 332.0,
+    r2: 350.0,
+  },
+};
 
 const mockBistResponse: AssetFundamentalsResponse = {
   symbol: 'THYAO.IS',
@@ -76,6 +137,7 @@ const mockCryptoResponse: AssetFundamentalsResponse = {
 describe('AssetDetailDrawer', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(apiClient, 'getTechnicalSummary').mockResolvedValue(mockEmptyTechnical);
   });
 
   it('renders BIST ratios, KAP disclosures with safe links, stale badge and triggers trade CTA', async () => {
@@ -217,5 +279,74 @@ describe('AssetDetailDrawer', () => {
 
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders day/52W range bars, analyst target card, and switches technical summary 1G -> 1H', async () => {
+    vi.spyOn(apiClient, 'getAssetFundamentals').mockResolvedValue({
+      ...mockBistResponse,
+      day_low: 312.0,
+      day_high: 322.0,
+      week_52_low: 240.0,
+      week_52_high: 340.0,
+      target_mean_price: 425.0,
+      target_upside_pct: 33.4,
+      analyst_consensus: 'STRONG_BUY',
+      analyst_count: 14,
+    });
+    const techSpy = vi
+      .spyOn(apiClient, 'getTechnicalSummary')
+      .mockImplementation(async (_sym, tf) =>
+        tf === '1w' ? mockWeeklyTechnical1w : mockStrongBuyTechnical1d,
+      );
+
+    render(
+      <AssetDetailDrawer
+        asset={{
+          symbol: 'THYAO.IS',
+          displayName: 'Türk Hava Yolları',
+          assetType: 'BIST_STOCK',
+          currency: 'TRY',
+          priceLocal: 318.5,
+          priceUsd: 8.95,
+          changePct: 2.18,
+        }}
+        onClose={vi.fn()}
+        onOpenTrade={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('week52-range-bar')).toBeInTheDocument();
+    });
+
+    // Gün içi & 52H aralık çubukları
+    expect(screen.getByTestId('day-range-bar')).toHaveTextContent('₺312.00');
+    expect(screen.getByTestId('week52-range-bar')).toHaveTextContent('₺240.00');
+    expect(screen.getByTestId('week52-range-bar')).toHaveTextContent('₺340.00');
+
+    // Analist hedef fiyatı ve konsensüs kartı
+    const analystCard = screen.getByTestId('analyst-card');
+    expect(analystCard).toHaveTextContent('₺425.00');
+    expect(analystCard).toHaveTextContent('+33.4%');
+    expect(analystCard).toHaveTextContent('Güçlü Al');
+    expect(analystCard).toHaveTextContent('14 analist');
+
+    // Teknik özet (1G): Güçlü Al, RSI, Pivotlar
+    expect(screen.getByTestId('tech-overall-badge')).toHaveTextContent('Güçlü Al');
+    expect(screen.getByText('RSI(14)')).toBeInTheDocument();
+    expect(screen.getByText('62.40')).toBeInTheDocument();
+    const pivots = screen.getByTestId('tech-pivot-grid');
+    expect(pivots).toHaveTextContent('302.10');
+    expect(pivots).toHaveTextContent('316.20');
+    expect(pivots).toHaveTextContent('330.80');
+    expect(techSpy).toHaveBeenCalledWith('THYAO.IS', '1d');
+
+    // 1G -> 1H geçişi
+    fireEvent.click(screen.getByRole('tab', { name: '1H' }));
+    await waitFor(() => {
+      expect(techSpy).toHaveBeenCalledWith('THYAO.IS', '1w');
+      expect(screen.getByTestId('tech-overall-badge')).toHaveTextContent('Al');
+    });
+    expect(screen.getByTestId('tech-pivot-grid')).toHaveTextContent('312.00');
   });
 });

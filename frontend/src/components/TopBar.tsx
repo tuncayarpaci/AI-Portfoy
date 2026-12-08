@@ -8,10 +8,12 @@ interface TopBarProps {
   autoTradeEnabled: boolean;
   autoTradeBusy: boolean;
   aiRunBusy: boolean;
+  triggeredAlertsCount?: number;
   onRunAiTurn: () => void;
   onToggleAutoTrade: () => void;
   onOpenSettings: () => void;
   onOpenAssistant?: () => void;
+  onOpenAlerts?: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -20,10 +22,12 @@ export const TopBar: React.FC<TopBarProps> = ({
   autoTradeEnabled,
   autoTradeBusy,
   aiRunBusy,
+  triggeredAlertsCount = 0,
   onRunAiTurn,
   onToggleAutoTrade,
   onOpenSettings,
   onOpenAssistant,
+  onOpenAlerts,
 }) => {
   const [utcNow, setUtcNow] = useState<string>(() => formatUtcTime());
 
@@ -67,6 +71,23 @@ export const TopBar: React.FC<TopBarProps> = ({
           <span className="pill pill-amber mono" aria-label="Canlı USD TRY Kuru">
             USD/TRY {usdTryRate.toFixed(2)}
           </span>
+        )}
+        {onOpenAlerts && (
+          <button
+            type="button"
+            className="btn btn-alerts"
+            onClick={onOpenAlerts}
+            aria-label="Fiyat ve Teknik Alarmlar"
+            title="Fiyat ve Teknik Alarmlar"
+            data-testid="topbar-alerts-btn"
+          >
+            <span aria-hidden="true">🔔</span>
+            {triggeredAlertsCount > 0 && (
+              <span className="alert-badge-dot mono" data-testid="topbar-alerts-badge">
+                {triggeredAlertsCount > 99 ? '99+' : triggeredAlertsCount}
+              </span>
+            )}
+          </button>
         )}
         {onOpenAssistant && (
           <button

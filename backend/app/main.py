@@ -18,14 +18,16 @@ from app.errors import AppError
 from app.market.binance_ws import BinanceMarketClient
 from app.market.fundamentals_feed import FundamentalsService
 from app.market.store import MarketStore
+from app.market.technical_feed import TechnicalFeedService
 from app.market.tefas_feed import TefasFeedClient
 from app.market.yahoo_feed import YahooFeedClient
+from app.portfolio.alerts import AlertService
 from app.portfolio.interest import InterestService
 from app.portfolio.spot import SpotService
 from app.portfolio.summary import PortfolioSummaryService
 from app.quant.backtest import BacktestService
 from app.quant.engine import OptionsEngine
-from app.routers import ai, backtest, duel, health, interest, market, options, portfolio, spot
+from app.routers import ai, alerts, backtest, duel, health, interest, market, options, portfolio, spot
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +53,22 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         binance_client = BinanceMarketClient(settings, market_store)
         yahoo_feed = YahooFeedClient(settings, db)
         tefas_feed = TefasFeedClient(settings, db)
-        fundamentals_service = FundamentalsService(settings, db, tefas_feed=tefas_feed)
+        fundamentals_service = FundamentalsService(
+            settings,
+            db,
+            tefas_feed=tefas_feed,
+            yahoo_feed=yahoo_feed,
+            market_store=market_store,
+        )
+        technical_service = TechnicalFeedService(settings, db)
+        alert_service = AlertService(
+            settings,
+            db,
+            market_store,
+            yahoo_feed,
+            technical_service,
+            tefas_feed=tefas_feed,
+        )
         options_engine = OptionsEngine(db, market_store)
         spot_service = SpotService(db, market_store, yahoo_feed, tefas=tefas_feed)
         interest_service = InterestService(db, market_store)
@@ -72,6 +89,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         app.state.yahoo_feed = yahoo_feed
         app.state.tefas_feed = tefas_feed
         app.state.fundamentals_service = fundamentals_service
+        app.state.technical_service = technical_service
+        app.state.alert_service = alert_service
         app.state.options_engine = options_engine
         app.state.spot_service = spot_service
         app.state.interest_service = interest_service
@@ -87,6 +106,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             options_engine.start()
             summary_service.start()
             interest_service.start()
+            alert_service.start()
             ai_manager.start()
 
         try:
@@ -94,6 +114,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         finally:
             if settings.enable_live_feeds:
                 await ai_manager.stop()
+                await alert_service.stop()
                 await interest_service.stop()
                 await summary_service.stop()
                 await options_engine.stop()
@@ -138,6 +159,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(market.router)
+    app.include_router(alerts.router)
     app.include_router(portfolio.router)
     app.include_router(duel.router)
     app.include_router(ai.router)

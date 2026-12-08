@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiClient, ApiError } from '../api/client';
-import type { DiscoverCategory, DiscoverItem } from '../types/api';
+import type { DiscoverCategory, DiscoverItem, DiscoverStrategyCard } from '../types/api';
 import { formatPct, formatTry, formatUsd } from '../utils/format';
 
 export interface DiscoverPanelProps {
@@ -13,8 +13,17 @@ export interface DiscoverPanelProps {
 const DISCOVER_TABS: Array<{ id: DiscoverCategory; label: string }> = [
   { id: 'tefas_top', label: 'TEFAS En İyi' },
   { id: 'bist_value', label: 'BIST Düşük F/K' },
+  { id: 'momentum', label: 'Momentum' },
+  { id: 'near_52w_low', label: '52H Fırsat' },
   { id: 'all', label: 'Tümü' },
 ];
+
+function getRiskBadgeClass(riskLevel: string): string {
+  const norm = riskLevel.trim().toLowerCase();
+  if (norm === 'düşük' || norm === 'dusuk') return 'pill-live';
+  if (norm === 'yüksek' || norm === 'yuksek') return 'pill-rose';
+  return 'pill-amber';
+}
 
 function formatMetricPct(val: number | null | undefined, signed = true): string {
   if (typeof val !== 'number' || !Number.isFinite(val)) return '—';
@@ -35,6 +44,7 @@ export const DiscoverPanel: React.FC<DiscoverPanelProps> = ({
   const [open, setOpen] = useState(defaultOpen);
   const [category, setCategory] = useState<DiscoverCategory>('tefas_top');
   const [items, setItems] = useState<DiscoverItem[]>([]);
+  const [strategies, setStrategies] = useState<DiscoverStrategyCard[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [addingSymbol, setAddingSymbol] = useState<string | null>(null);
@@ -55,6 +65,9 @@ export const DiscoverPanel: React.FC<DiscoverPanelProps> = ({
       .then((res) => {
         if (!cancelled) {
           setItems(Array.isArray(res.items) ? res.items : []);
+          if (Array.isArray(res.strategies)) {
+            setStrategies(res.strategies);
+          }
         }
       })
       .catch((err: unknown) => {
@@ -113,6 +126,43 @@ export const DiscoverPanel: React.FC<DiscoverPanelProps> = ({
 
       {open && (
         <div className="discover-body">
+          {strategies.length > 0 && (
+            <div
+              className="strategy-cards-grid"
+              role="group"
+              aria-label="Hazır Strateji Kartları"
+              data-testid="strategy-cards-grid"
+            >
+              {strategies.map((st) => {
+                const isActive = category === st.id;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    className={`strategy-card ${isActive ? 'active' : ''}`}
+                    aria-pressed={isActive}
+                    data-testid={`strategy-card-${st.id}`}
+                    onClick={() => setCategory(st.id)}
+                  >
+                    <div className="strategy-card-head">
+                      <strong className="strategy-card-title">{st.title_tr}</strong>
+                      <span className={`pill ${getRiskBadgeClass(st.risk_level)}`}>
+                        {st.risk_level}
+                      </span>
+                    </div>
+                    <span className="strategy-card-sub">{st.subtitle_tr}</span>
+                    <div className="strategy-card-foot mono">
+                      <span className="strategy-card-count">{st.count} varlık</span>
+                      <span className="strategy-card-cta">
+                        {isActive ? 'Seçili ✓' : 'Filtrele →'}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           <div className="discover-tabs" role="tablist" aria-label="Keşif kategorileri">
             {DISCOVER_TABS.map((tab) => (
               <button

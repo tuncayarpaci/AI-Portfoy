@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiClient, ApiError } from '../api/client';
-import type { MarketTick, PositionItem, SpotWatchlistResponse } from '../types/api';
+import type {
+  MarketTick,
+  PositionItem,
+  SpotWatchlistResponse,
+  TechnicalSummaryResponse,
+} from '../types/api';
 import { formatTry, formatUsd } from '../utils/format';
 
 export interface MobileQuickTradeSheetProps {
@@ -147,6 +152,21 @@ function buildAssetOptions(
   return list;
 }
 
+function getQuickTechClass(signal?: string | null): string {
+  switch ((signal ?? '').toUpperCase()) {
+    case 'STRONG_BUY':
+      return 'tech-sig-strong-buy';
+    case 'BUY':
+      return 'tech-sig-buy';
+    case 'STRONG_SELL':
+      return 'tech-sig-strong-sell';
+    case 'SELL':
+      return 'tech-sig-sell';
+    default:
+      return 'tech-sig-neutral';
+  }
+}
+
 export const MobileQuickTradeSheet: React.FC<MobileQuickTradeSheetProps> = ({
   open,
   initialSymbol = 'BTCUSDT',
@@ -165,6 +185,7 @@ export const MobileQuickTradeSheet: React.FC<MobileQuickTradeSheetProps> = ({
   const [sellAll, setSellAll] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [techSummary, setTechSummary] = useState<TechnicalSummaryResponse | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -211,6 +232,28 @@ export const MobileQuickTradeSheet: React.FC<MobileQuickTradeSheetProps> = ({
       assetOptions[0]
     );
   }, [assetOptions, selectedSymbol]);
+
+  useEffect(() => {
+    if (!open || !selectedAsset?.symbol) {
+      setTechSummary(null);
+      return;
+    }
+    let cancelled = false;
+    setTechSummary(null);
+    apiClient
+      .getTechnicalSummary(selectedAsset.symbol, '1d')
+      .then((res) => {
+        if (!cancelled && res && !res.insufficient_data && res.overall?.label_tr) {
+          setTechSummary(res);
+        }
+      })
+      .catch(() => {
+        // Non-blocking: teknik özet yüklenemezse gizli kalır
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, selectedAsset?.symbol]);
 
   const heldQuantity = useMemo(() => {
     const pos = openPositions.find(
@@ -330,6 +373,16 @@ export const MobileQuickTradeSheet: React.FC<MobileQuickTradeSheetProps> = ({
                 </>
               )}
             </div>
+            {techSummary && !techSummary.insufficient_data && techSummary.overall?.label_tr && (
+              <div style={{ marginTop: 6 }}>
+                <span
+                  className={`tech-mini-badge ${getQuickTechClass(techSummary.overall.signal)}`}
+                  data-testid="quick-trade-tech-badge"
+                >
+                  Teknik (1G): {techSummary.overall.label_tr}
+                </span>
+              </div>
+            )}
           </div>
           <button
             type="button"

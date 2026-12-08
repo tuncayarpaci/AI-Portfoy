@@ -21,6 +21,7 @@ interface SpotMarketTabProps {
   spotFeePct: number;
   onTradeSuccess: (message: string) => void;
   onTradeError: (message: string) => void;
+  onCreateAlert?: (symbol: string) => void;
 }
 
 type MarketFilter =
@@ -83,6 +84,7 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
   spotFeePct,
   onTradeSuccess,
   onTradeError,
+  onCreateAlert,
 }) => {
   const [watchlist, setWatchlist] = useState<SpotWatchlistResponse | null>(null);
   const [marketFilter, setMarketFilter] = useState<MarketFilter>('all');
@@ -148,6 +150,19 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
       ? stocks
       : stocks.filter((s) => resolveStockCategory(s) === marketFilter);
   const showGoldCards = marketFilter === 'all' || marketFilter === 'GOLD_COMMODITY';
+
+  const moversSource = filteredStocks.filter(
+    (s) => typeof s.change_pct === 'number' && Number.isFinite(s.change_pct),
+  );
+  const topGainers = [...moversSource]
+    .filter((s) => s.change_pct > 0)
+    .sort((a, b) => b.change_pct - a.change_pct)
+    .slice(0, 3);
+  const topLosers = [...moversSource]
+    .filter((s) => s.change_pct < 0)
+    .sort((a, b) => a.change_pct - b.change_pct)
+    .slice(0, 3);
+  const hasMovers = topGainers.length > 0 || topLosers.length > 0;
 
   const handleAddSymbol = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -364,6 +379,74 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
             </button>
           </div>
         </article>
+        </div>
+      )}
+
+      {/* Piyasa Hareketlileri — 0 ek API çağrısı, canlı listeden hesaplanır */}
+      {hasMovers && (
+        <div className="movers-strip" aria-label="Piyasa Hareketlileri" data-testid="movers-strip">
+          {topGainers.length > 0 && (
+            <div className="movers-group">
+              <span className="movers-heading pos">▲ En Çok Yükselenler</span>
+              <div className="movers-chips">
+                {topGainers.map((st) => (
+                  <button
+                    key={`gainer-${st.symbol}`}
+                    type="button"
+                    className="mover-chip is-up mono"
+                    onClick={() =>
+                      setDetailAsset({
+                        symbol: st.symbol,
+                        displayName: st.display_name,
+                        assetType: st.asset_type ?? resolveStockCategory(st),
+                        currency: st.currency,
+                        priceLocal: st.price_local,
+                        priceUsd: st.price_usd,
+                        changePct: st.change_pct,
+                        sparkline: st.sparkline,
+                      })
+                    }
+                  >
+                    {st.symbol}{' '}
+                    <span className="mover-pct pos">
+                      {formatPct(st.change_pct, { signed: true })}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {topLosers.length > 0 && (
+            <div className="movers-group">
+              <span className="movers-heading neg">▼ En Çok Düşenler</span>
+              <div className="movers-chips">
+                {topLosers.map((st) => (
+                  <button
+                    key={`loser-${st.symbol}`}
+                    type="button"
+                    className="mover-chip is-down mono"
+                    onClick={() =>
+                      setDetailAsset({
+                        symbol: st.symbol,
+                        displayName: st.display_name,
+                        assetType: st.asset_type ?? resolveStockCategory(st),
+                        currency: st.currency,
+                        priceLocal: st.price_local,
+                        priceUsd: st.price_usd,
+                        changePct: st.change_pct,
+                        sparkline: st.sparkline,
+                      })
+                    }
+                  >
+                    {st.symbol}{' '}
+                    <span className="mover-pct neg">
+                      {formatPct(st.change_pct, { signed: true })}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -677,6 +760,14 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
         asset={detailAsset}
         onClose={() => setDetailAsset(null)}
         onOpenTrade={handleOpenTradeFromDrawer}
+        onCreateAlert={
+          onCreateAlert
+            ? (sym) => {
+                setDetailAsset(null);
+                onCreateAlert(sym);
+              }
+            : undefined
+        }
       />
     </section>
   );

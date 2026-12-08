@@ -1,6 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { apiClient, ApiError } from '../api/client';
+import type { TechnicalSummaryResponse } from '../types/api';
 import { formatTry, formatUsd } from '../utils/format';
+
+function getOrderTechClass(signal?: string | null): string {
+  switch ((signal ?? '').toUpperCase()) {
+    case 'STRONG_BUY':
+      return 'tech-sig-strong-buy';
+    case 'BUY':
+      return 'tech-sig-buy';
+    case 'STRONG_SELL':
+      return 'tech-sig-strong-sell';
+    case 'SELL':
+      return 'tech-sig-sell';
+    default:
+      return 'tech-sig-neutral';
+  }
+}
 
 export interface SpotOrderTarget {
   symbol: string;
@@ -37,7 +53,30 @@ export const SpotOrderModal: React.FC<SpotOrderModalProps> = ({
   const [inputVal, setInputVal] = useState<string>('100');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [techSummary, setTechSummary] = useState<TechnicalSummaryResponse | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!target?.symbol) {
+      setTechSummary(null);
+      return;
+    }
+    let cancelled = false;
+    setTechSummary(null);
+    apiClient
+      .getTechnicalSummary(target.symbol, '1d')
+      .then((res) => {
+        if (!cancelled && res && !res.insufficient_data && res.overall?.label_tr) {
+          setTechSummary(res);
+        }
+      })
+      .catch(() => {
+        // Non-blocking: teknik özet yüklenemezse gizli kalır
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [target?.symbol]);
 
   useEffect(() => {
     if (!target) return;
@@ -139,6 +178,16 @@ export const SpotOrderModal: React.FC<SpotOrderModalProps> = ({
                   : formatUsd(target.priceUsd)}
               </span>
             </div>
+            {techSummary && !techSummary.insufficient_data && techSummary.overall?.label_tr && (
+              <div style={{ marginTop: 6 }}>
+                <span
+                  className={`tech-mini-badge ${getOrderTechClass(techSummary.overall.signal)}`}
+                  data-testid="spot-order-tech-badge"
+                >
+                  Teknik (1G): {techSummary.overall.label_tr}
+                </span>
+              </div>
+            )}
           </div>
           <button type="button" className="btn" onClick={onClose} aria-label="Kapat">
             ✕

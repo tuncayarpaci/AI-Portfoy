@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient, ApiError } from './api/client';
+import { AlertsDrawer } from './components/AlertsDrawer';
 import { AllocationBar } from './components/AllocationBar';
 import { BacktestTab } from './components/BacktestTab';
 import { BottomDock } from './components/BottomDock';
@@ -25,6 +26,9 @@ export const App: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsModalTab>('llm');
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [alertInitialSymbol, setAlertInitialSymbol] = useState<string>('');
+  const [triggeredAlertsCount, setTriggeredAlertsCount] = useState(0);
   const [autoTradeBusy, setAutoTradeBusy] = useState(false);
   const [aiRunBusy, setAiRunBusy] = useState(false);
   const [arenaRefreshKey, setArenaRefreshKey] = useState(0);
@@ -129,6 +133,33 @@ export const App: React.FC = () => {
     setQuickTradeOpen(true);
   }, []);
 
+  const refreshTriggeredAlerts = useCallback(async () => {
+    try {
+      const res = await apiClient.getAlerts();
+      setTriggeredAlertsCount(typeof res.triggered_count === 'number' ? res.triggered_count : 0);
+    } catch {
+      // Ağ hatasında mevcut rozet sayacını koru
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshTriggeredAlerts();
+    const id = window.setInterval(() => {
+      void refreshTriggeredAlerts();
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, [refreshTriggeredAlerts]);
+
+  const handleOpenAlerts = useCallback((symbol = '') => {
+    setAlertInitialSymbol(symbol);
+    setAlertsOpen(true);
+  }, []);
+
+  const handleCloseAlerts = useCallback(() => {
+    setAlertsOpen(false);
+    void refreshTriggeredAlerts();
+  }, [refreshTriggeredAlerts]);
+
   return (
     <div className="terminal-container" data-active-tab={activeTab}>
       <TopBar
@@ -137,10 +168,12 @@ export const App: React.FC = () => {
         autoTradeEnabled={autoTradeEnabled}
         autoTradeBusy={autoTradeBusy}
         aiRunBusy={aiRunBusy}
+        triggeredAlertsCount={triggeredAlertsCount}
         onRunAiTurn={() => void handleRunAiTurn()}
         onToggleAutoTrade={() => void handleToggleAutoTrade()}
         onOpenSettings={() => openSettingsModal('llm')}
         onOpenAssistant={() => setAssistantOpen(true)}
+        onOpenAlerts={() => handleOpenAlerts('')}
       />
 
       <div className="portfolio-overview-strip">
@@ -219,6 +252,7 @@ export const App: React.FC = () => {
             onJumpMarkets={() => setActiveTab('spot')}
             onOpenQuickTrade={handleOpenQuickTrade}
             onOpenLlmSettings={() => openSettingsModal('llm')}
+            onCreateAlert={handleOpenAlerts}
             onActionSuccess={handleSuccess}
             onActionError={handleError}
           />
@@ -232,6 +266,7 @@ export const App: React.FC = () => {
             spotFeePct={spotFeePct}
             onTradeSuccess={handleSuccess}
             onTradeError={handleError}
+            onCreateAlert={handleOpenAlerts}
           />
         )}
 
@@ -329,6 +364,15 @@ export const App: React.FC = () => {
       <PortfolioAssistantDrawer
         open={assistantOpen}
         onClose={() => setAssistantOpen(false)}
+      />
+
+      <AlertsDrawer
+        open={alertsOpen}
+        initialSymbol={alertInitialSymbol}
+        onClose={handleCloseAlerts}
+        onAlertsChanged={(triggered) => setTriggeredAlertsCount(triggered)}
+        onSuccess={(msg) => showToast(msg, 'success')}
+        onError={handleError}
       />
 
       <Toast toast={toast} />

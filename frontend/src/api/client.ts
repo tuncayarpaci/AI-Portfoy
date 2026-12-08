@@ -3,15 +3,20 @@ import type {
   AIConfig,
   AIDecisionLog,
   AIRiskProfile,
+  AlertsListResponse,
   AssetFundamentalsResponse,
   BacktestRunRequest,
   BacktestRunResponse,
   BacktestRunSummary,
+  BenchmarkId,
+  CalendarScope,
+  CreateAlertRequest,
   DiscoverCategory,
   DiscoverResponse,
   DuelEquityCurveResponse,
   DuelOverviewResponse,
   DuelTopUpResponse,
+  EconomicCalendarResponse,
   EquityCurveResponse,
   EquityPoint,
   EquityRange,
@@ -34,12 +39,15 @@ import type {
   PortfolioSettings,
   PortfolioSummary,
   PositionItem,
+  PriceAlertItem,
   QuickAllocateResponse,
   QuickAllocateTemplate,
   ResetScope,
   SpotOrderRequest,
   SpotOrderResponse,
   SpotWatchlistResponse,
+  TechnicalSummaryResponse,
+  TechnicalTimeframe,
   TradeItem,
 } from '../types/api';
 
@@ -230,10 +238,36 @@ export const apiClient = {
       `/api/market/fundamentals/${encodeURIComponent(symbol.trim().toUpperCase())}`,
     ),
 
+  getTechnicalSummary: (symbol: string, timeframe: TechnicalTimeframe = '1d') =>
+    request<TechnicalSummaryResponse>(
+      `/api/market/technical/${encodeURIComponent(symbol.trim().toUpperCase())}?timeframe=${encodeURIComponent(timeframe)}`,
+    ),
+
   getMacroSummary: () => request<MacroSummaryResponse>('/api/market/macro'),
 
   getDiscoverList: (category: DiscoverCategory = 'all') =>
     request<DiscoverResponse>(`/api/market/discover?category=${encodeURIComponent(category)}`),
+
+  getEconomicCalendar: (scope: CalendarScope = 'all') =>
+    request<EconomicCalendarResponse>(`/api/market/calendar?scope=${encodeURIComponent(scope)}`),
+
+  getAlerts: () => request<AlertsListResponse>('/api/alerts'),
+
+  createAlert: (payload: CreateAlertRequest) =>
+    request<PriceAlertItem>('/api/alerts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteAlert: (id: number) =>
+    request<{ deleted: boolean; id: number }>(`/api/alerts/${id}`, {
+      method: 'DELETE',
+    }),
+
+  acknowledgeAlert: (id: number) =>
+    request<PriceAlertItem>(`/api/alerts/${id}/ack`, {
+      method: 'POST',
+    }),
 
   getPortfolioSummary: () => request<PortfolioSummary>('/api/portfolio/summary'),
 
@@ -404,15 +438,31 @@ export const apiClient = {
     };
   },
 
-  getDuelEquityCurve: async (range: EquityRange = '7d'): Promise<DuelEquityCurveResponse> => {
-    const raw = await request<{ range?: EquityRange; user?: unknown; ai?: unknown }>(
-      `/api/duel/equity-curve?range=${encodeURIComponent(range)}`,
-    );
-    return {
+  getDuelEquityCurve: async (
+    range: EquityRange = '7d',
+    benchmark: BenchmarkId = 'NONE',
+  ): Promise<DuelEquityCurveResponse> => {
+    const bmParam =
+      benchmark && benchmark !== 'NONE' ? `&benchmark=${encodeURIComponent(benchmark)}` : '';
+    const raw = await request<{
+      range?: EquityRange;
+      user?: unknown;
+      ai?: unknown;
+      benchmark?: BenchmarkId;
+      benchmark_label?: string | null;
+      benchmark_series?: unknown;
+    }>(`/api/duel/equity-curve?range=${encodeURIComponent(range)}${bmParam}`);
+    const out: DuelEquityCurveResponse = {
       range: raw.range ?? range,
       user: normalizeEquityPoints(raw.user),
       ai: normalizeEquityPoints(raw.ai),
     };
+    if (raw.benchmark && raw.benchmark !== 'NONE') {
+      out.benchmark = raw.benchmark;
+      out.benchmark_label = raw.benchmark_label ?? null;
+      out.benchmark_series = normalizeEquityPoints(raw.benchmark_series);
+    }
+    return out;
   },
 
   quickAllocateUser: (preset: QuickAllocateTemplate) =>

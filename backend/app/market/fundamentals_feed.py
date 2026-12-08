@@ -45,6 +45,7 @@ ISYATIRIM_MALI_TABLO_URL = (
 YAHOO_QUOTE_SUMMARY_URL = (
     "https://query1.finance.yahoo.com/v10/finance/quoteSummary/{symbol}"
 )
+YAHOO_CHART_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
 KAP_DISCLOSURES_URL = "https://www.kap.org.tr/tr/api/memberDisclosureQuery"
 TCMB_TUFE_URL = (
     "https://www.tcmb.gov.tr/wps/wcm/connect/TR/TCMB+TR/Main+Menu/"
@@ -69,7 +70,10 @@ NEG_CACHE_TTL_SEC = 300.0
 CACHE_PRUNE_DAYS = 7
 DISCOVER_CACHE_TTL_SEC = 6 * 3600.0  # 6 hours
 MAX_DISCOVER_ITEMS_PER_CATEGORY = 50
-VALID_DISCOVER_CATEGORIES: frozenset[str] = frozenset({"all", "tefas_top", "bist_value"})
+VALID_DISCOVER_CATEGORIES: frozenset[str] = frozenset(
+    {"all", "tefas_top", "bist_value", "momentum", "near_52w_low"}
+)
+NEAR_52W_LOW_THRESHOLD = 0.35
 
 CURATED_TEFAS_DISCOVER: tuple[dict[str, str], ...] = (
     {"symbol": "AFT", "display_name": "Ak Portföy Yeni Teknolojiler Yabancı Hisse Fonu", "note": "ABD teknoloji ağırlıklı popüler TEFAS fonu"},
@@ -459,8 +463,47 @@ def parse_isyatirim_financials(
     return out
 
 
-def parse_yahoo_quote_summary(payload: dict[str, Any]) -> dict[str, float | None]:
-    """Parse Yahoo Finance v10 quoteSummary JSON into fundamental ratios."""
+def _normalize_analyst_consensus(raw: Any) -> str | None:
+    if not raw or not isinstance(raw, str):
+        return None
+    key = raw.strip().lower().replace(" ", "_")
+    if key in ("strong_buy", "buy"):
+        return "BUY"
+    if key in ("hold", "neutral"):
+        return "HOLD"
+    if key in ("underperform", "sell", "strong_sell"):
+        return "SELL"
+    return None
+
+
+def _safe_pos_float(val: Any, digits: int = 4) -> float | None:
+    f = _safe_float(val)
+    if f is None or f <= 0.0:
+        return None
+    return round(f, digits)
+
+
+def parse_yahoo_chart_ranges(payload: dict[str, Any]) -> dict[str, float | None]:
+    """Extract day_low, day_high, week_52_low, week_52_high from Yahoo v8 chart meta."""
+    if not isinstance(payload, dict):
+        return {}
+    chart = payload.get("chart") or {}
+    results = chart.get("result") or []
+    if not isinstance(results, list) or not results or not isinstance(results[0], dict):
+        return {}
+    meta = results[0].get("meta") or {}
+    if not isinstance(meta, dict):
+        return {}
+    return {
+        "day_low": _safe_pos_float(meta.get("regularMarketDayLow")),
+        "day_high": _safe_pos_float(meta.get("regularMarketDayHigh")),
+        "week_52_low": _safe_pos_float(meta.get("fiftyTwoWeekLow")),
+        "week_52_high": _safe_pos_float(meta.get("fiftyTwoWeekHigh")),
+    }
+
+
+def parse_yahoo_quote_summary(payload: dict[str, Any]) -> dict[str, Any]:
+    """Parse Yahoo Finance v10 quoteSummary JSON into fundamental ratios, ranges and analyst targets."""
     qs = payload.get("quoteSummary") or {}
     results = qs.get("result") or []
     if not isinstance(results, list) or not results:
@@ -482,12 +525,43 @@ def parse_yahoo_quote_summary(payload: dict[str, Any]) -> dict[str, float | None
     mcap_try = round(mcap, 2) if (mcap is not None and currency == "TRY") else None
     mcap_usd = round(mcap, 2) if (mcap is not None and currency == "USD") else None
 
+    day_low = _safe_pos_float(summary_detail.get("dayLow")) or _safe_pos_float(
+        price_block.get("regularMarketDayLow")
+    )
+    day_high = _safe_pos_float(summary_detail.get("dayHigh")) or _safe_pos_float(
+        price_block.get("regularMarketDayHigh")
+    )
+    week_52_low = _safe_pos_float(summary_detail.get("fiftyTwoWeekLow"))
+    week_52_high = _safe_pos_float(summary_detail.get("fiftyTwoWeekHigh"))
+
+    target_mean = _safe_pos_float(fin_data.get("targetMeanPrice"))
+    current_price = _safe_pos_float(fin_data.get("currentPrice")) or _safe_pos_float(
+        price_block.get("regularMarketPrice")
+    )
+    target_upside_pct: float | None = None
+    if target_mean is not None and current_price is not None and current_price > 0.0:
+        upside = ((target_mean - current_price) / current_price) * 100.0
+        if math.isfinite(upside):
+            target_upside_pct = round(upside, 2)
+
+    analyst_consensus = _normalize_analyst_consensus(fin_data.get("recommendationKey"))
+    raw_count = _safe_float(fin_data.get("numberOfAnalystOpinions"))
+    analyst_count = int(raw_count) if (raw_count is not None and raw_count > 0) else None
+
     return {
         "pe_ratio": round(pe, 2) if pe is not None else None,
         "pb_ratio": round(pb, 2) if pb is not None else None,
         "roe_pct": roe_pct,
         "market_cap_try": mcap_try,
         "market_cap_usd": mcap_usd,
+        "day_low": day_low,
+        "day_high": day_high,
+        "week_52_low": week_52_low,
+        "week_52_high": week_52_high,
+        "target_mean_price": target_mean,
+        "target_upside_pct": target_upside_pct,
+        "analyst_consensus": analyst_consensus,
+        "analyst_count": analyst_count,
     }
 
 
@@ -721,10 +795,14 @@ class FundamentalsService:
         settings: Settings,
         db: Database,
         tefas_feed: TefasFeedClient | None = None,
+        yahoo_feed: Any = None,
+        market_store: Any = None,
     ) -> None:
         self.settings = settings
         self.db = db
         self.tefas_feed = tefas_feed
+        self.yahoo_feed = yahoo_feed
+        self.market_store = market_store
 
         self._fundamentals_mem: dict[str, tuple[float, dict[str, Any]]] = {}
         self._kap_mem: dict[str, tuple[float, list[dict[str, Any]]]] = {}
@@ -1123,6 +1201,14 @@ class FundamentalsService:
             "return_1m_pct": None,
             "return_3m_pct": None,
             "return_1y_pct": None,
+            "day_low": ratios.get("day_low"),
+            "day_high": ratios.get("day_high"),
+            "week_52_low": ratios.get("week_52_low"),
+            "week_52_high": ratios.get("week_52_high"),
+            "target_mean_price": ratios.get("target_mean_price"),
+            "target_upside_pct": ratios.get("target_upside_pct"),
+            "analyst_consensus": ratios.get("analyst_consensus"),
+            "analyst_count": ratios.get("analyst_count"),
             "allocation": [],
             "source": "+".join(source_parts) or "BIST",
             "updated_at": utc_now_iso(),
@@ -1130,6 +1216,7 @@ class FundamentalsService:
         }
 
     async def _fetch_us_fundamentals(self, symbol: str) -> dict[str, Any] | None:
+        ratios: dict[str, Any] = {}
         url = YAHOO_QUOTE_SUMMARY_URL.format(symbol=url_quote(symbol, safe=""))
         try:
             status, data = await self._http_get_json(
@@ -1138,25 +1225,53 @@ class FundamentalsService:
             )
             if status == 200 and isinstance(data, dict):
                 ratios = parse_yahoo_quote_summary(data)
-                if any(v is not None for v in ratios.values()):
-                    return {
-                        "symbol": symbol,
-                        "asset_class": "US_STOCK",
-                        "pe_ratio": ratios.get("pe_ratio"),
-                        "pb_ratio": ratios.get("pb_ratio"),
-                        "roe_pct": ratios.get("roe_pct"),
-                        "market_cap_try": ratios.get("market_cap_try"),
-                        "market_cap_usd": ratios.get("market_cap_usd"),
-                        "return_1m_pct": None,
-                        "return_3m_pct": None,
-                        "return_1y_pct": None,
-                        "allocation": [],
-                        "source": "YAHOO",
-                        "updated_at": utc_now_iso(),
-                        "is_stale": False,
-                    }
         except Exception as exc:
             logger.debug("Yahoo US fundamentals failed for %s: %s", symbol, exc)
+
+        # Best-effort chart meta fallback/enrichment for 52w & intraday ranges (free chart API)
+        if any(
+            ratios.get(k) is None
+            for k in ("day_low", "day_high", "week_52_low", "week_52_high")
+        ):
+            chart_url = YAHOO_CHART_URL.format(symbol=url_quote(symbol, safe=""))
+            try:
+                c_status, c_data = await self._http_get_json(
+                    chart_url,
+                    params={"range": "1d", "interval": "1d"},
+                )
+                if c_status == 200 and isinstance(c_data, dict):
+                    ranges = parse_yahoo_chart_ranges(c_data)
+                    for k, v in ranges.items():
+                        if ratios.get(k) is None and v is not None:
+                            ratios[k] = v
+            except Exception as exc:
+                logger.debug("Yahoo chart range fallback failed for %s: %s", symbol, exc)
+
+        if any(v is not None for v in ratios.values()):
+            return {
+                "symbol": symbol,
+                "asset_class": "US_STOCK",
+                "pe_ratio": ratios.get("pe_ratio"),
+                "pb_ratio": ratios.get("pb_ratio"),
+                "roe_pct": ratios.get("roe_pct"),
+                "market_cap_try": ratios.get("market_cap_try"),
+                "market_cap_usd": ratios.get("market_cap_usd"),
+                "return_1m_pct": None,
+                "return_3m_pct": None,
+                "return_1y_pct": None,
+                "day_low": ratios.get("day_low"),
+                "day_high": ratios.get("day_high"),
+                "week_52_low": ratios.get("week_52_low"),
+                "week_52_high": ratios.get("week_52_high"),
+                "target_mean_price": ratios.get("target_mean_price"),
+                "target_upside_pct": ratios.get("target_upside_pct"),
+                "analyst_consensus": ratios.get("analyst_consensus"),
+                "analyst_count": ratios.get("analyst_count"),
+                "allocation": [],
+                "source": "YAHOO",
+                "updated_at": utc_now_iso(),
+                "is_stale": False,
+            }
         return None
 
     async def _fetch_tefas_detail(self, symbol: str) -> dict[str, Any] | None:
@@ -1802,57 +1917,404 @@ class FundamentalsService:
         items.sort(key=_bist_sort_key)
         return items[:MAX_DISCOVER_ITEMS_PER_CATEGORY]
 
-    async def get_discover_list(self, category: str = "all") -> dict[str, Any]:
-        """Return smart TEFAS / BIST discover items with 6h RAM cache and live watchlist tagging."""
-        cat = (category or "all").strip().lower()
-        if cat not in VALID_DISCOVER_CATEGORIES:
-            raise ValueError(f"Invalid discover category: {cat}")
+    @staticmethod
+    def _infer_market_tag(symbol: str, asset_type: str | None = None) -> tuple[str, str]:
+        at = (asset_type or "").upper()
+        sym = symbol.upper()
+        if at == "TEFAS_FUND":
+            return "TEFAS", "TRY"
+        if at == "BIST_STOCK" or sym.endswith(".IS"):
+            return "BIST", "TRY"
+        if at == "CRYPTO_SPOT" or sym.endswith("USDT"):
+            return "CRYPTO", "USD"
+        if at == "GOLD" or sym in ("XAUUSD", "XAUTRY_GR"):
+            return "GOLD", "TRY" if sym == "XAUTRY_GR" else "USD"
+        if at == "WORLD_STOCK":
+            return "WORLD", "USD"
+        if at == "COMMODITY":
+            return "COMMODITY", "USD"
+        return "US", "USD"
 
-        wl_map = await self._watchlist_symbol_map()
+    async def _build_momentum_discover_items(
+        self,
+        wl_map: dict[str, dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """Collect positive daily / 1M momentum leaders from in-memory & DB caches (zero extra HTTP)."""
+        db_rows = await self.db.fetchall(
+            """
+            SELECT symbol, asset_class, pe_ratio, pb_ratio, roe_pct,
+                   return_1m_pct, return_3m_pct, return_1y_pct
+            FROM fundamentals_cache
+            """
+        )
+        fund_map: dict[str, dict[str, Any]] = {
+            str(r["symbol"]).upper(): dict(r) for r in db_rows
+        }
+        for sym, (_, rec) in self._fundamentals_mem.items():
+            if isinstance(rec, dict):
+                merged = dict(fund_map.get(sym, {}))
+                merged.update({k: v for k, v in rec.items() if v is not None})
+                fund_map[sym] = merged
+
+        candidates: dict[str, dict[str, Any]] = {}
+
+        def _upsert(
+            symbol: str,
+            display_name: str,
+            asset_type: str | None,
+            currency: str | None,
+            price_local: float | None,
+            change_pct: float | None,
+        ) -> None:
+            sym = symbol.upper().strip()
+            if not sym or sym == "USDTTRY":
+                return
+            fd = fund_map.get(sym) or {}
+            wl = wl_map.get(sym) or {}
+            market_tag, default_curr = self._infer_market_tag(
+                sym, asset_type or fd.get("asset_class") or wl.get("asset_type")
+            )
+            r1m = _safe_float(fd.get("return_1m_pct"))
+            r3m = _safe_float(fd.get("return_3m_pct"))
+            r1y = _safe_float(fd.get("return_1y_pct"))
+            chg = round(float(change_pct), 2) if change_pct is not None and math.isfinite(change_pct) else None
+
+            if (chg is None or chg <= 0.0) and (r1m is None or r1m <= 0.0):
+                return
+
+            parts: list[str] = []
+            if chg is not None and chg > 0.0:
+                parts.append(f"Günlük +%{chg:.2f}")
+            if r1m is not None and r1m > 0.0:
+                parts.append(f"1A +%{r1m:.1f}")
+            reason = f"{', '.join(parts)} — Pozitif momentum lideri"
+
+            pe_val = _safe_float(fd.get("pe_ratio"))
+            pb_val = _safe_float(fd.get("pb_ratio"))
+            roe_val = normalize_roe_pct(_safe_float(fd.get("roe_pct")))
+
+            candidates[sym] = {
+                "symbol": sym,
+                "display_name": display_name or str(wl.get("display_name") or sym),
+                "market": market_tag,
+                "market_hint": market_tag,
+                "currency": (currency or default_curr).upper(),
+                "price_local": round(float(price_local), 6) if (price_local is not None and price_local > 0) else None,
+                "change_pct": chg,
+                "pe_ratio": round(pe_val, 2) if pe_val is not None else None,
+                "pb_ratio": round(pb_val, 2) if pb_val is not None else None,
+                "roe_pct": roe_val,
+                "return_1m_pct": round(r1m, 2) if r1m is not None else None,
+                "return_3m_pct": round(r3m, 2) if r3m is not None else None,
+                "return_1y_pct": round(r1y, 2) if r1y is not None else None,
+                "in_watchlist": sym in wl_map,
+                "reason_tr": reason,
+            }
+
+        # 1. Yahoo cached quotes (US / BIST / ETF)
+        if self.yahoo_feed is not None and hasattr(self.yahoo_feed, "_cache"):
+            for yq in list(self.yahoo_feed._cache.values()):
+                if yq.price_local > 0:
+                    _upsert(
+                        yq.symbol,
+                        yq.display_name,
+                        yq.asset_type,
+                        yq.currency,
+                        yq.price_local,
+                        yq.change_pct,
+                    )
+
+        # 2. Binance / MarketStore live crypto & gold
+        if self.market_store is not None and hasattr(self.market_store, "symbols"):
+            for sym, st in self.market_store.symbols.items():
+                if sym == "USDTTRY" or st.price <= 0:
+                    continue
+                target_sym = "XAUUSD" if sym == "PAXGUSDT" else sym
+                wl_name = (wl_map.get(target_sym) or {}).get("display_name") or target_sym
+                _upsert(
+                    target_sym,
+                    str(wl_name),
+                    "GOLD" if target_sym == "XAUUSD" else "CRYPTO_SPOT",
+                    "USD",
+                    st.price,
+                    st.change_24h_pct,
+                )
+
+        # 3. TEFAS cached quotes
+        if self.tefas_feed is not None and hasattr(self.tefas_feed, "_cache"):
+            for tq in list(self.tefas_feed._cache.values()):
+                if tq.price_local > 0:
+                    _upsert(
+                        tq.symbol,
+                        tq.display_name,
+                        "TEFAS_FUND",
+                        "TRY",
+                        tq.price_local,
+                        tq.change_pct,
+                    )
+
+        # 4. Fundamentals cache entries with positive 1M return not yet added
+        for sym, fd in fund_map.items():
+            if sym in candidates:
+                continue
+            r1m = _safe_float(fd.get("return_1m_pct"))
+            if r1m is not None and r1m > 0.0:
+                wl = wl_map.get(sym) or {}
+                p = _safe_float(wl.get("last_price"))
+                prev = _safe_float(wl.get("prev_close")) or p
+                chg = ((p - prev) / prev) * 100.0 if (p and prev and prev > 0) else None
+                _upsert(
+                    sym,
+                    str(wl.get("display_name") or sym),
+                    fd.get("asset_class") or wl.get("asset_type"),
+                    wl.get("currency"),
+                    p,
+                    chg,
+                )
+
+        # 5. Watchlist DB last_price/prev_close fallback
+        for sym, wl in wl_map.items():
+            if sym in candidates:
+                continue
+            p = _safe_float(wl.get("last_price"))
+            prev = _safe_float(wl.get("prev_close"))
+            if p and prev and prev > 0 and p > prev:
+                chg = ((p - prev) / prev) * 100.0
+                _upsert(
+                    sym,
+                    str(wl.get("display_name") or sym),
+                    wl.get("asset_type"),
+                    wl.get("currency"),
+                    p,
+                    chg,
+                )
+
+        items = list(candidates.values())
+
+        def _momentum_sort_key(it: dict[str, Any]) -> tuple[float, float, str]:
+            chg = it["change_pct"] if it["change_pct"] is not None else 0.0
+            r1m = it["return_1m_pct"] if it["return_1m_pct"] is not None else 0.0
+            # Combine daily momentum and scaled 1M return
+            score = max(chg, 0.0) * 2.0 + max(r1m, 0.0) * 0.5
+            return (-score, -chg, it["symbol"])
+
+        items.sort(key=_momentum_sort_key)
+        return items[:MAX_DISCOVER_ITEMS_PER_CATEGORY]
+
+    async def _build_near_52w_low_discover_items(
+        self,
+        wl_map: dict[str, dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """Find assets trading in the bottom 35% of their 52-week range (zero extra HTTP)."""
+        items: list[dict[str, Any]] = []
+        seen: set[str] = set()
+
+        def _consider(
+            sym: str,
+            display_name: str,
+            asset_type: str | None,
+            currency: str | None,
+            price: float | None,
+            change_pct: float | None,
+            w52_low: float | None,
+            w52_high: float | None,
+        ) -> None:
+            s = sym.upper().strip()
+            if not s or s in seen:
+                return
+            if (
+                price is None
+                or w52_low is None
+                or w52_high is None
+                or price <= 0.0
+                or w52_low <= 0.0
+                or w52_high <= w52_low
+            ):
+                return
+            pos_ratio = (price - w52_low) / (w52_high - w52_low)
+            if not math.isfinite(pos_ratio) or pos_ratio > NEAR_52W_LOW_THRESHOLD:
+                return
+
+            seen.add(s)
+            pos_pct = round(max(0.0, min(100.0, pos_ratio * 100.0)), 1)
+            mem_entry = self._fundamentals_mem.get(s)
+            fd = mem_entry[1] if mem_entry else {}
+            wl = wl_map.get(s) or {}
+            market_tag, default_curr = self._infer_market_tag(s, asset_type or wl.get("asset_type"))
+            pe_val = _safe_float(fd.get("pe_ratio"))
+            pb_val = _safe_float(fd.get("pb_ratio"))
+            roe_val = normalize_roe_pct(_safe_float(fd.get("roe_pct")))
+
+            items.append(
+                {
+                    "symbol": s,
+                    "display_name": display_name or str(wl.get("display_name") or s),
+                    "market": market_tag,
+                    "market_hint": market_tag,
+                    "currency": (currency or default_curr).upper(),
+                    "price_local": round(float(price), 4),
+                    "change_pct": round(float(change_pct), 2) if change_pct is not None else None,
+                    "pe_ratio": round(pe_val, 2) if pe_val is not None else None,
+                    "pb_ratio": round(pb_val, 2) if pb_val is not None else None,
+                    "roe_pct": roe_val,
+                    "return_1m_pct": _safe_float(fd.get("return_1m_pct")),
+                    "return_3m_pct": _safe_float(fd.get("return_3m_pct")),
+                    "return_1y_pct": _safe_float(fd.get("return_1y_pct")),
+                    "week_52_low": round(float(w52_low), 4),
+                    "week_52_high": round(float(w52_high), 4),
+                    "range_52w_pos_pct": pos_pct,
+                    "in_watchlist": s in wl_map,
+                    "reason_tr": (
+                        f"52H bandının alt %{pos_pct:.0f} bölgesinde "
+                        f"(Dip {w52_low:.2f} / Zirve {w52_high:.2f}) — 52H dip fırsatı"
+                    ),
+                }
+            )
+
+        if self.yahoo_feed is not None and hasattr(self.yahoo_feed, "_cache"):
+            for yq in list(self.yahoo_feed._cache.values()):
+                mem_fd = (self._fundamentals_mem.get(yq.symbol.upper()) or (0.0, {}))[1]
+                w_low = yq.week_52_low if yq.week_52_low is not None else _safe_float(mem_fd.get("week_52_low"))
+                w_high = yq.week_52_high if yq.week_52_high is not None else _safe_float(mem_fd.get("week_52_high"))
+                _consider(
+                    yq.symbol,
+                    yq.display_name,
+                    yq.asset_type,
+                    yq.currency,
+                    yq.price_local,
+                    yq.change_pct,
+                    w_low,
+                    w_high,
+                )
+
+        for sym, (_, rec) in list(self._fundamentals_mem.items()):
+            if sym in seen or not isinstance(rec, dict):
+                continue
+            w_low = _safe_float(rec.get("week_52_low"))
+            w_high = _safe_float(rec.get("week_52_high"))
+            wl = wl_map.get(sym) or {}
+            p = _safe_float(wl.get("last_price"))
+            prev = _safe_float(wl.get("prev_close")) or p
+            chg = ((p - prev) / prev) * 100.0 if (p and prev and prev > 0) else None
+            _consider(
+                sym,
+                str(wl.get("display_name") or sym),
+                rec.get("asset_class") or wl.get("asset_type"),
+                wl.get("currency"),
+                p,
+                chg,
+                w_low,
+                w_high,
+            )
+
+        items.sort(key=lambda it: (it["range_52w_pos_pct"], it["symbol"]))
+        return items[:MAX_DISCOVER_ITEMS_PER_CATEGORY]
+
+    async def _get_cached_static_discover(
+        self,
+        cat: str,
+        wl_map: dict[str, dict[str, Any]],
+    ) -> tuple[list[dict[str, Any]], bool, str]:
         now_mono = time.monotonic()
-
         cached_entry = self._discover_mem.get(cat)
         if cached_entry is not None and (now_mono - cached_entry[0]) < DISCOVER_CACHE_TTL_SEC:
             _, updated_at, raw_items = cached_entry
-            items = [{**it, "in_watchlist": it["symbol"] in wl_map} for it in raw_items]
-            return {
-                "category": cat,
-                "count": len(items),
-                "cached": True,
-                "updated_at": updated_at,
-                "items": items,
-            }
+            return [{**it, "in_watchlist": it["symbol"] in wl_map} for it in raw_items], True, updated_at
 
         lock = self._get_lock(f"discover:{cat}")
         async with lock:
             cached_entry = self._discover_mem.get(cat)
             if cached_entry is not None and (time.monotonic() - cached_entry[0]) < DISCOVER_CACHE_TTL_SEC:
                 _, updated_at, raw_items = cached_entry
-                items = [{**it, "in_watchlist": it["symbol"] in wl_map} for it in raw_items]
-                return {
-                    "category": cat,
-                    "count": len(items),
-                    "cached": True,
-                    "updated_at": updated_at,
-                    "items": items,
-                }
+                return [{**it, "in_watchlist": it["symbol"] in wl_map} for it in raw_items], True, updated_at
 
-            built_items: list[dict[str, Any]] = []
-            if cat in ("all", "tefas_top"):
-                built_items.extend(await self._build_tefas_discover_items(wl_map))
-            if cat in ("all", "bist_value"):
-                built_items.extend(await self._build_bist_discover_items(wl_map))
-
+            if cat == "tefas_top":
+                built = await self._build_tefas_discover_items(wl_map)
+            else:
+                built = await self._build_bist_discover_items(wl_map)
             updated_at = utc_now_iso()
-            self._discover_mem[cat] = (time.monotonic(), updated_at, built_items)
-            items = [{**it, "in_watchlist": it["symbol"] in wl_map} for it in built_items]
-            return {
-                "category": cat,
-                "count": len(items),
-                "cached": False,
-                "updated_at": updated_at,
-                "items": items,
-            }
+            self._discover_mem[cat] = (time.monotonic(), updated_at, built)
+            return [{**it, "in_watchlist": it["symbol"] in wl_map} for it in built], False, updated_at
+
+    @staticmethod
+    def _build_strategy_cards(
+        tefas_count: int,
+        bist_count: int,
+        momentum_count: int,
+        near_low_count: int,
+    ) -> list[dict[str, Any]]:
+        return [
+            {
+                "id": "tefas_top",
+                "title_tr": "TEFAS Yıldızları",
+                "subtitle_tr": "1Y/3A getirisi önde gelen popüler TEFAS fonları",
+                "risk_level": "Düşük",
+                "count": tefas_count,
+            },
+            {
+                "id": "bist_value",
+                "title_tr": "BIST Değer Adayları",
+                "subtitle_tr": "Düşük F/K ve yüksek özsermaye kârlılıklı BIST hisseleri",
+                "risk_level": "Orta",
+                "count": bist_count,
+            },
+            {
+                "id": "momentum",
+                "title_tr": "Yüksek Momentum",
+                "subtitle_tr": "Günlük ve 1A pozitif ivmesi güçlü yükselen varlıklar",
+                "risk_level": "Yüksek",
+                "count": momentum_count,
+            },
+            {
+                "id": "near_52w_low",
+                "title_tr": "52 Hafta Dip Fırsatı",
+                "subtitle_tr": "52 haftalık fiyat aralığının alt %35 bandındaki varlıklar",
+                "risk_level": "Orta",
+                "count": near_low_count,
+            },
+        ]
+
+    async def get_discover_list(self, category: str = "all") -> dict[str, Any]:
+        """Return smart TEFAS / BIST / Momentum / 52W-Low discover items with strategy cards."""
+        cat = (category or "all").strip().lower()
+        if cat not in VALID_DISCOVER_CATEGORIES:
+            raise ValueError(f"Invalid discover category: {cat}")
+
+        wl_map = await self._watchlist_symbol_map()
+
+        tefas_items, tefas_cached, tefas_updated = await self._get_cached_static_discover("tefas_top", wl_map)
+        bist_items, bist_cached, bist_updated = await self._get_cached_static_discover("bist_value", wl_map)
+        momentum_items = await self._build_momentum_discover_items(wl_map)
+        near_low_items = await self._build_near_52w_low_discover_items(wl_map)
+
+        strategies = self._build_strategy_cards(
+            tefas_count=len(tefas_items),
+            bist_count=len(bist_items),
+            momentum_count=len(momentum_items),
+            near_low_count=len(near_low_items),
+        )
+
+        if cat == "tefas_top":
+            items, cached, updated_at = tefas_items, tefas_cached, tefas_updated
+        elif cat == "bist_value":
+            items, cached, updated_at = bist_items, bist_cached, bist_updated
+        elif cat == "momentum":
+            items, cached, updated_at = momentum_items, False, utc_now_iso()
+        elif cat == "near_52w_low":
+            items, cached, updated_at = near_low_items, False, utc_now_iso()
+        else:
+            items = tefas_items + bist_items
+            cached = tefas_cached and bist_cached
+            updated_at = max(tefas_updated, bist_updated)
+
+        return {
+            "category": cat,
+            "count": len(items),
+            "cached": cached,
+            "updated_at": updated_at,
+            "strategies": strategies,
+            "items": items,
+        }
 
     # --- Lightweight background refresh loop ---
 

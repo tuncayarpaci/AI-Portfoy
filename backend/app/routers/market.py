@@ -10,8 +10,10 @@ import orjson
 from fastapi import APIRouter, Query, Request, WebSocket, WebSocketDisconnect
 
 from app.errors import AppError
+from app.market.calendar_feed import VALID_CALENDAR_SCOPES, get_economic_calendar_response
 from app.market.fundamentals_feed import VALID_DISCOVER_CATEGORIES
 from app.market.store import OPTION_SYMBOLS, current_window_bounds
+from app.market.technical_feed import VALID_TIMEFRAMES
 from app.quant.pricing import build_symbol_market_view
 from app.routers.duel import compute_duel_leader
 
@@ -21,6 +23,7 @@ router = APIRouter(tags=["market"])
 MAX_WS_CONNECTIONS = 20
 _active_ws_count = 0
 _VALID_SYMBOL_RE = re.compile(r"^[A-Z0-9]{1,12}([._-][A-Z0-9]{1,4})?$")
+_TECH_SYMBOL_RE = re.compile(r"^[A-Z0-9]{1,12}([.=_-][A-Z0-9]{1,4})?$")
 
 
 async def build_market_tick_payload(app_state: Any) -> dict[str, Any]:
@@ -153,6 +156,18 @@ async def market_fundamentals(symbol: str, request: Request) -> dict[str, Any]:
             except Exception as exc:
                 logger.warning("GET /api/market/fundamentals/%s KAP failed: %s", sym, exc)
 
+    yahoo_feed = getattr(request.app.state, "yahoo_feed", None)
+    yq = yahoo_feed.get_cached(sym) if yahoo_feed is not None else None
+
+    day_low = data.get("day_low") if data.get("day_low") is not None else (yq.day_low if yq else None)
+    day_high = data.get("day_high") if data.get("day_high") is not None else (yq.day_high if yq else None)
+    week_52_low = (
+        data.get("week_52_low") if data.get("week_52_low") is not None else (yq.week_52_low if yq else None)
+    )
+    week_52_high = (
+        data.get("week_52_high") if data.get("week_52_high") is not None else (yq.week_52_high if yq else None)
+    )
+
     return {
         "symbol": sym,
         "asset_class": asset_class,
@@ -164,12 +179,84 @@ async def market_fundamentals(symbol: str, request: Request) -> dict[str, Any]:
         "return_1m_pct": data.get("return_1m_pct"),
         "return_3m_pct": data.get("return_3m_pct"),
         "return_1y_pct": data.get("return_1y_pct"),
+        "day_low": day_low,
+        "day_high": day_high,
+        "week_52_low": week_52_low,
+        "week_52_high": week_52_high,
+        "target_mean_price": data.get("target_mean_price"),
+        "target_upside_pct": data.get("target_upside_pct"),
+        "analyst_consensus": data.get("analyst_consensus"),
+        "analyst_count": data.get("analyst_count"),
         "allocation": data.get("allocation") or [],
         "kap_disclosures": kap_disclosures,
         "source": data.get("source"),
         "updated_at": data.get("updated_at"),
         "stale": bool(data.get("is_stale", False)),
     }
+
+
+@router.get("/api/market/technical/{symbol}")
+async def market_technical(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="1d"),
+) -> dict[str, Any]:
+    sym = (symbol or "").strip().upper()
+    if not sym or not _TECH_SYMBOL_RE.match(sym):
+        raise AppError(
+            "Geçersiz sembol formatı",
+            status_code=400,
+            code="INVALID_SYMBOL",
+        )
+
+    tf = (timeframe or "1d").strip().lower()
+    if tf not in VALID_TIMEFRAMES:
+        raise AppError(
+            "Geçersiz zaman dilimi. Geçerli değerler: 15m, 1h, 1d, 1w",
+            status_code=400,
+            code="INVALID_TIMEFRAME",
+        )
+
+    db = getattr(request.app.state, "db", None)
+    allow_fetch = sym in OPTION_SYMBOLS
+    if not allow_fetch and db is not None:
+        try:
+            tracked = await db.fetchone(
+                """
+                SELECT 1 AS ok FROM watchlist_symbols WHERE symbol = ?
+                UNION ALL
+                SELECT 1 AS ok FROM spot_positions WHERE symbol = ? AND quantity > 0
+                LIMIT 1
+                """,
+                (sym, sym),
+            )
+            allow_fetch = tracked is not None
+        except Exception as exc:
+            logger.debug("Tracked symbol lookup failed for technical %s: %s", sym, exc)
+            allow_fetch = False
+
+    tech_svc = getattr(request.app.state, "technical_service", None)
+    if tech_svc is None:
+        return {
+            "symbol": sym,
+            "timeframe": tf,
+            "overall": {"signal": "NEUTRAL", "label_tr": "Nötr", "buy": 0, "sell": 0, "neutral": 0},
+            "moving_averages": {
+                "items": [],
+                "summary": {"signal": "NEUTRAL", "buy": 0, "sell": 0, "neutral": 0},
+            },
+            "indicators": {
+                "items": [],
+                "summary": {"signal": "NEUTRAL", "buy": 0, "sell": 0, "neutral": 0},
+            },
+            "pivots": None,
+            "timeframe_badges": {k: None for k in VALID_TIMEFRAMES},
+            "updated_at": None,
+            "stale": False,
+            "insufficient_data": True,
+        }
+
+    return await tech_svc.get_technical(sym, timeframe=tf, allow_fetch=allow_fetch)
 
 
 @router.get("/api/market/macro")
@@ -204,7 +291,7 @@ async def market_discover(
     cat = (category or "all").strip().lower()
     if cat not in VALID_DISCOVER_CATEGORIES:
         raise AppError(
-            "Geçersiz keşif kategorisi. Geçerli değerler: all, tefas_top, bist_value",
+            "Geçersiz keşif kategorisi. Geçerli değerler: all, tefas_top, bist_value, momentum, near_52w_low",
             status_code=400,
             code="INVALID_CATEGORY",
         )
@@ -216,10 +303,32 @@ async def market_discover(
             "count": 0,
             "cached": False,
             "updated_at": None,
+            "strategies": [],
             "items": [],
         }
 
     return await svc.get_discover_list(category=cat)
+
+
+@router.get("/api/market/calendar")
+async def market_calendar(
+    request: Request,
+    scope: str = Query(default="all"),
+) -> dict[str, Any]:
+    raw_scope = (scope or "all").strip()
+    norm_scope = "all" if raw_scope.lower() == "all" else raw_scope.upper()
+    if norm_scope not in VALID_CALENDAR_SCOPES:
+        raise AppError(
+            "Geçersiz takvim kapsamı. Geçerli değerler: all, TR, US",
+            status_code=400,
+            code="INVALID_SCOPE",
+        )
+
+    svc = getattr(request.app.state, "fundamentals_service", None)
+    return await get_economic_calendar_response(
+        scope=norm_scope,
+        fundamentals_service=svc,
+    )
 
 
 @router.websocket("/ws/market")
