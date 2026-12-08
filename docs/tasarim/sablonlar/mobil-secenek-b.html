@@ -1,0 +1,1333 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>AI-PortFöy Mobil — Seçenek B: Aydınlık Modern Fintech</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #f4f6fa;
+      --bg-surface: #ffffff;
+      --bg-soft: #eef2f7;
+      --border: #e2e8f0;
+      --border-subtle: #edf1f7;
+      --text-primary: #0f172a;
+      --text-secondary: #334155;
+      --text-muted: #475569;
+      --emerald: #047857;
+      --emerald-bg: #ecfdf5;
+      --emerald-border: #a7f3d0;
+      --rose: #b91c1c;
+      --rose-bg: #fef2f2;
+      --rose-border: #fecaca;
+      --amber: #b45309;
+      --amber-bg: #fffbeb;
+      --amber-border: #fde68a;
+      --ai: #6d28d9;
+      --ai-bg: #f5f3ff;
+      --ai-border: #ddd6fe;
+      --sky: #0284c7;
+      --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.07);
+      --r-md: 16px;
+      --r-lg: 20px;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #e6ebf2;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono, .num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--sky);
+      outline-offset: 2px;
+    }
+
+    /* Presentation shell */
+    .stage {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 16px 32px;
+      gap: 14px;
+      background:
+        radial-gradient(ellipse 60% 45% at 20% 0%, rgba(5, 150, 105, 0.09), transparent 60%),
+        radial-gradient(ellipse 50% 40% at 85% 0%, rgba(109, 40, 217, 0.08), transparent 60%),
+        #e8edf4;
+    }
+
+    .stage-bar {
+      width: 100%;
+      max-width: 420px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 8px 12px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow-sm);
+      font-size: 12px;
+    }
+    .stage-title {
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .stage-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 99px;
+      background: var(--emerald-bg);
+      color: var(--emerald);
+      border: 1px solid var(--emerald-border);
+    }
+    .state-pills { display: flex; gap: 4px; }
+    .state-pill {
+      min-height: 28px;
+      padding: 0 9px;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      background: var(--bg-soft);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .state-pill[aria-pressed="true"] {
+      background: var(--text-primary);
+      color: #fff;
+      border-color: var(--text-primary);
+    }
+
+    .phone {
+      width: 390px;
+      height: 844px;
+      max-width: 100%;
+      background: var(--bg-canvas);
+      border-radius: 38px;
+      border: 1px solid #cbd5e1;
+      box-shadow: 0 28px 70px rgba(15, 23, 42, 0.16), 0 0 0 6px #ffffff;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    body.in-iframe .stage { padding: 0; min-height: 100dvh; background: var(--bg-canvas); }
+    body.in-iframe .stage-bar { display: none; }
+    body.in-iframe .phone {
+      width: 100%;
+      height: 100dvh;
+      border-radius: 0;
+      border: none;
+      box-shadow: none;
+    }
+    @media (max-width: 440px) {
+      .stage { padding: 0; gap: 0; }
+      .stage-bar { display: none; }
+      .phone { width: 100%; height: 100dvh; border-radius: 0; border: none; box-shadow: none; }
+    }
+
+    .ios-status {
+      height: 36px;
+      padding: 10px 22px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-primary);
+      background: var(--bg-canvas);
+      flex-shrink: 0;
+    }
+
+    .app-header {
+      padding: 6px 16px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+      background: var(--bg-canvas);
+    }
+
+    .brand-row { display: flex; align-items: center; gap: 10px; }
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 12px;
+      background: #047857;
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 14px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+    }
+    .brand-title { font-size: 20px; font-weight: 800; margin: 0; letter-spacing: -0.02em; }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 99px;
+      background: #fff;
+      border: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      box-shadow: var(--shadow-sm);
+    }
+    .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); }
+    .live-pill.offline .live-dot { background: var(--amber); }
+
+    .fallback-banner {
+      display: none;
+      margin: 0 16px 8px;
+      padding: 9px 12px;
+      border-radius: 12px;
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-border);
+      color: var(--amber);
+      font-size: 12px;
+      font-weight: 600;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .phone.is-offline .fallback-banner { display: flex; }
+
+    .screen-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 4px 16px 88px;
+    }
+    .screen-body::-webkit-scrollbar { width: 4px; }
+    .screen-body::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .skeleton-view { display: none; }
+    .phone.is-loading .tab-panel.active { display: none; }
+    .phone.is-loading .skeleton-view { display: block; }
+    .skel-card {
+      background: linear-gradient(90deg, #e9eef5 25%, #f5f7fb 50%, #e9eef5 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite linear;
+      border-radius: var(--r-lg);
+      margin-bottom: 12px;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* Soft Fintech Cards */
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--r-lg);
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .sec-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 0;
+      letter-spacing: -0.01em;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 10px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .pill-emerald { background: var(--emerald-bg); color: var(--emerald); }
+    .pill-rose { background: var(--rose-bg); color: var(--rose); }
+    .pill-ai { background: var(--ai-bg); color: var(--ai); }
+    .pill-amber { background: var(--amber-bg); color: var(--amber); }
+    .pill-soft { background: var(--bg-soft); color: var(--text-secondary); }
+
+    .pos { color: var(--emerald); }
+    .neg { color: var(--rose); }
+
+    /* Hero Leaderboard Card */
+    .hero-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .hero-lbl { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    .hero-bal {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 30px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: var(--text-primary);
+      line-height: 1.15;
+    }
+    .hero-sub {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 6px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .vs-divider {
+      margin: 14px 0 10px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-subtle);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .vs-mini {
+      background: var(--bg-canvas);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    .vs-mini-lbl { font-size: 11px; font-weight: 600; color: var(--text-muted); }
+    .vs-mini-val { font-family: var(--font-mono); font-size: 15px; font-weight: 700; margin-top: 2px; }
+
+    /* Chart */
+    .range-pills {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      background: var(--bg-soft);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 3px;
+      margin-top: 10px;
+    }
+    .range-btn {
+      min-height: 32px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .range-btn[aria-pressed="true"] {
+      background: #fff;
+      color: var(--text-primary);
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+    }
+
+    .chart-wrap {
+      margin-top: 8px;
+    }
+    .chart-wrap svg { width: 100%; height: 146px; display: block; }
+
+    /* Horizontal Quick Templates Carousel */
+    .tpl-carousel {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding: 2px 0 6px;
+      margin-bottom: 14px;
+      scrollbar-width: none;
+    }
+    .tpl-carousel::-webkit-scrollbar { display: none; }
+
+    .tpl-card {
+      flex: 0 0 218px;
+      background: #fff;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--r-md);
+      padding: 14px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .tpl-card:hover { border-color: var(--emerald-border); }
+    .tpl-ico {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      font-size: 16px;
+      background: var(--emerald-bg);
+    }
+    .tpl-title { font-size: 14px; font-weight: 700; color: var(--text-primary); }
+    .tpl-desc { font-size: 12px; color: var(--text-muted); line-height: 1.35; }
+    .tpl-cta { font-size: 12px; font-weight: 700; color: var(--emerald); }
+
+    /* AI Turn Button & Feed */
+    .btn-ai {
+      width: 100%;
+      min-height: 48px;
+      border-radius: 14px;
+      border: none;
+      background: var(--text-primary);
+      color: #fff;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .btn-ai:disabled { opacity: 0.6; }
+
+    .ai-list { display: flex; flex-direction: column; gap: 10px; }
+    .ai-row {
+      padding: 12px;
+      border-radius: 14px;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
+    }
+    .ai-row-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .ai-reason { margin: 0; font-size: 13px; color: var(--text-secondary); line-height: 1.45; }
+
+    /* Markets */
+    .search-box {
+      position: relative;
+      margin-bottom: 10px;
+    }
+    .search-input {
+      width: 100%;
+      min-height: 46px;
+      padding: 0 14px 0 40px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 14px;
+      box-shadow: var(--shadow-sm);
+    }
+    .search-ico {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+    }
+
+    .chip-row {
+      display: flex;
+      gap: 7px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+      scrollbar-width: none;
+    }
+    .chip-row::-webkit-scrollbar { display: none; }
+    .chip {
+      min-height: 36px;
+      padding: 0 14px;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .chip[aria-pressed="true"] {
+      background: var(--text-primary);
+      color: #fff;
+      border-color: var(--text-primary);
+    }
+
+    .asset-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .asset-card {
+      width: 100%;
+      min-height: 66px;
+      padding: 11px 13px;
+      border-radius: 16px;
+      border: 1px solid var(--border-subtle);
+      background: #fff;
+      box-shadow: var(--shadow-sm);
+      display: grid;
+      grid-template-columns: 38px minmax(0, 1.2fr) 58px minmax(0, 1fr);
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .asset-card:hover { border-color: #cbd5e1; }
+    .asset-avatar {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: var(--bg-soft);
+      color: var(--text-primary);
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .a-sym { font-size: 14px; font-weight: 700; color: var(--text-primary); }
+    .a-name { font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .a-right { text-align: right; }
+    .a-price { font-family: var(--font-mono); font-size: 14px; font-weight: 700; }
+    .a-chg { font-family: var(--font-mono); font-size: 12px; font-weight: 600; margin-top: 2px; }
+
+    /* Portfolio */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .sum-box {
+      background: #fff;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--r-md);
+      padding: 13px;
+      box-shadow: var(--shadow-sm);
+    }
+    .sum-lbl { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+    .sum-val { font-family: var(--font-mono); font-size: 18px; font-weight: 700; margin-top: 4px; }
+
+    .pos-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border-subtle);
+      cursor: pointer;
+    }
+    .pos-row:last-child { border-bottom: none; padding-bottom: 2px; }
+
+    /* Vault */
+    .vault-card {
+      background: #fff;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--r-lg);
+      padding: 16px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .vault-rate {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 99px;
+      background: var(--emerald-bg);
+      color: var(--emerald);
+    }
+    .vault-bal {
+      font-family: var(--font-mono);
+      font-size: 26px;
+      font-weight: 800;
+      margin: 8px 0 4px;
+    }
+    .vault-btns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .btn-fill {
+      min-height: 44px;
+      border-radius: 12px;
+      border: none;
+      background: var(--emerald);
+      color: #fff;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-soft {
+      min-height: 44px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-soft);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Floating Quick Trade FAB */
+    .fab-trade {
+      position: absolute;
+      right: 16px;
+      bottom: 82px;
+      min-height: 48px;
+      padding: 0 18px;
+      border-radius: 99px;
+      border: none;
+      background: #047857;
+      color: #fff;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.22);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      z-index: 20;
+    }
+
+    /* Material 3 Pill Bottom Nav (4 items) */
+    .bottom-nav {
+      background: #ffffff;
+      border-top: 1px solid var(--border);
+      padding: 6px 10px calc(12px + env(safe-area-inset-bottom, 0px));
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .nav-btn {
+      min-height: 52px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      cursor: pointer;
+    }
+    .nav-ico {
+      width: 48px;
+      height: 28px;
+      border-radius: 99px;
+      display: grid;
+      place-items: center;
+      font-size: 15px;
+      transition: background 0.15s;
+    }
+    .nav-btn[aria-selected="true"] { color: var(--emerald); font-weight: 700; }
+    .nav-btn[aria-selected="true"] .nav-ico { background: var(--emerald-bg); }
+
+    /* Bottom Sheet */
+    .sheet-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 40;
+      display: flex;
+      align-items: flex-end;
+    }
+    .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+    .sheet {
+      width: 100%;
+      background: #fff;
+      border-radius: 24px 24px 0 0;
+      padding: 10px 18px calc(20px + env(safe-area-inset-bottom, 0px));
+      transform: translateY(100%);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 -12px 40px rgba(15, 23, 42, 0.18);
+    }
+    .sheet-backdrop.open .sheet { transform: translateY(0); }
+    .sheet-handle { width: 40px; height: 4px; border-radius: 99px; background: #cbd5e1; margin: 0 auto 12px; }
+    .sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .sheet-close {
+      width: 36px; height: 36px; border-radius: 99px; border: none;
+      background: var(--bg-soft); color: var(--text-secondary); font-size: 18px; cursor: pointer;
+    }
+
+    .seg-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--bg-soft);
+      border-radius: 12px;
+      padding: 4px;
+      gap: 4px;
+      margin-bottom: 14px;
+    }
+    .seg-btn {
+      min-height: 40px;
+      border: none;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .seg-btn.buy[aria-pressed="true"] { background: var(--emerald); color: #fff; }
+    .seg-btn.sell[aria-pressed="true"] { background: var(--rose); color: #fff; }
+
+    .amount-input-wrap {
+      background: var(--bg-canvas);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .amount-input {
+      background: transparent; border: none; outline: none;
+      font-family: var(--font-mono); font-size: 26px; font-weight: 800; color: var(--text-primary); width: 70%;
+    }
+    .preset-row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .preset-btn {
+      min-height: 38px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .meta-box {
+      background: var(--bg-canvas);
+      border-radius: 14px;
+      padding: 11px 13px;
+      margin-bottom: 14px;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .meta-line { display: flex; justify-content: space-between; color: var(--text-secondary); }
+    .meta-line strong { font-family: var(--font-mono); color: var(--text-primary); }
+
+    .btn-submit {
+      width: 100%;
+      min-height: 50px;
+      border-radius: 14px;
+      border: none;
+      background: var(--emerald);
+      color: #fff;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-submit.sell { background: var(--rose); }
+
+    .toast {
+      position: absolute;
+      top: 52px; left: 16px; right: 16px;
+      padding: 11px 14px;
+      border-radius: 14px;
+      background: #0f172a;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      z-index: 60;
+      box-shadow: var(--shadow-md);
+      opacity: 0;
+      transform: translateY(-10px);
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="stage-bar" role="region" aria-label="Şablon durum önizlemesi">
+      <div class="stage-title">
+        <span class="stage-tag">SEÇENEK B</span>
+        <span>Aydınlık Modern Fintech</span>
+      </div>
+      <div class="state-pills" role="group" aria-label="Görünüm durumu">
+        <button class="state-pill" type="button" data-mode="live" aria-pressed="true">Canlı</button>
+        <button class="state-pill" type="button" data-mode="loading" aria-pressed="false">Yükleniyor</button>
+        <button class="state-pill" type="button" data-mode="offline" aria-pressed="false">WS Koptu</button>
+      </div>
+    </div>
+
+    <div class="phone" id="phone">
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+      <div class="ios-status" aria-hidden="true">
+        <span>09:41</span>
+        <span>5G · 92%</span>
+      </div>
+
+      <header class="app-header">
+        <div class="brand-row">
+          <div class="brand-mark" aria-hidden="true">P</div>
+          <h1 class="brand-title">AI-PortFöy</h1>
+        </div>
+        <div class="live-pill" id="livePill">
+          <span class="live-dot"></span>
+          <span id="liveText">Canlı · $/₺ 38,42</span>
+        </div>
+      </header>
+
+      <div class="fallback-banner" role="alert">
+        <span>Canlı yayın yerine 5sn REST yedek aktif</span>
+        <button class="state-pill" type="button" onclick="setMode('live')">Tekrar Bağlan</button>
+      </div>
+
+      <main class="screen-body">
+        <div class="skeleton-view" aria-label="Yükleniyor">
+          <div class="skel-card" style="height: 170px;"></div>
+          <div class="skel-card" style="height: 210px;"></div>
+          <div class="skel-card" style="height: 120px;"></div>
+        </div>
+
+        <!-- ARENA -->
+        <section class="tab-panel active" id="panel-arena" aria-label="Sen vs YZ Arena">
+          <div class="card">
+            <div class="hero-top">
+              <span class="hero-lbl">Portföy Değerin</span>
+              <span class="pill pill-emerald">★ Lider: Sen (+%2,87)</span>
+            </div>
+            <div class="hero-bal">$11.482,40</div>
+            <div class="hero-sub">
+              <span class="pos mono">▲ +$1.482,40 (+%14,82)</span>
+              <span style="color:var(--text-muted);font-weight:500">başlangıçtan</span>
+            </div>
+
+            <div class="vs-divider">
+              <div class="vs-mini">
+                <div class="vs-mini-lbl">Senin Portföyün</div>
+                <div class="vs-mini-val pos">+%14,82</div>
+              </div>
+              <div class="vs-mini">
+                <div class="vs-mini-lbl">YZ Fonu ($11.195)</div>
+                <div class="vs-mini-val" style="color:var(--ai)">+%11,95</div>
+              </div>
+            </div>
+
+            <div class="chart-wrap">
+              <svg id="arenaChart" viewBox="0 0 330 135" aria-label="Sen ve YZ getiri grafiği"></svg>
+            </div>
+            <div class="range-pills" role="group" aria-label="Zaman aralığı">
+              <button class="range-btn" data-range="1d" aria-pressed="false">1G</button>
+              <button class="range-btn" data-range="7d" aria-pressed="true">7G</button>
+              <button class="range-btn" data-range="30d" aria-pressed="false">30G</button>
+              <button class="range-btn" data-range="all" aria-pressed="false">Tümü</button>
+            </div>
+          </div>
+
+          <div class="sec-head" style="padding:0 2px">
+            <h2 class="sec-title">Hızlı Portföy Dağıtımı</h2>
+            <span style="font-size:12px;color:var(--text-muted)">Kaydır →</span>
+          </div>
+          <div class="tpl-carousel">
+            <button class="tpl-card" type="button" onclick="showToast('Dengeli TR + Global şablonu uygulandı')">
+              <div class="tpl-ico" aria-hidden="true">⚖</div>
+              <div>
+                <div class="tpl-title">Dengeli TR + Global</div>
+                <div class="tpl-desc">BIST, ABD hisseleri, altın ve faiz dengesi</div>
+              </div>
+              <span class="tpl-cta">Tek Tıkla Uygula →</span>
+            </button>
+            <button class="tpl-card" type="button" onclick="showToast('Agresif Kripto + Tech şablonu uygulandı')">
+              <div class="tpl-ico" style="background:var(--ai-bg)" aria-hidden="true">⚡</div>
+              <div>
+                <div class="tpl-title">Agresif Kripto + Tech</div>
+                <div class="tpl-desc">BTC/ETH ve ABD teknoloji hisseleri ağırlıklı</div>
+              </div>
+              <span class="tpl-cta" style="color:var(--ai)">Tek Tıkla Uygula →</span>
+            </button>
+            <button class="tpl-card" type="button" onclick="showToast('Defansif Altın + Faiz şablonu uygulandı')">
+              <div class="tpl-ico" style="background:var(--amber-bg)" aria-hidden="true">🛡</div>
+              <div>
+                <div class="tpl-title">Defansif Altın + Faiz</div>
+                <div class="tpl-desc">Altın, emtia ve USD/TRY faiz koruma ağırlıklı</div>
+              </div>
+              <span class="tpl-cta" style="color:var(--amber)">Tek Tıkla Uygula →</span>
+            </button>
+          </div>
+
+          <div class="card">
+            <div class="sec-head">
+              <h2 class="sec-title">YZ Karar Akışı</h2>
+              <span class="pill pill-ai">Risk İştahı Yüksek</span>
+            </div>
+            <button class="btn-ai" id="runAiBtn" type="button" onclick="runAiTurn()">
+              ✦ YZ Turunu Çalıştır
+            </button>
+            <div class="ai-list" id="aiFeed">
+              <article class="ai-row">
+                <div class="ai-row-head">
+                  <span class="pill pill-emerald">AL · BTCUSDT</span>
+                  <span class="mono" style="font-size:11px;color:var(--text-muted)">14:30</span>
+                </div>
+                <p class="ai-reason">Spot hacim artışı ve momentum kırılımı nedeniyle BTC ağırlığı %24 seviyesine çıkarıldı.</p>
+              </article>
+              <article class="ai-row">
+                <div class="ai-row-head">
+                  <span class="pill pill-amber">TUT · XAU</span>
+                  <span class="mono" style="font-size:11px;color:var(--text-muted)">12:00</span>
+                </div>
+                <p class="ai-reason">Altın $2.700 desteği üzerinde sakin; portföy volatilitesini dengelemek için korunuyor.</p>
+              </article>
+              <article class="ai-row">
+                <div class="ai-row-head">
+                  <span class="pill pill-rose">AZALT · THYAO.IS</span>
+                  <span class="mono" style="font-size:11px;color:var(--text-muted)">10:15</span>
+                </div>
+                <p class="ai-reason">Direnç bölgesinde %25 kâr alındı; açılan nakit %46,50 TRY faiz kasasına yönlendirildi.</p>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- MARKETS -->
+        <section class="tab-panel" id="panel-markets" aria-label="Piyasalar">
+          <div class="search-box">
+            <span class="search-ico" aria-hidden="true">⌕</span>
+            <input type="search" id="marketSearch" class="search-input" placeholder="Hisse, kripto veya fon ara..." aria-label="Varlık ara" />
+          </div>
+          <div class="chip-row" role="group" aria-label="Varlık sınıfı">
+            <button class="chip" data-cls="ALL" aria-pressed="true">Tümü</button>
+            <button class="chip" data-cls="BIST" aria-pressed="false">BIST</button>
+            <button class="chip" data-cls="ABD" aria-pressed="false">ABD</button>
+            <button class="chip" data-cls="Kripto" aria-pressed="false">Kripto</button>
+            <button class="chip" data-cls="Emtia" aria-pressed="false">Emtia</button>
+            <button class="chip" data-cls="Fon" aria-pressed="false">Fon</button>
+          </div>
+          <div class="asset-list" id="marketList"></div>
+        </section>
+
+        <!-- PORTFOLIO -->
+        <section class="tab-panel" id="panel-portfolio" aria-label="Portföy">
+          <div class="card">
+            <span class="hero-lbl">Toplam Portföy</span>
+            <div class="hero-bal" style="margin-top:4px">$11.482,40</div>
+            <div class="hero-sub"><span class="pos mono">▲ +$1.482,40 (+%14,82)</span></div>
+          </div>
+
+          <div class="summary-grid">
+            <div class="sum-box">
+              <div class="sum-lbl">Kullanılabilir Nakit</div>
+              <div class="sum-val">$2.140,00</div>
+            </div>
+            <div class="sum-box">
+              <div class="sum-lbl">Faiz Kasası</div>
+              <div class="sum-val">$2.512,36</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="sec-head">
+              <h2 class="sec-title">Açık Pozisyonlar</h2>
+              <span class="pill pill-soft">4 Varlık</span>
+            </div>
+            <div class="pos-row" onclick="openSheet('BTCUSDT')">
+              <div>
+                <div class="a-sym">BTCUSDT</div>
+                <div class="a-name">0,0325 BTC · Ort $91.200</div>
+              </div>
+              <div class="a-right">
+                <div class="a-price">$3.198,65</div>
+                <div class="a-chg pos">▲ +$234,65 (+%7,9)</div>
+              </div>
+            </div>
+            <div class="pos-row" onclick="openSheet('AAPL')">
+              <div>
+                <div class="a-sym">AAPL</div>
+                <div class="a-name">10,50 adet · Ort $221,40</div>
+              </div>
+              <div class="a-right">
+                <div class="a-price">$2.463,30</div>
+                <div class="a-chg pos">▲ +$138,60 (+%5,9)</div>
+              </div>
+            </div>
+            <div class="pos-row" onclick="openSheet('THYAO.IS')">
+              <div>
+                <div class="a-sym">THYAO.IS</div>
+                <div class="a-name">180 adet · Ort ₺298,00</div>
+              </div>
+              <div class="a-right">
+                <div class="a-price">$1.473,45</div>
+                <div class="a-chg pos">▲ +$77,30 (+%5,5)</div>
+              </div>
+            </div>
+            <div class="pos-row" onclick="openSheet('XAU')">
+              <div>
+                <div class="a-sym">XAU</div>
+                <div class="a-name">0,75 ons · Ort $2.740,00</div>
+              </div>
+              <div class="a-right">
+                <div class="a-price">$2.038,80</div>
+                <div class="a-chg neg">▼ −$16,20 (−%0,8)</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="sec-head"><h2 class="sec-title">Son İşlemler</h2></div>
+            <div class="pos-row" style="cursor:default">
+              <div><span class="pill pill-emerald">AL</span> <strong style="margin-left:6px">BTCUSDT</strong></div>
+              <div class="mono">$500,00 · 14:12</div>
+            </div>
+            <div class="pos-row" style="cursor:default">
+              <div><span class="pill pill-rose">SAT</span> <strong style="margin-left:6px">NVDA</strong></div>
+              <div class="mono">$320,00 · 11:45</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VAULT -->
+        <section class="tab-panel" id="panel-vault" aria-label="Faiz Kasası">
+          <div class="vault-card">
+            <div class="sec-head" style="margin-bottom:4px">
+              <span style="font-weight:700;color:var(--text-secondary)">USD Faiz Kasası</span>
+              <span class="vault-rate">%4,75 Yıllık</span>
+            </div>
+            <div class="vault-bal">$1.250,00</div>
+            <div class="a-name">Günlük tahmini getiri: <strong class="pos mono">+$0,16</strong></div>
+            <div class="vault-btns">
+              <button class="btn-fill" type="button" onclick="showToast('USD kasasına $100 yatırıldı')">Yatır</button>
+              <button class="btn-soft" type="button" onclick="showToast('USD kasasından $100 çekildi')">Çek</button>
+            </div>
+          </div>
+
+          <div class="vault-card">
+            <div class="sec-head" style="margin-bottom:4px">
+              <span style="font-weight:700;color:var(--text-secondary)">TRY Faiz Kasası</span>
+              <span class="vault-rate" style="background:var(--amber-bg);color:var(--amber)">%46,50 Yıllık</span>
+            </div>
+            <div class="vault-bal">₺48.500</div>
+            <div class="a-name">≈ $1.262,36 · Günlük: <strong class="pos mono">+₺61,78</strong></div>
+            <div class="vault-btns">
+              <button class="btn-fill" type="button" onclick="showToast('TRY kasasına $100 karşılığı yatırıldı')">Yatır</button>
+              <button class="btn-soft" type="button" onclick="showToast('TRY kasasından ₺3.500 çekildi')">Çek</button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <button class="fab-trade" type="button" onclick="openSheet('BTCUSDT')" aria-label="Hızlı Al veya Sat">
+        <span aria-hidden="true">⇄</span> Hızlı Al / Sat
+      </button>
+
+      <nav class="bottom-nav" role="tablist" aria-label="Ana sekmeler">
+        <button class="nav-btn" role="tab" data-tab="arena" aria-selected="true">
+          <span class="nav-ico" aria-hidden="true">⚔</span><span>Arena</span>
+        </button>
+        <button class="nav-btn" role="tab" data-tab="markets" aria-selected="false">
+          <span class="nav-ico" aria-hidden="true">▤</span><span>Piyasalar</span>
+        </button>
+        <button class="nav-btn" role="tab" data-tab="portfolio" aria-selected="false">
+          <span class="nav-ico" aria-hidden="true">◔</span><span>Portföy</span>
+        </button>
+        <button class="nav-btn" role="tab" data-tab="vault" aria-selected="false">
+          <span class="nav-ico" aria-hidden="true">◈</span><span>Kasa</span>
+        </button>
+      </nav>
+
+      <!-- Bottom Sheet -->
+      <div class="sheet-backdrop" id="tradeBackdrop" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+        <div class="sheet">
+          <div class="sheet-handle" aria-hidden="true"></div>
+          <div class="sheet-head">
+            <div>
+              <strong id="sheetTitle" style="font-size:18px">BTCUSDT</strong>
+              <div class="a-name" id="sheetPriceLine">Canlı: $98.420 · ▲ +%3,12</div>
+            </div>
+            <button class="sheet-close" type="button" onclick="closeSheet()" aria-label="Kapat">×</button>
+          </div>
+
+          <div class="seg-tabs" role="group" aria-label="İşlem yönü">
+            <button class="seg-btn buy" id="sideBuy" type="button" aria-pressed="true" onclick="setSide('BUY')">Al</button>
+            <button class="seg-btn sell" id="sideSell" type="button" aria-pressed="false" onclick="setSide('SELL')">Sat</button>
+          </div>
+
+          <div class="amount-input-wrap">
+            <input class="amount-input" id="tradeAmount" type="text" inputmode="decimal" value="100" aria-label="İşlem tutarı USD" />
+            <span class="mono" style="font-weight:700;color:var(--text-muted)">USD</span>
+          </div>
+
+          <div class="preset-row">
+            <button class="preset-btn" type="button" onclick="setPreset(50)">$50</button>
+            <button class="preset-btn" type="button" onclick="setPreset(100)">$100</button>
+            <button class="preset-btn" type="button" onclick="setPreset(250)">$250</button>
+            <button class="preset-btn" type="button" onclick="setPreset(1070)">%50</button>
+            <button class="preset-btn" type="button" onclick="setPreset(2140)">Tümü</button>
+          </div>
+
+          <div class="meta-box">
+            <div class="meta-line"><span>Kullanılabilir Nakit</span><strong>$2.140,00</strong></div>
+            <div class="meta-line"><span>Tahmini Miktar</span><strong id="estQty">0,00102 BTC</strong></div>
+            <div class="meta-line"><span>Tahmini Komisyon (%0,10)</span><strong id="estFee">$0,10</strong></div>
+          </div>
+
+          <button class="btn-submit" id="confirmBtn" type="button" onclick="confirmOrder()">
+            $100,00 ile BTCUSDT Al
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    if (window.self !== window.top) document.body.classList.add('in-iframe');
+
+    const ASSETS = [
+      { sym: 'THYAO.IS', short: 'THY', name: 'Türk Hava Yolları', cls: 'BIST', priceText: '₺314,50', usdPrice: 8.19, chg: 2.41, spark: [16,15,17,18,16,19,21,22] },
+      { sym: 'ASELS.IS', short: 'ASE', name: 'Aselsan Elektronik', cls: 'BIST', priceText: '₺74,85', usdPrice: 1.95, chg: 1.18, spark: [12,13,12,14,15,14,16,17] },
+      { sym: 'AAPL', short: 'APL', name: 'Apple Inc.', cls: 'ABD', priceText: '$234,60', usdPrice: 234.60, chg: 1.64, spark: [11,12,14,13,15,17,18,20] },
+      { sym: 'NVDA', short: 'NVD', name: 'NVIDIA Corp.', cls: 'ABD', priceText: '$142,80', usdPrice: 142.80, chg: -0.92, spark: [20,19,18,19,17,16,15,14] },
+      { sym: 'BTCUSDT', short: 'BTC', name: 'Bitcoin Spot', cls: 'Kripto', priceText: '$98.420', usdPrice: 98420, chg: 3.12, spark: [10,12,11,15,16,18,20,23] },
+      { sym: 'ETHUSDT', short: 'ETH', name: 'Ethereum Spot', cls: 'Kripto', priceText: '$3.485', usdPrice: 3485, chg: -1.15, spark: [19,18,17,18,16,15,14,13] },
+      { sym: 'XAU', short: 'XAU', name: 'Altın (Ons / Gram)', cls: 'Emtia', priceText: '$2.718,40', usdPrice: 2718.40, chg: 0.84, spark: [14,14,15,15,16,16,17,18] },
+      { sym: 'TTE', short: 'TTE', name: 'İş Portföy Teknoloji', cls: 'Fon', priceText: '₺0,842', usdPrice: 0.022, chg: 1.95, spark: [10,11,12,13,14,15,16,18] }
+    ];
+
+    const CURVES = {
+      '1d': { user: [98,94,91,86,88,82,76,72], ai: [98,96,95,92,90,89,86,84] },
+      '7d': { user: [104,96,90,82,76,68,52,38], ai: [104,99,92,88,80,74,64,54] },
+      '30d': { user: [110,102,94,88,72,62,48,28], ai: [110,106,96,90,84,76,60,46] },
+      'all': { user: [114,104,96,82,74,56,36,22], ai: [114,108,100,90,82,70,56,42] }
+    };
+
+    let activeCls = 'ALL';
+    let currentAsset = ASSETS[4];
+    let currentSide = 'BUY';
+    let toastTimer = null;
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove('show'), 2500);
+    }
+
+    function setMode(mode) {
+      const phone = document.getElementById('phone');
+      phone.classList.remove('is-loading', 'is-offline');
+      const pill = document.getElementById('livePill');
+      const txt = document.getElementById('liveText');
+      if (mode === 'loading') phone.classList.add('is-loading');
+      if (mode === 'offline') {
+        phone.classList.add('is-offline');
+        pill.classList.add('offline');
+        txt.textContent = 'REST 5sn';
+      } else {
+        pill.classList.remove('offline');
+        txt.textContent = 'Canlı · $/₺ 38,42';
+      }
+      document.querySelectorAll('.state-pill[data-mode]').forEach(b => {
+        b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+      });
+    }
+    document.querySelectorAll('.state-pill[data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+
+    document.querySelectorAll('.nav-btn[data-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.nav-btn[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b === btn)));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + target));
+      });
+    });
+
+    function renderChart(rangeKey) {
+      const c = CURVES[rangeKey];
+      const xs = [8, 53, 98, 143, 188, 233, 278, 322];
+      const uPts = xs.map((x, i) => `${x},${c.user[i]}`).join(' ');
+      const aPts = xs.map((x, i) => `${x},${c.ai[i]}`).join(' ');
+      const areaPts = `${uPts} 322,126 8,126`;
+      document.getElementById('arenaChart').innerHTML = `
+        <defs>
+          <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#059669" stop-opacity="0.18"/>
+            <stop offset="100%" stop-color="#059669" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <line x1="8" y1="35" x2="322" y2="35" stroke="#eef2f7"/>
+        <line x1="8" y1="80" x2="322" y2="80" stroke="#eef2f7"/>
+        <polygon fill="url(#areaGrad)" points="${areaPts}"/>
+        <polyline fill="none" stroke="#7c3aed" stroke-width="2" stroke-dasharray="4 3" points="${aPts}"/>
+        <polyline fill="none" stroke="#059669" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" points="${uPts}"/>
+        <circle cx="322" cy="${c.user[7]}" r="4.5" fill="#059669" stroke="#fff" stroke-width="2"/>
+      `;
+    }
+    document.querySelectorAll('.range-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.range-btn').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+        renderChart(btn.dataset.range);
+      });
+    });
+    renderChart('7d');
+
+    function runAiTurn() {
+      const btn = document.getElementById('runAiBtn');
+      btn.disabled = true;
+      btn.textContent = 'YZ portföyü analiz ediyor...';
+      setTimeout(() => {
+        btn.disabled = false;
+        btn.textContent = '✦ YZ Turunu Çalıştır';
+        const feed = document.getElementById('aiFeed');
+        const el = document.createElement('article');
+        el.className = 'ai-row';
+        el.innerHTML = `
+          <div class="ai-row-head">
+            <span class="pill pill-emerald">AL · AAPL</span>
+            <span class="mono" style="font-size:11px;color:var(--text-muted)">Şimdi</span>
+          </div>
+          <p class="ai-reason">ABD teknoloji sektöründeki pozitif ivme nedeniyle nakit fazlasının %10'u ile AAPL alımı yapıldı.</p>
+        `;
+        feed.prepend(el);
+        showToast('YZ karar turu tamamlandı');
+      }, 650);
+    }
+
+    function sparkSvg(points, pos) {
+      const color = pos ? '#059669' : '#dc2626';
+      const pts = points.map((v, i) => `${i * 8},${24 - v}`).join(' ');
+      return `<svg viewBox="0 0 58 24" width="58" height="24" aria-hidden="true"><polyline fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" points="${pts}"/></svg>`;
+    }
+
+    function renderMarkets() {
+      const q = (document.getElementById('marketSearch').value || '').trim().toLowerCase();
+      const filtered = ASSETS.filter(a => (activeCls === 'ALL' || a.cls === activeCls) && (!q || a.sym.toLowerCase().includes(q) || a.name.toLowerCase().includes(q)));
+      const list = document.getElementById('marketList');
+      if (!filtered.length) {
+        list.innerHTML = `<div class="card" style="text-align:center;color:var(--text-muted)">Aramanızla eşleşen varlık bulunamadı.<br><button class="btn-soft" style="margin-top:10px;padding:0 16px" type="button" onclick="resetMarkets()">Filtreyi Temizle</button></div>`;
+        return;
+      }
+      list.innerHTML = filtered.map(a => {
+        const isPos = a.chg >= 0;
+        return `
+          <button class="asset-card" type="button" onclick="openSheet('${a.sym}')">
+            <div class="asset-avatar">${a.short}</div>
+            <div>
+              <div class="a-sym">${a.sym}</div>
+              <div class="a-name">${a.name} · ${a.cls}</div>
+            </div>
+            <div>${sparkSvg(a.spark, isPos)}</div>
+            <div class="a-right">
+              <div class="a-price">${a.priceText}</div>
+              <div class="a-chg ${isPos ? 'pos' : 'neg'}">${isPos ? '▲ +' : '▼ −'}%${Math.abs(a.chg).toFixed(2).replace('.', ',')}</div>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+    function resetMarkets() {
+      document.getElementById('marketSearch').value = '';
+      activeCls = 'ALL';
+      document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.cls === 'ALL')));
+      renderMarkets();
+    }
+    document.getElementById('marketSearch').addEventListener('input', renderMarkets);
+    document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => {
+      activeCls = c.dataset.cls;
+      document.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', String(x === c)));
+      renderMarkets();
+    }));
+    renderMarkets();
+
+    function openSheet(sym) {
+      currentAsset = ASSETS.find(a => a.sym === sym) || ASSETS[4];
+      document.getElementById('sheetTitle').textContent = currentAsset.sym;
+      const sign = currentAsset.chg >= 0 ? '▲ +' : '▼ −';
+      document.getElementById('sheetPriceLine').textContent = `Canlı: ${currentAsset.priceText} · ${sign}%${Math.abs(currentAsset.chg).toFixed(2).replace('.', ',')}`;
+      updateOrderCalc();
+      document.getElementById('tradeBackdrop').classList.add('open');
+    }
+    function closeSheet() { document.getElementById('tradeBackdrop').classList.remove('open'); }
+    function setSide(side) {
+      currentSide = side;
+      document.getElementById('sideBuy').setAttribute('aria-pressed', String(side === 'BUY'));
+      document.getElementById('sideSell').setAttribute('aria-pressed', String(side === 'SELL'));
+      document.getElementById('confirmBtn').classList.toggle('sell', side === 'SELL');
+      updateOrderCalc();
+    }
+    function setPreset(v) { document.getElementById('tradeAmount').value = String(v); updateOrderCalc(); }
+    function updateOrderCalc() {
+      const amt = Math.max(0, parseFloat(document.getElementById('tradeAmount').value.replace(',', '.')) || 0);
+      const qty = currentAsset.usdPrice > 0 ? amt / currentAsset.usdPrice : 0;
+      const fee = amt * 0.001;
+      document.getElementById('estQty').textContent = `${qty.toFixed(qty < 1 ? 5 : 2).replace('.', ',')} ${currentAsset.sym.replace('USDT', '').replace('.IS', '')}`;
+      document.getElementById('estFee').textContent = `$${fee.toFixed(2).replace('.', ',')}`;
+      document.getElementById('confirmBtn').textContent = `$${amt.toFixed(2).replace('.', ',')} ile ${currentAsset.sym} ${currentSide === 'BUY' ? 'Al' : 'Sat'}`;
+    }
+    document.getElementById('tradeAmount').addEventListener('input', updateOrderCalc);
+    document.getElementById('tradeBackdrop').addEventListener('click', (e) => { if (e.target.id === 'tradeBackdrop') closeSheet(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+    function confirmOrder() {
+      const amt = parseFloat(document.getElementById('tradeAmount').value.replace(',', '.')) || 0;
+      closeSheet();
+      showToast(`${currentAsset.sym} için $${amt.toFixed(2).replace('.', ',')} sanal ${currentSide === 'BUY' ? 'alış' : 'satış'} onaylandı`);
+    }
+  </script>
+</body>
+</html>

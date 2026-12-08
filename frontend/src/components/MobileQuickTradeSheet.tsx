@@ -1,0 +1,472 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { apiClient, ApiError } from '../api/client';
+import type { MarketTick, PositionItem, SpotWatchlistResponse } from '../types/api';
+import { formatTry, formatUsd } from '../utils/format';
+
+export interface MobileQuickTradeSheetProps {
+  open: boolean;
+  initialSymbol?: string;
+  tick: MarketTick | null;
+  openPositions: PositionItem[];
+  cashUsd: number;
+  spotFeePct: number;
+  onClose: () => void;
+  onSuccess: (message: string) => void;
+  onError: (message: string) => void;
+}
+
+interface QuickAssetOption {
+  symbol: string;
+  displayName: string;
+  currency: 'USD' | 'TRY';
+  priceLocal: number;
+  priceUsd: number;
+}
+
+export function parseDecimalInput(raw: string): number {
+  const normalized = raw.trim().replace(/\s+/g, '').replace(',', '.');
+  if (!normalized) return NaN;
+  return Number(normalized);
+}
+
+function buildAssetOptions(
+  watchlist: SpotWatchlistResponse | null,
+  tick: MarketTick | null,
+  openPositions: PositionItem[],
+): QuickAssetOption[] {
+  const map = new Map<string, QuickAssetOption>();
+
+  const add = (item: QuickAssetOption) => {
+    if (!item.symbol || map.has(item.symbol)) return;
+    map.set(item.symbol, item);
+  };
+
+  if (tick?.options) {
+    for (const [sym, snap] of Object.entries(tick.options)) {
+      if (snap && snap.price > 0) {
+        add({
+          symbol: sym,
+          displayName: sym.replace(/USDT$/, ' / USDT'),
+          currency: 'USD',
+          priceLocal: snap.price,
+          priceUsd: snap.price,
+        });
+      }
+    }
+  }
+
+  if (watchlist) {
+    const merged = [
+      ...(watchlist.crypto ?? []),
+      ...(watchlist.assets ?? []),
+      ...(watchlist.stocks ?? []),
+    ];
+    for (const item of merged) {
+      if (item.price_usd > 0) {
+        map.set(item.symbol, {
+          symbol: item.symbol,
+          displayName: item.display_name || item.symbol,
+          currency: item.currency === 'TRY' ? 'TRY' : 'USD',
+          priceLocal: item.price_local > 0 ? item.price_local : item.price_usd,
+          priceUsd: item.price_usd,
+        });
+      }
+    }
+    if (watchlist.gold?.ons?.price_usd > 0) {
+      add({
+        symbol: watchlist.gold.ons.symbol || 'XAUUSD',
+        displayName: 'Altın Ons (XAU)',
+        currency: 'USD',
+        priceLocal: watchlist.gold.ons.price_usd,
+        priceUsd: watchlist.gold.ons.price_usd,
+      });
+    }
+    if (watchlist.gold?.gram?.price_usd > 0) {
+      add({
+        symbol: watchlist.gold.gram.symbol || 'GRAM_TRY',
+        displayName: 'Gram Altın (TRY)',
+        currency: 'TRY',
+        priceLocal: watchlist.gold.gram.price_try,
+        priceUsd: watchlist.gold.gram.price_usd,
+      });
+    }
+  } else if (tick?.gold) {
+    if (tick.gold.ons_usd > 0) {
+      add({
+        symbol: 'XAUUSD',
+        displayName: 'Altın Ons (XAU)',
+        currency: 'USD',
+        priceLocal: tick.gold.ons_usd,
+        priceUsd: tick.gold.ons_usd,
+      });
+    }
+    if (tick.gold.gram_usd > 0) {
+      add({
+        symbol: 'GRAM_TRY',
+        displayName: 'Gram Altın (TRY)',
+        currency: 'TRY',
+        priceLocal: tick.gold.gram_try,
+        priceUsd: tick.gold.gram_usd,
+      });
+    }
+  }
+
+  for (const pos of openPositions) {
+    if (pos.asset_type === 'OPTION' || pos.asset_type === 'INTEREST') continue;
+    const priceUsd =
+      pos.quantity > 0 && pos.market_value_usd && pos.market_value_usd > 0
+        ? pos.market_value_usd / pos.quantity
+        : pos.mark_price ?? pos.entry_price;
+    if (priceUsd > 0) {
+      add({
+        symbol: pos.symbol,
+        displayName: pos.symbol,
+        currency: pos.currency === 'TRY' ? 'TRY' : 'USD',
+        priceLocal: pos.mark_price ?? pos.entry_price,
+        priceUsd,
+      });
+    }
+  }
+
+  if (map.size === 0) {
+    add({
+      symbol: 'BTCUSDT',
+      displayName: 'Bitcoin / USDT',
+      currency: 'USD',
+      priceLocal: 0,
+      priceUsd: 0,
+    });
+  }
+
+  const list = Array.from(map.values());
+  list.sort((a, b) => {
+    if (a.symbol === 'BTCUSDT') return -1;
+    if (b.symbol === 'BTCUSDT') return 1;
+    return a.symbol.localeCompare(b.symbol);
+  });
+  return list;
+}
+
+export const MobileQuickTradeSheet: React.FC<MobileQuickTradeSheetProps> = ({
+  open,
+  initialSymbol = 'BTCUSDT',
+  tick,
+  openPositions,
+  cashUsd,
+  spotFeePct,
+  onClose,
+  onSuccess,
+  onError,
+}) => {
+  const [watchlist, setWatchlist] = useState<SpotWatchlistResponse | null>(null);
+  const [selectedSymbol, setSelectedSymbol] = useState<string>(initialSymbol);
+  const [action, setAction] = useState<'BUY' | 'SELL'>('BUY');
+  const [amountInput, setAmountInput] = useState<string>('100');
+  const [sellAll, setSellAll] = useState<boolean>(false);
+  const [submitting, setSubmitting] = useState<boolean>(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setSelectedSymbol(initialSymbol);
+    setAction('BUY');
+    setAmountInput('100');
+    setSellAll(false);
+    setFormError(null);
+
+    apiClient
+      .getSpotWatchlist()
+      .then((res) => {
+        if (!cancelled) {
+          setWatchlist(res);
+        }
+      })
+      .catch(() => {
+        // Watchlist yüklenemezse tick/pozisyon verisiyle devam et
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, initialSymbol]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [open, onClose]);
+
+  const assetOptions = useMemo(
+    () => buildAssetOptions(watchlist, tick, openPositions),
+    [watchlist, tick, openPositions],
+  );
+
+  const selectedAsset = useMemo(() => {
+    return (
+      assetOptions.find((item) => item.symbol === selectedSymbol) ??
+      assetOptions[0]
+    );
+  }, [assetOptions, selectedSymbol]);
+
+  const heldQuantity = useMemo(() => {
+    const pos = openPositions.find(
+      (p) =>
+        p.symbol === selectedAsset.symbol &&
+        p.status === 'OPEN' &&
+        p.asset_type !== 'OPTION' &&
+        p.asset_type !== 'INTEREST',
+    );
+    return pos?.quantity ?? 0;
+  }, [openPositions, selectedAsset.symbol]);
+
+  if (!open) return null;
+
+  const priceUsd = selectedAsset.priceUsd > 0 ? selectedAsset.priceUsd : 0;
+  const heldUsd = priceUsd > 0 ? heldQuantity * priceUsd : 0;
+
+  const parsedAmount = parseDecimalInput(amountInput);
+  const validAmount = Number.isFinite(parsedAmount) && parsedAmount > 0;
+  const estFeeUsd = validAmount ? parsedAmount * (spotFeePct / 100) : 0;
+  const estQty =
+    validAmount && priceUsd > 0
+      ? action === 'BUY'
+        ? Math.max(0, (parsedAmount - estFeeUsd) / priceUsd)
+        : sellAll && heldQuantity > 0
+          ? heldQuantity
+          : parsedAmount / priceUsd
+      : 0;
+
+  const applyPreset = (preset: '50' | '100' | '250' | 'HALF' | 'ALL') => {
+    setFormError(null);
+    if (preset === '50' || preset === '100' || preset === '250') {
+      setSellAll(false);
+      setAmountInput(preset);
+      return;
+    }
+    const baseUsd = action === 'BUY' ? cashUsd : heldUsd;
+    if (preset === 'HALF') {
+      setSellAll(false);
+      setAmountInput(Math.max(0, baseUsd * 0.5).toFixed(2));
+      return;
+    }
+    setSellAll(action === 'SELL' && heldQuantity > 0);
+    setAmountInput(Math.max(0, baseUsd).toFixed(2));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validAmount) {
+      setFormError('Geçerli bir pozitif USD tutarı girin.');
+      return;
+    }
+    if (action === 'BUY' && parsedAmount > cashUsd + 1e-6) {
+      setFormError(`Yetersiz nakit: mevcut ${formatUsd(cashUsd)}`);
+      return;
+    }
+    if (action === 'SELL') {
+      if (heldQuantity <= 0) {
+        setFormError(`${selectedAsset.symbol} için satılacak açık pozisyon yok.`);
+        return;
+      }
+      if (!sellAll && priceUsd > 0 && parsedAmount > heldUsd + 0.01) {
+        setFormError(`Eldeki pozisyondan fazla satılamaz (≈ ${formatUsd(heldUsd)})`);
+        return;
+      }
+    }
+
+    setSubmitting(true);
+    setFormError(null);
+    try {
+      const payload =
+        action === 'SELL' && sellAll && heldQuantity > 0
+          ? { symbol: selectedAsset.symbol, action, amount_usd: null, quantity: heldQuantity }
+          : { symbol: selectedAsset.symbol, action, amount_usd: parsedAmount, quantity: null };
+
+      const res = await apiClient.placeSpotOrder(payload);
+      const verb = action === 'BUY' ? 'ALINDI' : 'SATILDI';
+      onSuccess(
+        `${selectedAsset.symbol} ${res.quantity.toFixed(4)} adet ${verb} (${formatUsd(res.gross_usd)}, komisyon ${formatUsd(res.fee_usd)})`,
+      );
+      onClose();
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : 'Hızlı emir yürütülemedi';
+      setFormError(msg);
+      onError(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="mobile-sheet-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="quick-trade-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="mobile-sheet">
+        <div className="mobile-sheet-handle" aria-hidden="true" />
+
+        <div className="mobile-sheet-head">
+          <div>
+            <h2 id="quick-trade-title" className="mobile-sheet-title mono">
+              Hızlı Al / Sat
+            </h2>
+            <div className="mobile-sheet-sub mono">
+              {selectedAsset.symbol}
+              {priceUsd > 0 && (
+                <>
+                  {' · '}
+                  {selectedAsset.currency === 'TRY'
+                    ? `${formatTry(selectedAsset.priceLocal)} (${formatUsd(priceUsd)})`
+                    : formatUsd(priceUsd)}
+                </>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="mobile-sheet-close"
+            onClick={onClose}
+            aria-label="Kapat"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit}>
+          <div className="mobile-sheet-field">
+            <label htmlFor="quickTradeSymbol">Varlık</label>
+            <select
+              id="quickTradeSymbol"
+              className="mobile-sheet-select mono"
+              value={selectedAsset.symbol}
+              onChange={(e) => {
+                setSelectedSymbol(e.target.value);
+                setSellAll(false);
+                setFormError(null);
+              }}
+            >
+              {assetOptions.map((opt) => (
+                <option key={opt.symbol} value={opt.symbol}>
+                  {opt.symbol} — {opt.displayName}
+                  {opt.priceUsd > 0 ? ` (${formatUsd(opt.priceUsd)})` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="mobile-seg-tabs" role="group" aria-label="İşlem Yönü">
+            <button
+              type="button"
+              className="mobile-seg-btn mobile-seg-buy"
+              aria-pressed={action === 'BUY'}
+              onClick={() => {
+                setAction('BUY');
+                setSellAll(false);
+                setFormError(null);
+              }}
+            >
+              AL
+            </button>
+            <button
+              type="button"
+              className="mobile-seg-btn mobile-seg-sell"
+              aria-pressed={action === 'SELL'}
+              onClick={() => {
+                setAction('SELL');
+                setSellAll(false);
+                setFormError(null);
+              }}
+            >
+              SAT
+            </button>
+          </div>
+
+          <div className="mobile-amount-box">
+            <label htmlFor="quickTradeAmount" className="sr-only">
+              Tutar (USD)
+            </label>
+            <input
+              id="quickTradeAmount"
+              className="mobile-amount-input mono"
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="100"
+              value={amountInput}
+              onChange={(e) => {
+                setSellAll(false);
+                setAmountInput(e.target.value);
+                setFormError(null);
+              }}
+            />
+            <span className="mobile-amount-unit mono">USD</span>
+          </div>
+
+          <div className="mobile-preset-grid" role="group" aria-label="Hızlı Tutar Seçimi">
+            <button type="button" className="mobile-preset-btn" onClick={() => applyPreset('50')}>
+              $50
+            </button>
+            <button type="button" className="mobile-preset-btn" onClick={() => applyPreset('100')}>
+              $100
+            </button>
+            <button type="button" className="mobile-preset-btn" onClick={() => applyPreset('250')}>
+              $250
+            </button>
+            <button type="button" className="mobile-preset-btn" onClick={() => applyPreset('HALF')}>
+              %50
+            </button>
+            <button type="button" className="mobile-preset-btn" onClick={() => applyPreset('ALL')}>
+              Tümü
+            </button>
+          </div>
+
+          {formError && (
+            <div className="mobile-sheet-error" role="alert">
+              {formError}
+            </div>
+          )}
+
+          <div className="mobile-order-meta">
+            <div className="mobile-meta-row">
+              <span>{action === 'BUY' ? 'Kullanılabilir Nakit' : 'Mevcut Pozisyon'}</span>
+              <strong className="mono">
+                {action === 'BUY'
+                  ? formatUsd(cashUsd)
+                  : `${heldQuantity.toFixed(4)} adet (${formatUsd(heldUsd)})`}
+              </strong>
+            </div>
+            <div className="mobile-meta-row">
+              <span>Tahmini Miktar</span>
+              <strong className="mono">{estQty.toFixed(6)}</strong>
+            </div>
+            <div className="mobile-meta-row">
+              <span>Tahmini Komisyon (%{spotFeePct.toFixed(2)})</span>
+              <strong className="mono">{formatUsd(estFeeUsd)}</strong>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            className={`mobile-sheet-submit ${action === 'SELL' ? 'sell' : 'buy'}`}
+            disabled={submitting}
+          >
+            {submitting
+              ? 'İşleniyor...'
+              : validAmount
+                ? `${formatUsd(parsedAmount)} ile ${selectedAsset.symbol} ${action === 'BUY' ? 'Al' : 'Sat'}`
+                : `${selectedAsset.symbol} ${action === 'BUY' ? 'Al' : 'Sat'}`}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+};

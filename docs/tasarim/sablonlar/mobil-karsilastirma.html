@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI-PortFöy Mobil — Tasarım Seçenekleri Karşılaştırması</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #070b12;
+      --surface: #101725;
+      --border: #223047;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --emerald: #34d399;
+      --ai: #c4b5fd;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 20px 48px;
+      background:
+        radial-gradient(ellipse 65% 35% at 25% 0%, rgba(16, 185, 129, 0.08), transparent 60%),
+        radial-gradient(ellipse 60% 35% at 80% 0%, rgba(139, 92, 246, 0.08), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1360px; margin: 0 auto; }
+    header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 { margin: 0 0 6px; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
+    .sub { margin: 0; color: var(--muted); font-size: 14px; max-width: 720px; }
+    .hint {
+      font-size: 12px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: var(--emerald);
+      font-weight: 600;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 22px;
+      align-items: start;
+      margin-bottom: 32px;
+    }
+    @media (max-width: 1260px) {
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 840px) {
+      .grid { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    .col {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .col.rec {
+      border-color: rgba(52, 211, 153, 0.55);
+      box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.2);
+    }
+
+    .col-head {
+      width: 100%;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .col-title { margin: 0; font-size: 16px; font-weight: 700; }
+    .col-desc { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+    .tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 99px;
+      white-space: nowrap;
+      background: rgba(148, 163, 184, 0.15);
+      color: #cbd5e1;
+    }
+    .tag.rec {
+      background: rgba(16, 185, 129, 0.16);
+      color: var(--emerald);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+    }
+
+    .open-link {
+      width: 100%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 38px;
+      margin-bottom: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .open-link:hover { background: rgba(255, 255, 255, 0.09); }
+
+    .device-shell {
+      width: 390px;
+      max-width: 100%;
+      height: 780px;
+      border-radius: 34px;
+      overflow: hidden;
+      border: 6px solid #182336;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+      background: #080d14;
+    }
+    .device-shell iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      display: block;
+    }
+
+    .table-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      overflow-x: auto;
+    }
+    h2 { margin: 0 0 12px; font-size: 17px; }
+    table { width: 100%; border-collapse: collapse; min-width: 680px; font-size: 13px; }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid #1b273b;
+      vertical-align: top;
+    }
+    th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+    tr:last-child td { border-bottom: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>AI-PortFöy Mobil — 3 Tasarım Seçeneği Karşılaştırması</h1>
+        <p class="sub">
+          React Native (Expo) çekirdek MVP (Arena, Piyasalar, Hızlı Al/Sat, Portföy, Faiz Kasası) için 3 farklı tasarım yönü.
+          Seçiminizden sonra <code>docs/tasarim/TASARIM.md</code> belirtimi yazılacaktır.
+        </p>
+      </div>
+      <div class="hint">Her telefon etkileşimlidir: sekmeleri değiştirin, varlığa tıklayıp Al/Sat çekmecesini açın.</div>
+    </header>
+
+    <section class="grid" aria-label="Tasarım seçenekleri">
+      <article class="col rec">
+        <div class="col-head">
+          <div>
+            <h2 class="col-title">Seçenek A — Koyu Terminal Pro</h2>
+            <p class="col-desc">Web'deki quant koyu dilinin yüksek kontrastlı, keskin çizgili, tabüler rakamlı mobil yorumu.</p>
+          </div>
+          <span class="tag rec">ÖNERİLEN</span>
+        </div>
+        <a class="open-link" href="./mobil-secenek-a.html" target="_blank" rel="noopener">Tam Ekran & Durum Önizleme Aç ↗</a>
+        <div class="device-shell">
+          <iframe src="./mobil-secenek-a.html" title="Seçenek A: Koyu Terminal Pro"></iframe>
+        </div>
+      </article>
+
+      <article class="col">
+        <div class="col-head">
+          <div>
+            <h2 class="col-title">Seçenek B — Aydınlık Modern Fintech</h2>
+            <p class="col-desc">Midas / Revolut tarzı ferah kırık beyaz zemin, yuvarlak kartlar, yatay şablon kaydırma ve FAB.</p>
+          </div>
+          <span class="tag">GÜNDÜZ</span>
+        </div>
+        <a class="open-link" href="./mobil-secenek-b.html" target="_blank" rel="noopener">Tam Ekran & Durum Önizleme Aç ↗</a>
+        <div class="device-shell">
+          <iframe src="./mobil-secenek-b.html" title="Seçenek B: Aydınlık Modern Fintech"></iframe>
+        </div>
+      </article>
+
+      <article class="col">
+        <div class="col-head">
+          <div>
+            <h2 class="col-title">Seçenek C — Gece Zümrüt & Kart Arena</h2>
+            <p class="col-desc">Derin lacivert-gece zemin, VS düello kartı + çekişme çubuğu, bento kartlar ve yüzen ada menüsü.</p>
+          </div>
+          <span class="tag">ARENA</span>
+        </div>
+        <a class="open-link" href="./mobil-secenek-c.html" target="_blank" rel="noopener">Tam Ekran & Durum Önizleme Aç ↗</a>
+        <div class="device-shell">
+          <iframe src="./mobil-secenek-c.html" title="Seçenek C: Gece Zümrüt & Kart Odaklı Arena"></iframe>
+        </div>
+      </article>
+    </section>
+
+    <section class="table-card" aria-label="Özet karşılaştırma tablosu">
+      <h2>Hızlı Karşılaştırma</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Ölçüt</th>
+            <th>Seçenek A — Koyu Terminal Pro</th>
+            <th>Seçenek B — Aydınlık Modern Fintech</th>
+            <th>Seçenek C — Gece Zümrüt & Kart Arena</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Görsel Karakter</strong></td>
+            <td>Keskin 1px kenarlık, derin arduvaz, web ile birebir marka bütünlüğü.</td>
+            <td>Ferah beyaz kartlar, yumuşak gölge, günlük bankacılık/yatırım hissi.</td>
+            <td>Derin gece + cam katman, VS madalyonu ve oyunlaştırılmış düello hissi.</td>
+          </tr>
+          <tr>
+            <td><strong>Bilgi Yoğunluğu</strong></td>
+            <td>Yüksek (ekranda daha fazla varlık ve metrik görünür).</td>
+            <td>Orta-ferah (büyük sayılar, geniş nefes alanı).</td>
+            <td>Kart/Bento odaklı (2–3 sütunlu bloklar).</td>
+          </tr>
+          <tr>
+            <td><strong>Alt Gezinme</strong></td>
+            <td>5'li sabit alt çubuk (ortada belirgin Al/Sat butonu).</td>
+            <td>4'lü Material 3 hap çubuk + sağ altta yüzen Al/Sat FAB.</td>
+            <td>Yüzen ada (floating dock) + ortada parlayan Al/Sat düğmesi.</td>
+          </tr>
+          <tr>
+            <td><strong>React Native Uygulama Maliyeti</strong></td>
+            <td><strong>En düşük:</strong> Saf <code>StyleSheet</code> ile birebir, sıfır blur/performans riski.</td>
+            <td>Düşük: Standart gölge + yuvarlatılmış kartlar, kolay bakım.</td>
+            <td>Orta: Cam/blur efekti Android'de dikkatli sadeleştirme ister.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </div>
+</body>
+</html>
