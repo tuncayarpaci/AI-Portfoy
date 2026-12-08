@@ -2990,3 +2990,494 @@ th.num, td.num {
     padding: 10px 14px calc(14px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* =========================================================
+   KEŞFET PANELİ (TEFAS & BIST) — Koyu Terminal Pro
+   ========================================================= */
+
+.btn-assistant {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.38);
+  color: var(--sky);
+}
+
+.btn-assistant:hover {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: var(--sky);
+}
+
+.discover-panel {
+  margin-bottom: 14px;
+  border-radius: 10px;
+  border: 1px solid #223047;
+  background: #0f1622;
+  overflow: hidden;
+}
+
+.discover-header {
+  display: flex;
+}
+
+.discover-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease;
+}
+
+.discover-toggle:hover {
+  background: #141e2e;
+}
+
+.discover-toggle-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.discover-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.discover-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.discover-toggle-cta {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sky);
+  flex-shrink: 0;
+}
+
+.discover-body {
+  border-top: 1px solid #223047;
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.discover-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.discover-state {
+  padding: 14px;
+  border-radius: 8px;
+  border: 1px solid #223047;
+  background: #141e2e;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-align: center;
+}
+
+.discover-error {
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--rose-border);
+  background: var(--rose-bg);
+  color: var(--rose-bright);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.discover-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.discover-card {
+  background: #141e2e;
+  border: 1px solid #223047;
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.discover-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.discover-symbol-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.discover-symbol {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.discover-price-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 12px;
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+
+.discover-name {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.discover-metrics {
+  display: grid;
+  gap: 6px;
+}
+
+.discover-metrics-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.discover-metrics-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.discover-metric-cell {
+  background: #0f1622;
+  border: 1px solid #223047;
+  border-radius: 6px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.discover-metric-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.discover-metric-val {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.discover-reason {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  flex: 1;
+}
+
+.discover-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.discover-add-btn {
+  min-width: 72px;
+}
+
+.discover-in-list {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.1);
+  color: var(--emerald-bright);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* =========================================================
+   PORTFÖY & PİYASA ASİSTANI ÇEKMECESİ (Koyu Terminal Pro)
+   ========================================================= */
+
+.assistant-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background: rgba(4, 8, 15, 0.76);
+  backdrop-filter: blur(4px);
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+}
+
+.assistant-drawer {
+  width: 100%;
+  max-width: 480px;
+  height: 100%;
+  background: #0f1622;
+  border-left: 1px solid #223047;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: -16px 0 40px rgba(0, 0, 0, 0.55);
+}
+
+.assistant-quick-chips {
+  padding: 10px 16px;
+  border-bottom: 1px solid #223047;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  flex-shrink: 0;
+  background: #0d1420;
+}
+
+.assistant-chip {
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #223047;
+  background: #141e2e;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.assistant-chip:hover:not(:disabled) {
+  border-color: var(--sky);
+  color: var(--text-primary);
+  background: #1a2638;
+}
+
+.assistant-chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.assistant-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.assistant-empty {
+  padding: 14px;
+  border-radius: 8px;
+  border: 1px dashed #223047;
+  background: #141e2e;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.assistant-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.assistant-msg {
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.assistant-msg-user {
+  align-self: flex-end;
+  max-width: 88%;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  color: var(--text-primary);
+}
+
+.assistant-msg-bot {
+  align-self: stretch;
+  background: #141e2e;
+  border: 1px solid #223047;
+  color: var(--text-primary);
+}
+
+.assistant-msg-loading {
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.assistant-answer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.assistant-answer-body p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.assistant-meta {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(34, 48, 71, 0.8);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.assistant-meta-pill {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #0f1622;
+  border: 1px solid #223047;
+  color: var(--text-secondary);
+}
+
+.assistant-error {
+  margin: 0 16px 8px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--rose-border);
+  background: var(--rose-bg);
+  color: var(--rose-bright);
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.assistant-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px 14px;
+  border-top: 1px solid #223047;
+  background: #0f1622;
+  flex-shrink: 0;
+}
+
+.assistant-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid #223047;
+  background: #141e2e;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  outline: none;
+}
+
+.assistant-input:focus {
+  border-color: var(--sky);
+}
+
+.assistant-submit {
+  min-height: 44px;
+  padding: 0 16px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 767px) {
+  .discover-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .discover-sub {
+    display: none;
+  }
+
+  .discover-body {
+    padding: 10px;
+  }
+
+  .discover-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+    padding-bottom: 2px;
+  }
+
+  .discover-tabs .chip {
+    flex-shrink: 0;
+  }
+
+  .assistant-backdrop {
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  .assistant-drawer {
+    max-width: 100%;
+    height: 88dvh;
+    max-height: 90dvh;
+    border-left: none;
+    border-top: 1px solid #223047;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.6);
+  }
+
+  .assistant-quick-chips {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 8px 12px;
+  }
+
+  .assistant-messages {
+    padding: 12px;
+  }
+
+  .assistant-error {
+    margin: 0 12px 8px;
+  }
+
+  .assistant-form {
+    padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+}

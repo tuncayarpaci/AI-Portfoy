@@ -119,6 +119,10 @@ class AIRunRequest(BaseModel):
     force_quant: bool = False
 
 
+class AIAskRequest(BaseModel):
+    question: str = Field(default="", max_length=1000)
+
+
 class LLMSettingsUpdateRequest(BaseModel):
     provider: Literal["gemini", "openai", "anthropic", "deepseek", "grok", "openrouter"]
     model: str = Field(..., min_length=1, max_length=120)

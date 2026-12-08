@@ -9,6 +9,7 @@ import pytest
 from app.market.fundamentals_feed import (
     FundamentalsService,
     is_allowed_disclosure_url,
+    normalize_roe_pct,
     parse_isyatirim_financials,
     parse_kap_html,
     parse_kap_json,
@@ -117,6 +118,70 @@ def test_parse_isyatirim_and_yahoo_ratios() -> None:
     assert y_ratios["roe_pct"] == 28.5
     assert y_ratios["market_cap_try"] == 450_000_000_000.0
     assert y_ratios["market_cap_usd"] is None
+
+
+def test_roe_normalization_and_isyatirim_equity_disambiguation() -> None:
+    # Outlier ROE (> 250% or < -250% or non-finite) must normalize to None
+    assert normalize_roe_pct(361.52) is None
+    assert normalize_roe_pct(-310.0) is None
+    assert normalize_roe_pct(float("nan")) is None
+    assert normalize_roe_pct(249.99) == 249.99
+    assert normalize_roe_pct(28.456) == 28.46
+
+    # Misleading "Özkaynak Yöntemiyle Değerlenen Yatırımlar" row before real "Özkaynaklar"
+    # (the exact THYAO.IS pattern that previously produced ROE ~361.52%)
+    thyao_like_payload = {
+        "value": [
+            {
+                "itemCode": "1BA",
+                "itemDescTr": "Özkaynak Yöntemiyle Değerlenen Yatırımlar",
+                "value1": 30_000_000_000,
+            },
+            {
+                "itemCode": "2N",
+                "itemDescTr": "Özkaynaklar",
+                "value1": 500_000_000_000,
+            },
+            {
+                "itemCode": "3L",
+                "itemDescTr": "Dönem Kârı (Zararı)",
+                "value1": 110_000_000_000,
+            },
+            {
+                "itemCode": "2NA",
+                "itemDescTr": "Ödenmiş Sermaye",
+                "value1": 1_380_000_000,
+            },
+        ]
+    }
+    parsed = parse_isyatirim_financials(thyao_like_payload, price_try=300.0, periods=(12, 12, 9, 6))
+    assert parsed["roe_pct"] == 22.0  # 110B / 500B * 100, NOT 110B / 30B (366.67%)
+
+    # Interim 6-month reporting column is annualized properly when 12M column is missing
+    interim_payload = {
+        "value": [
+            {"itemCode": "2N", "itemDescTr": "Özkaynaklar", "value1": None, "value4": 100_000_000_000},
+            {"itemCode": "3L", "itemDescTr": "Dönem Kârı (Zararı)", "value1": None, "value4": 12_500_000_000},
+        ]
+    }
+    interim = parse_isyatirim_financials(interim_payload, periods=(12, 12, 9, 6))
+    assert interim["roe_pct"] == 25.0  # 12.5B * (12/6) / 100B = 25%
+
+    # Extreme outlier ROE (> 250%) in both Is Yatirim and Yahoo must yield None
+    outlier_isy = parse_isyatirim_financials(
+        {
+            "value": [
+                {"itemCode": "2N", "itemDescTr": "Özkaynaklar", "value1": 10_000_000},
+                {"itemCode": "3L", "itemDescTr": "Dönem Kârı (Zararı)", "value1": 36_152_000},
+            ]
+        }
+    )
+    assert outlier_isy["roe_pct"] is None
+
+    outlier_yahoo = parse_yahoo_quote_summary(
+        {"quoteSummary": {"result": [{"financialData": {"returnOnEquity": {"raw": 3.6152}}}]}}
+    )
+    assert outlier_yahoo["roe_pct"] is None
 
 
 def test_parse_macro_and_tefas_allocation_and_returns() -> None:

@@ -8,6 +8,7 @@ from typing import Any
 
 import orjson
 
+from app.ai.assistant import AskRateLimiter, answer_question_builtin
 from app.ai.crypto import CryptoError, decrypt_secret, encrypt_secret, mask_api_key
 from app.ai.guardrails import validate_and_sanitize_decision
 from app.ai.llm_client import (
@@ -16,9 +17,16 @@ from app.ai.llm_client import (
     fetch_live_models,
     get_default_model,
     request_llm_decision,
+    request_llm_text,
     test_llm_connection,
 )
-from app.ai.prompts import SYSTEM_PROMPT, build_user_prompt
+from app.ai.prompts import (
+    ASSISTANT_SYSTEM_PROMPT,
+    SYSTEM_PROMPT,
+    build_assistant_user_prompt,
+    build_user_prompt,
+    sanitize_user_question,
+)
 from app.ai.quant_engine import QUANT_MODEL_NAME, QuantPortfolioAI, map_asset_class
 from app.ai.schemas import AITurnResult, EngineMode
 from app.config import Settings
@@ -28,12 +36,15 @@ from app.market.fundamentals_feed import FundamentalsService
 from app.portfolio.interest import InterestService
 from app.portfolio.spot import SpotService
 from app.portfolio.summary import PortfolioSummaryService
+from app.routers.duel import compute_duel_leader
 
 logger = logging.getLogger(__name__)
 
 
 class AiPortfolioManager:
     """Hybrid AI portfolio manager: LLM (Gemini/OpenAI) with deterministic quant fallback & guardrails."""
+
+    MAX_CONCURRENT_ASKS = 2
 
     def __init__(
         self,
@@ -51,6 +62,8 @@ class AiPortfolioManager:
         self.summary_service = summary_service
         self.fundamentals_service = fundamentals_service
         self.quant_ai = QuantPortfolioAI()
+        self._ask_rate_limiter = AskRateLimiter()
+        self._ask_active_count = 0
         self._lock = asyncio.Lock()
         self._stop_event = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
@@ -615,6 +628,192 @@ class AiPortfolioManager:
             fallback_reason=fallback_reason,
             created_at=now_iso,
         ).model_dump()
+
+    async def ask_question(
+        self,
+        *,
+        question: str,
+        client_key: str = "global",
+    ) -> dict[str, Any]:
+        """Read-only natural-language portfolio & market Q&A assistant (never trades)."""
+        if not self._ask_rate_limiter.allow(client_key):
+            raise AppError(
+                "Çok fazla soru gönderildi (dakikada en fazla 12 soru). Lütfen kısa süre bekleyin.",
+                status_code=429,
+                code="RATE_LIMITED",
+            )
+
+        safe_q = sanitize_user_question(question, max_len=1000)
+        if len(safe_q) < 3 or len(safe_q) > 500:
+            raise AppError(
+                "Soru temizleme sonrası 3 ile 500 karakter arasında olmalıdır",
+                status_code=400,
+                code="INVALID_QUESTION",
+            )
+
+        if self._ask_active_count >= self.MAX_CONCURRENT_ASKS:
+            raise AppError(
+                "Asistan şu an yoğun, lütfen birkaç saniye sonra tekrar deneyin.",
+                status_code=429,
+                code="AI_ASK_BUSY",
+            )
+
+        self._ask_active_count += 1
+        try:
+            t0 = time.monotonic()
+
+            user_summary = await self.summary_service.get_summary(portfolio_id="USER")
+            ai_summary = await self.summary_service.get_summary(portfolio_id="AI")
+            duel_leader = compute_duel_leader(
+                float(user_summary["equity_usd"]),
+                float(ai_summary["equity_usd"]),
+            )
+            positions_resp = await self.summary_service.get_positions(
+                status="open",
+                asset_type="all",
+                portfolio_id="USER",
+            )
+            user_positions = [p for p in positions_resp["positions"] if p["asset_type"] != "OPTION"]
+            interest_resp = await self.interest_service.get_accounts(portfolio_id="USER")
+            quotes_resp = await self.spot_service.get_quotes()
+            assets: list[dict[str, Any]] = quotes_resp.get("assets") or []
+            usd_try_rate = float(quotes_resp.get("usd_try_rate") or 0.0)
+
+            fundamentals_map: dict[str, dict[str, Any]] = {}
+            kap_items: list[dict[str, Any]] = []
+            macro_data: dict[str, Any] = {}
+
+            if self.fundamentals_service is not None:
+                all_symbols = [str(a["symbol"]).upper() for a in assets if a.get("symbol")]
+                bist_symbols = [
+                    str(a["symbol"]).upper()
+                    for a in assets
+                    if str(a.get("asset_type") or "").upper() == "BIST_STOCK"
+                    or str(a.get("symbol") or "").upper().endswith(".IS")
+                ]
+                # Include any held BIST symbols even if not in assets list
+                for p in user_positions:
+                    psym = str(p.get("symbol") or "").upper()
+                    if psym and psym not in all_symbols:
+                        all_symbols.append(psym)
+                    if (
+                        str(p.get("asset_type") or "").upper() == "BIST_STOCK"
+                        or psym.endswith(".IS")
+                    ) and psym not in bist_symbols:
+                        bist_symbols.append(psym)
+
+                try:
+                    res_fund = await self.fundamentals_service.get_fundamentals_bulk(
+                        all_symbols,
+                        timeout_sec=0.0,
+                    )
+                    if isinstance(res_fund, dict):
+                        fundamentals_map = res_fund
+                except Exception as exc:
+                    logger.debug("Assistant fundamentals cache read skipped: %s", exc)
+
+                if bist_symbols:
+                    try:
+                        res_kap = await self.fundamentals_service.get_recent_kap(
+                            bist_symbols,
+                            limit_total=8,
+                            allow_fetch=False,
+                        )
+                        if isinstance(res_kap, list):
+                            kap_items = res_kap
+                    except Exception as exc:
+                        logger.debug("Assistant KAP cache read skipped: %s", exc)
+
+                try:
+                    res_macro = await self.fundamentals_service.get_macro_summary(allow_fetch=False)
+                    if isinstance(res_macro, dict):
+                        macro_data = res_macro
+                except Exception as exc:
+                    logger.debug("Assistant macro cache read skipped: %s", exc)
+
+            creds = await self._resolve_llm_credentials()
+            has_llm_key = bool(creds["api_key"])
+
+            answer_tr: str | None = None
+            engine_mode = "BUILTIN"
+            model_name: str | None = None
+
+            if has_llm_key:
+                user_prompt = build_assistant_user_prompt(
+                    utc_now=utc_now_iso(),
+                    question=safe_q,
+                    usd_try_rate=usd_try_rate,
+                    user_summary=user_summary,
+                    ai_summary=ai_summary,
+                    duel_leader=duel_leader,
+                    user_positions=user_positions,
+                    user_interest_accounts=interest_resp["accounts"],
+                    assets=assets,
+                    fundamentals_map=fundamentals_map,
+                    kap_items=kap_items,
+                    macro_data=macro_data,
+                )
+                effective_settings = self.settings.model_copy(
+                    update={
+                        "llm_provider": creds["provider"],
+                        "llm_model": creds["model"],
+                        "llm_api_key": creds["api_key"],
+                    }
+                )
+                try:
+                    call_res = await request_llm_text(
+                        settings=effective_settings,
+                        system_prompt=ASSISTANT_SYSTEM_PROMPT,
+                        user_prompt=user_prompt,
+                        max_tokens=750,
+                        temperature=0.25,
+                        timeout_sec=min(20.0, float(self.settings.llm_timeout_sec)),
+                    )
+                    cleaned_ans = call_res.raw_text.strip()
+                    if cleaned_ans:
+                        answer_tr = cleaned_ans
+                        engine_mode = "LLM"
+                        model_name = call_res.model_name
+                    else:
+                        engine_mode = "BUILTIN_FALLBACK"
+                        model_name = None
+                except (LLMClientError, Exception) as exc:
+                    logger.warning("AI assistant LLM fallback triggered: %s", exc)
+                    engine_mode = "BUILTIN_FALLBACK"
+                    model_name = None
+
+            if not answer_tr:
+                answer_tr = answer_question_builtin(
+                    question=safe_q,
+                    user_summary=user_summary,
+                    ai_summary=ai_summary,
+                    duel_leader=duel_leader,
+                    user_positions=user_positions,
+                    user_interest_accounts=interest_resp["accounts"],
+                    assets=assets,
+                    fundamentals_map=fundamentals_map,
+                    kap_items=kap_items,
+                    macro_data=macro_data,
+                    usd_try_rate=usd_try_rate,
+                )
+
+            tufe_val = macro_data.get("tufe_yoy_pct")
+            tufe_yoy_pct = float(tufe_val) if tufe_val is not None else None
+            latency_ms = int((time.monotonic() - t0) * 1000)
+
+            return {
+                "answer_tr": answer_tr,
+                "engine_mode": engine_mode,
+                "model_name": model_name,
+                "latency_ms": latency_ms,
+                "context_summary": {
+                    "positions_count": len(user_positions),
+                    "kap_count": len(kap_items),
+                    "tufe_yoy_pct": tufe_yoy_pct,
+                },
+            }
+        finally:
+            self._ask_active_count = max(0, self._ask_active_count - 1)
 
     async def ai_scheduler_loop(self) -> None:
         """Periodic scheduler: waits 60s on startup to avoid boot spam, then checks every 60s."""

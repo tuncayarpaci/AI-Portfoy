@@ -9,6 +9,7 @@ import { InterestVaultTab } from './components/InterestVaultTab';
 import { KpiStrip } from './components/KpiStrip';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { MobileQuickTradeSheet } from './components/MobileQuickTradeSheet';
+import { PortfolioAssistantDrawer } from './components/PortfolioAssistantDrawer';
 import { SettingsModal, type SettingsModalTab } from './components/SettingsModal';
 import { SpotMarketTab } from './components/SpotMarketTab';
 import { Toast, type ToastMessage } from './components/Toast';
@@ -23,6 +24,7 @@ export const App: React.FC = () => {
   const [quickTradeSymbol, setQuickTradeSymbol] = useState<string>('BTCUSDT');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsModalTab>('llm');
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const [autoTradeBusy, setAutoTradeBusy] = useState(false);
   const [aiRunBusy, setAiRunBusy] = useState(false);
   const [arenaRefreshKey, setArenaRefreshKey] = useState(0);
@@ -138,6 +140,7 @@ export const App: React.FC = () => {
         onRunAiTurn={() => void handleRunAiTurn()}
         onToggleAutoTrade={() => void handleToggleAutoTrade()}
         onOpenSettings={() => openSettingsModal('llm')}
+        onOpenAssistant={() => setAssistantOpen(true)}
       />
 
       <div className="portfolio-overview-strip">
@@ -321,6 +324,11 @@ export const App: React.FC = () => {
         onSaved={handleSuccess}
         onResetDone={handleSuccess}
         onError={handleError}
+      />
+
+      <PortfolioAssistantDrawer
+        open={assistantOpen}
+        onClose={() => setAssistantOpen(false)}
       />
 
       <Toast toast={toast} />

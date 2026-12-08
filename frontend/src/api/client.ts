@@ -1,4 +1,5 @@
 import type {
+  AIAskResponse,
   AIConfig,
   AIDecisionLog,
   AIRiskProfile,
@@ -6,6 +7,8 @@ import type {
   BacktestRunRequest,
   BacktestRunResponse,
   BacktestRunSummary,
+  DiscoverCategory,
+  DiscoverResponse,
   DuelEquityCurveResponse,
   DuelOverviewResponse,
   DuelTopUpResponse,
@@ -228,6 +231,9 @@ export const apiClient = {
     ),
 
   getMacroSummary: () => request<MacroSummaryResponse>('/api/market/macro'),
+
+  getDiscoverList: (category: DiscoverCategory = 'all') =>
+    request<DiscoverResponse>(`/api/market/discover?category=${encodeURIComponent(category)}`),
 
   getPortfolioSummary: () => request<PortfolioSummary>('/api/portfolio/summary'),
 
@@ -526,4 +532,10 @@ export const apiClient = {
       message: typeof raw.message === 'string' ? raw.message : undefined,
     };
   },
+
+  askAssistant: (question: string) =>
+    request<AIAskResponse>('/api/ai/ask', {
+      method: 'POST',
+      body: JSON.stringify({ question }),
+    }),
 };

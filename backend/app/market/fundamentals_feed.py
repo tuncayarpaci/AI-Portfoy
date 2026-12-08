@@ -67,6 +67,35 @@ MAX_MEM_ENTRIES = 200
 MAX_KAP_PER_SYMBOL = 5
 NEG_CACHE_TTL_SEC = 300.0
 CACHE_PRUNE_DAYS = 7
+DISCOVER_CACHE_TTL_SEC = 6 * 3600.0  # 6 hours
+MAX_DISCOVER_ITEMS_PER_CATEGORY = 50
+VALID_DISCOVER_CATEGORIES: frozenset[str] = frozenset({"all", "tefas_top", "bist_value"})
+
+CURATED_TEFAS_DISCOVER: tuple[dict[str, str], ...] = (
+    {"symbol": "AFT", "display_name": "Ak Portföy Yeni Teknolojiler Yabancı Hisse Fonu", "note": "ABD teknoloji ağırlıklı popüler TEFAS fonu"},
+    {"symbol": "YAY", "display_name": "Yapı Kredi Portföy Yabancı Teknoloji Sektörü Fonu", "note": "Global teknoloji hisseleri TEFAS fonu"},
+    {"symbol": "MAC", "display_name": "Marmara Capital Hisse Senedi (TL) Fonu", "note": "Değer odaklı BIST hisse senedi fonu"},
+    {"symbol": "IIH", "display_name": "İstanbul Portföy Üçüncü Hisse Senedi Fonu", "note": "Aktif yönetilen BIST hisse senedi fonu"},
+    {"symbol": "NNF", "display_name": "Hedef Portföy Birinci Hisse Senedi Fonu", "note": "Yüksek alfa hedefli BIST hisse fonu"},
+    {"symbol": "TI2", "display_name": "İş Portföy BIST Banka Endeksi Hisse Fonu", "note": "BIST bankacılık sektörü odaklı TEFAS fonu"},
+    {"symbol": "AFA", "display_name": "Ak Portföy Amerika Yabancı Hisse Senedi Fonu", "note": "Geniş ABD hisse piyasası TEFAS fonu"},
+    {"symbol": "IPJ", "display_name": "İş Portföy Elektrikli Araçlar Karma Fon", "note": "Elektrikli araç ve enerji temalı TEFAS fonu"},
+)
+
+CURATED_BIST_DISCOVER: tuple[dict[str, str], ...] = (
+    {"symbol": "THYAO.IS", "display_name": "Türk Hava Yolları", "note": "BIST 30 küresel havacılık lideri"},
+    {"symbol": "GARAN.IS", "display_name": "Garanti BBVA", "note": "BIST 30 yüksek özsermaye kârlılıklı banka"},
+    {"symbol": "AKBNK.IS", "display_name": "Akbank", "note": "BIST 30 özel bankacılık değer adayı"},
+    {"symbol": "ISCTR.IS", "display_name": "İş Bankası (C)", "note": "BIST 30 geniş iştirak portföylü banka"},
+    {"symbol": "YKBNK.IS", "display_name": "Yapı Kredi Bankası", "note": "BIST 30 özel bankacılık hissesi"},
+    {"symbol": "TUPRS.IS", "display_name": "Tüpraş", "note": "BIST 30 rafineri ve enerji devi"},
+    {"symbol": "KCHOL.IS", "display_name": "Koç Holding", "note": "BIST 30 sanayi ve finans holdingi"},
+    {"symbol": "SAHOL.IS", "display_name": "Sabancı Holding", "note": "BIST 30 iskontolu holding adayı"},
+    {"symbol": "BIMAS.IS", "display_name": "BİM Birleşik Mağazalar", "note": "BIST 30 defansif perakende lideri"},
+    {"symbol": "ASELS.IS", "display_name": "Aselsan", "note": "BIST 30 savunma teknolojisi lideri"},
+    {"symbol": "FROTO.IS", "display_name": "Ford Otosan", "note": "BIST 30 ihracat odaklı otomotiv lideri"},
+    {"symbol": "EREGL.IS", "display_name": "Ereğli Demir Çelik", "note": "BIST 30 entegre çelik üreticisi"},
+)
 
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]+")
 _WHITESPACE_RE = re.compile(r"\s+")
@@ -219,57 +248,189 @@ def _bist_code(symbol: str) -> str:
 
 # --- Pure-Python Parsers ---
 
+MAX_ABS_ROE_PCT = 250.0
+
+_EQUITY_EXCLUDE_TOKENS: tuple[str, ...] = (
+    "yöntemi",
+    "yontemi",
+    "yatırımlar",
+    "yatirimlar",
+    "azınlık",
+    "azinlik",
+    "kontrol gücü olmayan",
+    "kontrol gucu olmayan",
+    "non-controlling",
+    "minority",
+)
+_EQUITY_EXACT_DESCS: frozenset[str] = frozenset(
+    {
+        "özkaynaklar",
+        "ozkaynaklar",
+        "toplam özkaynaklar",
+        "toplam ozkaynaklar",
+        "ana ortaklığa ait özkaynaklar",
+        "ana ortakliga ait ozkaynaklar",
+        "total equity",
+        "total shareholders' equity",
+        "shareholders equity",
+    }
+)
+_NET_INCOME_EXCLUDE_TOKENS: tuple[str, ...] = (
+    "vergi öncesi",
+    "vergi oncesi",
+    "faaliyet kâr",
+    "faaliyet kar",
+    "brüt kâr",
+    "brut kar",
+    "gross profit",
+    "operating profit",
+    "before tax",
+    "kontrol gücü olmayan",
+    "kontrol gucu olmayan",
+    "non-controlling",
+)
+_NET_INCOME_EXACT_DESCS: frozenset[str] = frozenset(
+    {
+        "dönem kârı (zararı)",
+        "donem kari (zarari)",
+        "dönem net kar/zararı",
+        "dönem net kârı (zararı)",
+        "donem net kari (zarari)",
+        "dönem kârı",
+        "donem kari",
+        "dönem net kârı",
+        "donem net kari",
+        "ana ortaklık payları",
+        "ana ortaklik paylari",
+        "net profit",
+        "net income",
+    }
+)
+
+
+def normalize_roe_pct(raw_roe_pct: float | None) -> float | None:
+    """Reject non-finite or implausible outlier ROE values (|ROE| > 250%)."""
+    if raw_roe_pct is None or not math.isfinite(raw_roe_pct):
+        return None
+    if abs(raw_roe_pct) > MAX_ABS_ROE_PCT:
+        return None
+    return round(raw_roe_pct, 2)
+
+
 def parse_isyatirim_financials(
     payload: dict[str, Any],
     price_try: float | None = None,
+    periods: tuple[int, ...] | None = None,
 ) -> dict[str, float | None]:
     """Extract net income, equity, shares and compute ROE / P/E / P/B from Is Yatirim MaliTablo JSON."""
     rows = payload.get("value")
     if not isinstance(rows, list) or not rows:
         return {}
 
-    def _latest_row_val(row: dict[str, Any]) -> float | None:
-        for key in ("value1", "value2", "value3", "value4"):
-            v = _safe_float(row.get(key))
-            if v is not None:
-                return v
-        return None
+    val_keys = ("value1", "value2", "value3", "value4")
 
-    net_income: float | None = None
-    equity: float | None = None
-    paid_capital: float | None = None
+    def _row_values(row: dict[str, Any]) -> list[float | None]:
+        return [_safe_float(row.get(k)) for k in val_keys]
+
+    equity_row: list[float | None] | None = None
+    equity_priority = 99
+    net_income_row: list[float | None] | None = None
+    net_income_priority = 99
+    paid_capital_row: list[float | None] | None = None
 
     for row in rows:
         if not isinstance(row, dict):
             continue
         desc = str(row.get("itemDescTr") or row.get("itemDescEng") or "").strip().lower()
         code = str(row.get("itemCode") or "").strip().upper()
-        val = _latest_row_val(row)
-        if val is None:
+        vals = _row_values(row)
+        if not any(v is not None for v in vals):
             continue
 
-        if equity is None and (
-            code in ("2N", "3B")
-            or "özkaynak" in desc
-            or "ozkaynak" in desc
-            or "total equity" in desc
-        ):
-            equity = val
-        elif net_income is None and (
-            code in ("3L", "3Z")
-            or "dönem kârı" in desc
-            or "donem kari" in desc
-            or "net kâr" in desc
-            or "net profit" in desc
-            or "net income" in desc
-        ):
-            net_income = val
-        elif paid_capital is None and (
-            "ödenmiş sermaye" in desc
+        # Paid-in capital
+        if paid_capital_row is None and (
+            code == "2NA"
+            or "ödenmiş sermaye" in desc
             or "odenmis sermaye" in desc
             or "paid-in capital" in desc
         ):
-            paid_capital = val
+            paid_capital_row = vals
+            continue
+
+        # Equity (exclude misleading lines like "Özkaynak Yöntemiyle Değerlenen Yatırımlar")
+        if not any(tok in desc for tok in _EQUITY_EXCLUDE_TOKENS):
+            if code in ("2N", "3B") or desc in _EQUITY_EXACT_DESCS:
+                if equity_priority > 1:
+                    equity_row = vals
+                    equity_priority = 1
+            elif (
+                equity_priority > 2
+                and ("özkaynaklar" in desc or "ozkaynaklar" in desc or "total equity" in desc)
+            ):
+                equity_row = vals
+                equity_priority = 2
+
+        # Net income (prefer exact/parent-share net profit, exclude operating/gross/pre-tax)
+        if not any(tok in desc for tok in _NET_INCOME_EXCLUDE_TOKENS):
+            if code in ("3Z", "3L", "3LA") or desc in _NET_INCOME_EXACT_DESCS:
+                if net_income_priority > 1:
+                    net_income_row = vals
+                    net_income_priority = 1
+            elif (
+                net_income_priority > 2
+                and (
+                    "dönem kârı" in desc
+                    or "donem kari" in desc
+                    or "dönem net kar" in desc
+                    or "net kâr" in desc
+                    or "net profit" in desc
+                    or "net income" in desc
+                )
+            ):
+                net_income_row = vals
+                net_income_priority = 2
+
+    def _first_val(vals: list[float | None] | None) -> float | None:
+        if not vals:
+            return None
+        for v in vals:
+            if v is not None:
+                return v
+        return None
+
+    # Prefer a common reporting period column where both net_income and equity exist
+    equity: float | None = None
+    net_income: float | None = None
+    selected_col: int | None = None
+    if equity_row is not None and net_income_row is not None:
+        for idx in range(len(val_keys)):
+            if equity_row[idx] is not None and net_income_row[idx] is not None:
+                equity = equity_row[idx]
+                net_income = net_income_row[idx]
+                selected_col = idx
+                break
+    if equity is None:
+        equity = _first_val(equity_row)
+    if net_income is None:
+        if net_income_row is not None:
+            for idx, v in enumerate(net_income_row):
+                if v is not None:
+                    net_income = v
+                    selected_col = idx
+                    break
+    paid_capital = _first_val(paid_capital_row)
+
+    # Annualize interim net income when reporting period (< 12 months) is known
+    annualized_net_income = net_income
+    if (
+        annualized_net_income is not None
+        and periods is not None
+        and selected_col is not None
+        and selected_col < len(periods)
+    ):
+        p_months = periods[selected_col]
+        if p_months in (3, 6, 9):
+            annualized_net_income = annualized_net_income * (12.0 / float(p_months))
 
     out: dict[str, float | None] = {
         "pe_ratio": None,
@@ -279,17 +440,21 @@ def parse_isyatirim_financials(
         "market_cap_usd": None,
     }
 
-    if net_income is not None and equity is not None and equity > 0:
-        out["roe_pct"] = round((net_income / equity) * 100.0, 2)
+    if annualized_net_income is not None and equity is not None and equity > 0:
+        out["roe_pct"] = normalize_roe_pct((annualized_net_income / equity) * 100.0)
 
     if price_try is not None and price_try > 0 and paid_capital is not None and paid_capital > 0:
         # BIST nominal share value is 1 TRY -> paid_capital approximates share count
         market_cap = price_try * paid_capital
         out["market_cap_try"] = round(market_cap, 2)
-        if net_income is not None and net_income > 0:
-            out["pe_ratio"] = round(market_cap / net_income, 2)
+        if annualized_net_income is not None and annualized_net_income > 0:
+            pe_val = market_cap / annualized_net_income
+            if math.isfinite(pe_val) and 0 < pe_val <= 999.0:
+                out["pe_ratio"] = round(pe_val, 2)
         if equity is not None and equity > 0:
-            out["pb_ratio"] = round(market_cap / equity, 2)
+            pb_val = market_cap / equity
+            if math.isfinite(pb_val) and 0 < pb_val <= 999.0:
+                out["pb_ratio"] = round(pb_val, 2)
 
     return out
 
@@ -309,7 +474,7 @@ def parse_yahoo_quote_summary(payload: dict[str, Any]) -> dict[str, float | None
     pe = _safe_float(summary_detail.get("trailingPE")) or _safe_float(key_stats.get("forwardPE"))
     pb = _safe_float(key_stats.get("priceToBook"))
     roe_raw = _safe_float(fin_data.get("returnOnEquity"))
-    roe_pct = round(roe_raw * 100.0, 2) if roe_raw is not None else None
+    roe_pct = normalize_roe_pct(roe_raw * 100.0) if roe_raw is not None else None
 
     mcap = _safe_float(price_block.get("marketCap")) or _safe_float(summary_detail.get("marketCap"))
     currency = str(price_block.get("currency") or summary_detail.get("currency") or "").upper()
@@ -564,6 +729,7 @@ class FundamentalsService:
         self._fundamentals_mem: dict[str, tuple[float, dict[str, Any]]] = {}
         self._kap_mem: dict[str, tuple[float, list[dict[str, Any]]]] = {}
         self._macro_mem: tuple[float, dict[str, Any]] | None = None
+        self._discover_mem: dict[str, tuple[float, str, list[dict[str, Any]]]] = {}
         self._neg_cache: dict[str, float] = {}
         self._locks: dict[str, asyncio.Lock] = {}
         self._http_sem = asyncio.Semaphore(4)
@@ -893,24 +1059,25 @@ class FundamentalsService:
         source_parts: list[str] = []
 
         # 1. Is Yatirim MaliTablo (XI_29 industrial -> UFRS bank fallback)
+        periods = (12, 12, 9, 6)
         for group in ("XI_29", "UFRS"):
             params = {
                 "companyCode": code,
                 "exchange": "TRY",
                 "financialGroup": group,
                 "year1": now_year,
-                "period1": 12,
+                "period1": periods[0],
                 "year2": now_year - 1,
-                "period2": 12,
+                "period2": periods[1],
                 "year3": now_year - 1,
-                "period3": 9,
+                "period3": periods[2],
                 "year4": now_year - 1,
-                "period4": 6,
+                "period4": periods[3],
             }
             try:
                 status, data = await self._http_get_json(ISYATIRIM_MALI_TABLO_URL, params=params)
                 if status == 200 and isinstance(data, dict):
-                    parsed = parse_isyatirim_financials(data, price_try=price_try)
+                    parsed = parse_isyatirim_financials(data, price_try=price_try, periods=periods)
                     if any(v is not None for v in parsed.values()):
                         ratios = parsed
                         source_parts.append(f"ISYATIRIM_{group}")
@@ -919,7 +1086,12 @@ class FundamentalsService:
                 logger.debug("IsYatirim fetch failed for %s (%s): %s", symbol, group, exc)
 
         # 2. Yahoo Finance quoteSummary fallback / enrichment for missing ratios
-        if not ratios or ratios.get("pe_ratio") is None or ratios.get("pb_ratio") is None:
+        if (
+            not ratios
+            or ratios.get("pe_ratio") is None
+            or ratios.get("pb_ratio") is None
+            or ratios.get("roe_pct") is None
+        ):
             yahoo_sym = symbol if symbol.endswith(".IS") else f"{code}.IS"
             url = YAHOO_QUOTE_SUMMARY_URL.format(symbol=url_quote(yahoo_sym, safe=""))
             try:
@@ -1392,6 +1564,295 @@ class FundamentalsService:
             "updated_at": None,
             "is_stale": False,
         }
+
+    # --- Smart Discover (TEFAS Top & BIST Value, 6h RAM cache, Semaphore(4) guarded) ---
+
+    async def _watchlist_symbol_map(self) -> dict[str, dict[str, Any]]:
+        rows = await self.db.fetchall(
+            "SELECT symbol, display_name, asset_type, currency, last_price, prev_close FROM watchlist_symbols"
+        )
+        return {str(r["symbol"]).upper(): dict(r) for r in rows}
+
+    def _build_tefas_reason(self, item: dict[str, Any], fallback_note: str) -> str:
+        parts: list[str] = []
+        if item.get("return_1y_pct") is not None:
+            parts.append(f"1Y {float(item['return_1y_pct']):+.1f}%")
+        if item.get("return_3m_pct") is not None:
+            parts.append(f"3A {float(item['return_3m_pct']):+.1f}%")
+        if item.get("return_1m_pct") is not None:
+            parts.append(f"1A {float(item['return_1m_pct']):+.1f}%")
+        if parts:
+            return f"{' | '.join(parts)} — {fallback_note}"
+        return fallback_note
+
+    def _build_bist_reason(self, item: dict[str, Any], fallback_note: str) -> str:
+        parts: list[str] = []
+        if item.get("pe_ratio") is not None and float(item["pe_ratio"]) > 0:
+            parts.append(f"F/K {float(item['pe_ratio']):.1f}x")
+        if item.get("pb_ratio") is not None and float(item["pb_ratio"]) > 0:
+            parts.append(f"PD/DD {float(item['pb_ratio']):.1f}x")
+        if item.get("roe_pct") is not None:
+            parts.append(f"ROE %{float(item['roe_pct']):.1f}")
+        if parts:
+            return f"{', '.join(parts)} — {fallback_note}"
+        return fallback_note
+
+    async def _build_tefas_discover_items(
+        self,
+        wl_map: dict[str, dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        pool: dict[str, dict[str, str]] = {
+            entry["symbol"]: dict(entry) for entry in CURATED_TEFAS_DISCOVER
+        }
+        # Include any user-added TEFAS funds from watchlist or fundamentals_cache
+        for sym, row in wl_map.items():
+            if str(row.get("asset_type") or "").upper() == "TEFAS_FUND" and sym not in pool:
+                pool[sym] = {
+                    "symbol": sym,
+                    "display_name": str(row.get("display_name") or sym),
+                    "note": "İzleme listenizdeki TEFAS fonu",
+                }
+        cached_rows = await self.db.fetchall(
+            """
+            SELECT symbol, return_1m_pct, return_3m_pct, return_1y_pct
+            FROM fundamentals_cache
+            WHERE asset_class = 'TEFAS_FUND'
+            """
+        )
+        db_fund_map: dict[str, dict[str, Any]] = {}
+        for r in cached_rows:
+            s = str(r["symbol"]).upper()
+            db_fund_map[s] = dict(r)
+            if s not in pool and is_valid_tefas_code(s):
+                pool[s] = {"symbol": s, "display_name": s, "note": "Önbellekteki TEFAS fonu"}
+
+        # Best-effort bounded live enrichment (only when live feeds enabled; never storms API)
+        symbols_list = list(pool.keys())
+        missing_live = [
+            s
+            for s in symbols_list
+            if s not in db_fund_map and s not in self._fundamentals_mem
+        ][:4]
+        live_map: dict[str, dict[str, Any]] = {}
+        if (
+            missing_live
+            and self.settings.enable_live_feeds
+            and self.settings.fundamentals_enabled
+        ):
+            try:
+                live_map = await self.get_fundamentals_bulk(missing_live, timeout_sec=3.0)
+            except Exception as exc:
+                logger.debug("Discover TEFAS enrichment skipped: %s", exc)
+
+        items: list[dict[str, Any]] = []
+        for sym, meta in pool.items():
+            wl = wl_map.get(sym)
+            mem_entry = self._fundamentals_mem.get(sym)
+            fd = live_map.get(sym) or (mem_entry[1] if mem_entry else None) or db_fund_map.get(sym) or {}
+
+            price_local: float | None = None
+            change_pct: float | None = None
+            display_name = meta["display_name"]
+
+            if self.tefas_feed is not None:
+                tq = self.tefas_feed.get_cached(sym)
+                if tq is not None:
+                    price_local = round(float(tq.price_local), 6)
+                    change_pct = round(float(tq.change_pct), 2)
+                    if tq.display_name and tq.display_name != sym:
+                        display_name = tq.display_name
+            if price_local is None and wl and wl.get("last_price"):
+                p = _safe_float(wl.get("last_price"))
+                prev = _safe_float(wl.get("prev_close")) or p
+                if p is not None and p > 0:
+                    price_local = round(p, 6)
+                    if prev is not None and prev > 0:
+                        change_pct = round(((p - prev) / prev) * 100.0, 2)
+
+            item: dict[str, Any] = {
+                "symbol": sym,
+                "display_name": display_name,
+                "market": "TEFAS",
+                "market_hint": "TEFAS",
+                "currency": "TRY",
+                "price_local": price_local,
+                "change_pct": change_pct,
+                "pe_ratio": None,
+                "pb_ratio": None,
+                "roe_pct": None,
+                "return_1m_pct": _safe_float(fd.get("return_1m_pct")),
+                "return_3m_pct": _safe_float(fd.get("return_3m_pct")),
+                "return_1y_pct": _safe_float(fd.get("return_1y_pct")),
+                "in_watchlist": sym in wl_map,
+                "reason_tr": "",
+            }
+            item["reason_tr"] = self._build_tefas_reason(item, meta["note"])
+            items.append(item)
+
+        def _tefas_sort_key(it: dict[str, Any]) -> tuple[int, float, float, float, str]:
+            r1y = it["return_1y_pct"]
+            r3m = it["return_3m_pct"]
+            r1m = it["return_1m_pct"]
+            has_ret = 0 if any(v is not None for v in (r1y, r3m, r1m)) else 1
+            return (
+                has_ret,
+                -(r1y if r1y is not None else -1e9),
+                -(r3m if r3m is not None else -1e9),
+                -(r1m if r1m is not None else -1e9),
+                it["symbol"],
+            )
+
+        items.sort(key=_tefas_sort_key)
+        return items[:MAX_DISCOVER_ITEMS_PER_CATEGORY]
+
+    async def _build_bist_discover_items(
+        self,
+        wl_map: dict[str, dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        pool: dict[str, dict[str, str]] = {
+            entry["symbol"]: dict(entry) for entry in CURATED_BIST_DISCOVER
+        }
+        cached_rows = await self.db.fetchall(
+            """
+            SELECT symbol, pe_ratio, pb_ratio, roe_pct
+            FROM fundamentals_cache
+            WHERE asset_class = 'BIST_STOCK'
+            """
+        )
+        db_fund_map: dict[str, dict[str, Any]] = {}
+        for r in cached_rows:
+            s = str(r["symbol"]).upper()
+            db_fund_map[s] = dict(r)
+            if s not in pool and s.endswith(".IS"):
+                wl_name = (wl_map.get(s) or {}).get("display_name")
+                pool[s] = {
+                    "symbol": s,
+                    "display_name": str(wl_name or s[:-3]),
+                    "note": "BIST hissesi",
+                }
+
+        symbols_list = list(pool.keys())
+        missing_live = [
+            s
+            for s in symbols_list
+            if s not in db_fund_map and s not in self._fundamentals_mem
+        ][:4]
+        live_map: dict[str, dict[str, Any]] = {}
+        if (
+            missing_live
+            and self.settings.enable_live_feeds
+            and self.settings.fundamentals_enabled
+        ):
+            try:
+                live_map = await self.get_fundamentals_bulk(missing_live, timeout_sec=3.0)
+            except Exception as exc:
+                logger.debug("Discover BIST enrichment skipped: %s", exc)
+
+        items: list[dict[str, Any]] = []
+        for sym, meta in pool.items():
+            wl = wl_map.get(sym)
+            mem_entry = self._fundamentals_mem.get(sym)
+            fd = live_map.get(sym) or (mem_entry[1] if mem_entry else None) or db_fund_map.get(sym) or {}
+
+            price_local: float | None = None
+            change_pct: float | None = None
+            if wl and wl.get("last_price"):
+                p = _safe_float(wl.get("last_price"))
+                prev = _safe_float(wl.get("prev_close")) or p
+                if p is not None and p > 0:
+                    price_local = round(p, 2)
+                    if prev is not None and prev > 0:
+                        change_pct = round(((p - prev) / prev) * 100.0, 2)
+
+            pe_val = _safe_float(fd.get("pe_ratio"))
+            pb_val = _safe_float(fd.get("pb_ratio"))
+            roe_val = normalize_roe_pct(_safe_float(fd.get("roe_pct")))
+
+            item: dict[str, Any] = {
+                "symbol": sym,
+                "display_name": meta["display_name"],
+                "market": "BIST",
+                "market_hint": "BIST",
+                "currency": "TRY",
+                "price_local": price_local,
+                "change_pct": change_pct,
+                "pe_ratio": round(pe_val, 2) if pe_val is not None else None,
+                "pb_ratio": round(pb_val, 2) if pb_val is not None else None,
+                "roe_pct": roe_val,
+                "return_1m_pct": None,
+                "return_3m_pct": None,
+                "return_1y_pct": None,
+                "in_watchlist": sym in wl_map,
+                "reason_tr": "",
+            }
+            item["reason_tr"] = self._build_bist_reason(item, meta["note"])
+            items.append(item)
+
+        def _bist_sort_key(it: dict[str, Any]) -> tuple[int, float, float, str]:
+            pe = it["pe_ratio"]
+            roe = it["roe_pct"]
+            has_pos_pe = 0 if (pe is not None and pe > 0) else 1
+            return (
+                has_pos_pe,
+                pe if (pe is not None and pe > 0) else 1e9,
+                -(roe if roe is not None else -1e9),
+                it["symbol"],
+            )
+
+        items.sort(key=_bist_sort_key)
+        return items[:MAX_DISCOVER_ITEMS_PER_CATEGORY]
+
+    async def get_discover_list(self, category: str = "all") -> dict[str, Any]:
+        """Return smart TEFAS / BIST discover items with 6h RAM cache and live watchlist tagging."""
+        cat = (category or "all").strip().lower()
+        if cat not in VALID_DISCOVER_CATEGORIES:
+            raise ValueError(f"Invalid discover category: {cat}")
+
+        wl_map = await self._watchlist_symbol_map()
+        now_mono = time.monotonic()
+
+        cached_entry = self._discover_mem.get(cat)
+        if cached_entry is not None and (now_mono - cached_entry[0]) < DISCOVER_CACHE_TTL_SEC:
+            _, updated_at, raw_items = cached_entry
+            items = [{**it, "in_watchlist": it["symbol"] in wl_map} for it in raw_items]
+            return {
+                "category": cat,
+                "count": len(items),
+                "cached": True,
+                "updated_at": updated_at,
+                "items": items,
+            }
+
+        lock = self._get_lock(f"discover:{cat}")
+        async with lock:
+            cached_entry = self._discover_mem.get(cat)
+            if cached_entry is not None and (time.monotonic() - cached_entry[0]) < DISCOVER_CACHE_TTL_SEC:
+                _, updated_at, raw_items = cached_entry
+                items = [{**it, "in_watchlist": it["symbol"] in wl_map} for it in raw_items]
+                return {
+                    "category": cat,
+                    "count": len(items),
+                    "cached": True,
+                    "updated_at": updated_at,
+                    "items": items,
+                }
+
+            built_items: list[dict[str, Any]] = []
+            if cat in ("all", "tefas_top"):
+                built_items.extend(await self._build_tefas_discover_items(wl_map))
+            if cat in ("all", "bist_value"):
+                built_items.extend(await self._build_bist_discover_items(wl_map))
+
+            updated_at = utc_now_iso()
+            self._discover_mem[cat] = (time.monotonic(), updated_at, built_items)
+            items = [{**it, "in_watchlist": it["symbol"] in wl_map} for it in built_items]
+            return {
+                "category": cat,
+                "count": len(items),
+                "cached": False,
+                "updated_at": updated_at,
+                "items": items,
+            }
 
     # --- Lightweight background refresh loop ---
 
