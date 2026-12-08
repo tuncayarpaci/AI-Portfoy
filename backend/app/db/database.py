@@ -72,6 +72,16 @@ def utc_today_str() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
+def resolve_portfolio_id(user_id: int, slot: str = "USER") -> str:
+    """Kullanıcı kimliği ve slot ('USER'|'AI') için gerçek portfolios.id değerini döndürür."""
+    s = slot.upper()
+    if s not in ("USER", "AI"):
+        raise ValueError(f"Geçersiz portföy slotu: {slot}")
+    if user_id < 1:
+        raise ValueError(f"Geçersiz user_id: {user_id}")
+    return s if user_id == 1 else f"U{user_id}:{s}"
+
+
 class Database:
     """Single shared aiosqlite connection with asyncio.Lock and WAL pragmas."""
 
@@ -149,38 +159,86 @@ class Database:
             )
         await self.conn.execute("PRAGMA foreign_keys = ON;")
 
-    async def seed_defaults(self, initial_balance_usd: float = 1000.0) -> None:
+    resolve_portfolio_id = staticmethod(resolve_portfolio_id)
+
+    async def ensure_user_portfolios_in_tx(
+        self,
+        conn: aiosqlite.Connection,
+        user_id: int,
+        initial_balance_usd: float = 1000.0,
+    ) -> tuple[str, str]:
+        """Kullanıcı için USER + AI portföylerini, ayarlarını ve USD/TRY faiz kasalarını idempotent oluşturur."""
         now = utc_now_iso()
         today = utc_today_str()
+        user_pid = resolve_portfolio_id(user_id, "USER")
+        ai_pid = resolve_portfolio_id(user_id, "AI")
+        ai_default_enabled = 1 if user_id == 1 else 0
+
+        await conn.execute(
+            """
+            INSERT OR IGNORE INTO portfolio_settings (
+                user_id, initial_balance_usd, cash_usd, spot_fee_pct, auto_trade_enabled,
+                max_open_positions, max_window_risk_usd, kelly_fraction,
+                tp_pct, sl_pct, min_edge_bps, max_spread_pct, default_trade_usd, updated_at
+            ) VALUES (?, ?, ?, 0.10, 0, 3, 100.0, 0.25, 35.0, 25.0, 250.0, 8.0, 25.0, ?)
+            """,
+            (user_id, initial_balance_usd, initial_balance_usd, now),
+        )
+
+        for pid, slot, title, ai_en in (
+            (user_pid, "USER", "Senin Portföyün", 0),
+            (ai_pid, "AI", "Yapay Zekâ Portföyü", ai_default_enabled),
+        ):
+            await conn.execute(
+                """
+                INSERT OR IGNORE INTO portfolios (
+                    id, user_id, slot, display_name, initial_balance_usd, cash_usd,
+                    ai_enabled, ai_risk_profile, ai_schedule_minutes, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'BALANCED', 60, ?, ?)
+                """,
+                (pid, user_id, slot, title, initial_balance_usd, initial_balance_usd, ai_en, now, now),
+            )
+
+        for pid in (user_pid, ai_pid):
+            for currency, rate in DEFAULT_INTEREST_ACCOUNTS:
+                await conn.execute(
+                    """
+                    INSERT OR IGNORE INTO interest_accounts (
+                        portfolio_id, currency, principal_local, accrued_interest_local,
+                        annual_rate_pct, last_accrual_date, updated_at
+                    ) VALUES (?, ?, 0.0, 0.0, ?, ?, ?)
+                    """,
+                    (pid, currency, rate, today, now),
+                )
+
+        return user_pid, ai_pid
+
+    async def ensure_user_portfolios(
+        self,
+        user_id: int,
+        initial_balance_usd: float = 1000.0,
+    ) -> tuple[str, str]:
+        """Transaction içinde kullanıcı portföylerini ve faiz hesaplarını idempotent oluşturur."""
+        async with self.transaction() as conn:
+            return await self.ensure_user_portfolios_in_tx(conn, user_id, initial_balance_usd)
+
+    async def seed_defaults(
+        self,
+        initial_balance_usd: float = 1000.0,
+        admin_email: str | None = None,
+    ) -> None:
+        now = utc_now_iso()
+        bootstrap_email = (admin_email or "tuncay.arpaci@gmail.com").strip()
         async with self.transaction() as conn:
             await conn.execute(
                 """
-                INSERT OR IGNORE INTO portfolio_settings (
-                    id, initial_balance_usd, cash_usd, spot_fee_pct, auto_trade_enabled,
-                    max_open_positions, max_window_risk_usd, kelly_fraction,
-                    tp_pct, sl_pct, min_edge_bps, max_spread_pct, default_trade_usd, updated_at
-                ) VALUES (1, ?, ?, 0.10, 0, 3, 100.0, 0.25, 35.0, 25.0, 250.0, 8.0, 25.0, ?)
+                INSERT OR IGNORE INTO users (
+                    id, google_sub, email, name, avatar_url, role, status, created_at, approved_at
+                ) VALUES (1, NULL, ?, 'Tuncay Arpacı', NULL, 'admin', 'active', ?, ?)
                 """,
-                (initial_balance_usd, initial_balance_usd, now),
+                (bootstrap_email, now, now),
             )
-            await conn.execute(
-                """
-                INSERT OR IGNORE INTO portfolios (
-                    id, display_name, initial_balance_usd, cash_usd,
-                    ai_enabled, ai_risk_profile, ai_schedule_minutes, created_at, updated_at
-                ) VALUES ('USER', 'Senin Portföyün', ?, ?, 0, 'BALANCED', 60, ?, ?)
-                """,
-                (initial_balance_usd, initial_balance_usd, now, now),
-            )
-            await conn.execute(
-                """
-                INSERT OR IGNORE INTO portfolios (
-                    id, display_name, initial_balance_usd, cash_usd,
-                    ai_enabled, ai_risk_profile, ai_schedule_minutes, created_at, updated_at
-                ) VALUES ('AI', 'Yapay Zekâ Portföyü', ?, ?, 1, 'BALANCED', 60, ?, ?)
-                """,
-                (initial_balance_usd, initial_balance_usd, now, now),
-            )
+            await self.ensure_user_portfolios_in_tx(conn, 1, initial_balance_usd=initial_balance_usd)
             for symbol, asset_type, display_name, currency, data_source in DEFAULT_WATCHLIST:
                 await conn.execute(
                     """
@@ -190,17 +248,6 @@ class Database:
                     """,
                     (symbol, asset_type, display_name, currency, data_source, now),
                 )
-            for pid in ("USER", "AI"):
-                for currency, rate in DEFAULT_INTEREST_ACCOUNTS:
-                    await conn.execute(
-                        """
-                        INSERT OR IGNORE INTO interest_accounts (
-                            portfolio_id, currency, principal_local, accrued_interest_local,
-                            annual_rate_pct, last_accrual_date, updated_at
-                        ) VALUES (?, ?, 0.0, 0.0, ?, ?, ?)
-                        """,
-                        (pid, currency, rate, today, now),
-                    )
 
     @asynccontextmanager
     async def transaction(self) -> AsyncIterator[aiosqlite.Connection]:
@@ -258,12 +305,14 @@ class Database:
             raise InsufficientFundsError(
                 f"Yetersiz nakit bakiyesi ({pid}): gerekli ${amount:.2f}, mevcut ${avail:.2f}"
             )
-        row = await (await conn.execute("SELECT cash_usd FROM portfolios WHERE id = ?", (pid,))).fetchone()
+        row = await (
+            await conn.execute("SELECT cash_usd, user_id, slot FROM portfolios WHERE id = ?", (pid,))
+        ).fetchone()
         new_cash = max(0.0, float(row["cash_usd"]))
-        if pid == "USER":
+        if row["slot"] == "USER":
             await conn.execute(
-                "UPDATE portfolio_settings SET cash_usd = ?, updated_at = ? WHERE id = 1",
-                (new_cash, now),
+                "UPDATE portfolio_settings SET cash_usd = ?, updated_at = ? WHERE user_id = ?",
+                (new_cash, now, int(row["user_id"])),
             )
         return new_cash
 
@@ -289,12 +338,14 @@ class Database:
         )
         if cur.rowcount != 1:
             raise RuntimeError(f"portfolios satırı güncellenemedi: {pid}")
-        row = await (await conn.execute("SELECT cash_usd FROM portfolios WHERE id = ?", (pid,))).fetchone()
+        row = await (
+            await conn.execute("SELECT cash_usd, user_id, slot FROM portfolios WHERE id = ?", (pid,))
+        ).fetchone()
         new_cash = float(row["cash_usd"])
-        if pid == "USER":
+        if row["slot"] == "USER":
             await conn.execute(
-                "UPDATE portfolio_settings SET cash_usd = ?, updated_at = ? WHERE id = 1",
-                (new_cash, now),
+                "UPDATE portfolio_settings SET cash_usd = ?, updated_at = ? WHERE user_id = ?",
+                (new_cash, now, int(row["user_id"])),
             )
         return new_cash
 
@@ -305,8 +356,8 @@ class Database:
             raise RuntimeError(f"portfolios kaydı bulunamadı: {pid}")
         return row
 
-    async def get_settings(self) -> dict[str, Any]:
-        row = await self.fetchone("SELECT * FROM portfolio_settings WHERE id = 1")
+    async def get_settings(self, user_id: int = 1) -> dict[str, Any]:
+        row = await self.fetchone("SELECT * FROM portfolio_settings WHERE user_id = ?", (user_id,))
         if row is None:
-            raise RuntimeError("portfolio_settings bulunamadı")
+            raise RuntimeError(f"portfolio_settings bulunamadı (user_id={user_id})")
         return row

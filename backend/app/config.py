@@ -41,6 +41,15 @@ class Settings(BaseSettings):
     llm_timeout_sec: float = 20.0
     ai_max_actions_per_turn: int = 4
     ai_min_trade_usd: float = 10.0
+    ai_daily_manual_limit: int = 5
+
+    # --- Kimlik Dogrulama & Coklu Kullanici (AppCook Google OAuth) ---
+    auth_enabled: bool = False
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    app_base_url: str = "http://localhost:8000"
+    session_secret: str = ""
+    admin_email: str = "tuncay.arpaci@gmail.com"
 
     # --- Temel Analiz, KAP ve Makro Onbellek ---
     fundamentals_enabled: bool = True

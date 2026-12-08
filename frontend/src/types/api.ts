@@ -69,6 +69,7 @@ export interface PortfolioSummary {
   win_rate: WinRateSummary;
   allocation: AllocationItem[];
   risk_shield: RiskShieldSummary;
+  spot_fee_pct?: number;
 }
 
 export interface PortfolioSettings {
@@ -749,4 +750,44 @@ export interface AIAskResponse {
   model_name: string | null;
   latency_ms: number;
   context_summary: AIAskContextSummary;
+}
+
+export type UserRole = 'admin' | 'user';
+export type UserStatus = 'pending' | 'active' | 'rejected';
+
+export interface AuthUser {
+  id: number;
+  email: string;
+  name: string;
+  avatar_url: string | null;
+  role: UserRole;
+  status: UserStatus;
+  is_admin: boolean;
+}
+
+export interface AuthMeResponse {
+  auth_enabled: boolean;
+  authenticated: boolean;
+  google_configured: boolean;
+  user: AuthUser | null;
+  pending_count: number;
+}
+
+export interface AdminUserItem extends AuthUser {
+  created_at: string | null;
+  approved_at: string | null;
+  approved_by: number | null;
+  last_login_at: string | null;
+}
+
+export interface AdminUsersResponse {
+  users: AdminUserItem[];
+  pending_count: number;
+  total: number;
+}
+
+export interface AdminUserActionResponse {
+  ok: boolean;
+  user: AdminUserItem;
+  portfolios?: { user: string; ai: string };
 }

@@ -19,6 +19,7 @@ interface SpotMarketTabProps {
   openPositions: PositionItem[];
   cashUsd: number;
   spotFeePct: number;
+  isAdmin?: boolean;
   onTradeSuccess: (message: string) => void;
   onTradeError: (message: string) => void;
   onCreateAlert?: (symbol: string) => void;
@@ -82,6 +83,7 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
   openPositions,
   cashUsd,
   spotFeePct,
+  isAdmin = true,
   onTradeSuccess,
   onTradeError,
   onCreateAlert,
@@ -724,15 +726,17 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
                           >
                             SAT
                           </button>
-                          <button
-                            type="button"
-                            className="mini-btn mini-btn-neutral"
-                            title={`${st.symbol} kaldır`}
-                            aria-label={`${st.symbol} izleme listesinden kaldır`}
-                            onClick={() => void handleRemoveSymbol(st.symbol)}
-                          >
-                            ✕
-                          </button>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              className="mini-btn mini-btn-neutral"
+                              title={`${st.symbol} kaldır`}
+                              aria-label={`${st.symbol} izleme listesinden kaldır`}
+                              onClick={() => void handleRemoveSymbol(st.symbol)}
+                            >
+                              ✕
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

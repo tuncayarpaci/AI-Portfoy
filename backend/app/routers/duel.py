@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 
-from app.db.database import utc_now_iso
+from app.auth.deps import AuthUser, require_active_user
+from app.db.database import resolve_portfolio_id, utc_now_iso
 from app.errors import AppError, InsufficientFundsError
 from app.market.technical_feed import BENCHMARK_MAP
 from app.portfolio.spot import is_valid_spot_symbol
@@ -48,13 +49,18 @@ def compute_duel_leader(user_equity: float, ai_equity: float) -> str:
 
 
 @router.get("/overview")
-async def duel_overview(request: Request) -> dict[str, Any]:
+async def duel_overview(
+    request: Request,
+    user: AuthUser = Depends(require_active_user),
+) -> dict[str, Any]:
     summary_svc = request.app.state.summary_service
     ai_manager = request.app.state.ai_manager
+    user_pid = resolve_portfolio_id(user.id, "USER")
+    ai_pid = resolve_portfolio_id(user.id, "AI")
 
-    user_summary = await summary_svc.get_summary(portfolio_id="USER")
-    ai_summary = await summary_svc.get_summary(portfolio_id="AI")
-    ai_config = await ai_manager.get_config()
+    user_summary = await summary_svc.get_summary(portfolio_id=user_pid)
+    ai_summary = await summary_svc.get_summary(portfolio_id=ai_pid)
+    ai_config = await ai_manager.get_config(portfolio_id=ai_pid, include_secrets=user.is_admin)
 
     user_eq = float(user_summary["equity_usd"])
     ai_eq = float(ai_summary["equity_usd"])
@@ -80,6 +86,7 @@ async def duel_equity_curve(
     request: Request,
     range: str = Query(default="7d", pattern="^(1d|7d|30d|all)$"),
     benchmark: str = Query(default="NONE"),
+    user: AuthUser = Depends(require_active_user),
 ) -> dict[str, Any]:
     bm = (benchmark or "NONE").strip().upper()
     if bm != "NONE" and bm not in BENCHMARK_MAP:
@@ -89,7 +96,7 @@ async def duel_equity_curve(
             code="INVALID_BENCHMARK",
         )
 
-    result = await request.app.state.summary_service.get_duel_equity_curve(range)
+    result = await request.app.state.summary_service.get_duel_equity_curve(range, user_id=user.id)
     if bm == "NONE":
         return result
 
@@ -118,9 +125,12 @@ async def duel_equity_curve(
 async def duel_top_up(
     body: DuelTopUpRequest,
     request: Request,
+    user: AuthUser = Depends(require_active_user),
 ) -> dict[str, Any]:
     db = request.app.state.db
     summary_svc = request.app.state.summary_service
+    user_pid = resolve_portfolio_id(user.id, "USER")
+    ai_pid = resolve_portfolio_id(user.id, "AI")
     added = round(float(body.amount_usd), 2)
     now_iso = utc_now_iso()
 
@@ -131,9 +141,9 @@ async def duel_top_up(
             SET cash_usd = ROUND(cash_usd + ?, 2),
                 initial_balance_usd = ROUND(initial_balance_usd + ?, 2),
                 updated_at = ?
-            WHERE id IN ('USER', 'AI')
+            WHERE id IN (?, ?)
             """,
-            (added, added, now_iso),
+            (added, added, now_iso, user_pid, ai_pid),
         )
         await conn.execute(
             """
@@ -141,16 +151,16 @@ async def duel_top_up(
             SET cash_usd = ROUND(cash_usd + ?, 2),
                 initial_balance_usd = ROUND(initial_balance_usd + ?, 2),
                 updated_at = ?
-            WHERE id = 1
+            WHERE user_id = ?
             """,
-            (added, added, now_iso),
+            (added, added, now_iso, user.id),
         )
 
-    await summary_svc.record_equity_snapshot(portfolio_id="USER")
-    await summary_svc.record_equity_snapshot(portfolio_id="AI")
+    await summary_svc.record_equity_snapshot(portfolio_id=user_pid)
+    await summary_svc.record_equity_snapshot(portfolio_id=ai_pid)
 
-    user_summary = await summary_svc.get_summary(portfolio_id="USER")
-    ai_summary = await summary_svc.get_summary(portfolio_id="AI")
+    user_summary = await summary_svc.get_summary(portfolio_id=user_pid)
+    ai_summary = await summary_svc.get_summary(portfolio_id=ai_pid)
     user_eq = float(user_summary["equity_usd"])
     ai_eq = float(ai_summary["equity_usd"])
     leader = compute_duel_leader(user_eq, ai_eq)
@@ -174,13 +184,15 @@ async def duel_top_up(
 async def quick_allocate(
     body: QuickAllocateRequest,
     request: Request,
+    user: AuthUser = Depends(require_active_user),
 ) -> dict[str, Any]:
     db = request.app.state.db
     spot_svc = request.app.state.spot_service
     interest_svc = request.app.state.interest_service
     summary_svc = request.app.state.summary_service
+    user_pid = resolve_portfolio_id(user.id, "USER")
 
-    user_pf = await db.get_portfolio("USER")
+    user_pf = await db.get_portfolio(user_pid)
     available_cash = float(user_pf["cash_usd"])
     if available_cash < 10.0:
         raise InsufficientFundsError(
@@ -225,11 +237,11 @@ async def quick_allocate(
 
         try:
             if sym == "VAULT_USD":
-                res = await interest_svc.deposit(currency="USD", amount_usd=target_amt, portfolio_id="USER")
+                res = await interest_svc.deposit(currency="USD", amount_usd=target_amt, portfolio_id=user_pid)
                 executed.append({"type": "INTEREST_DEPOSIT", "symbol": sym, "amount_usd": target_amt, **res})
                 remaining_budget = max(0.0, remaining_budget - target_amt)
             elif sym == "VAULT_TRY":
-                res = await interest_svc.deposit(currency="TRY", amount_usd=target_amt, portfolio_id="USER")
+                res = await interest_svc.deposit(currency="TRY", amount_usd=target_amt, portfolio_id=user_pid)
                 executed.append({"type": "INTEREST_DEPOSIT", "symbol": sym, "amount_usd": target_amt, **res})
                 remaining_budget = max(0.0, remaining_budget - target_amt)
             else:
@@ -237,15 +249,15 @@ async def quick_allocate(
                     symbol=sym,
                     action="BUY",
                     amount_usd=target_amt,
-                    portfolio_id="USER",
+                    portfolio_id=user_pid,
                 )
                 executed.append({"type": "SPOT_BUY", "symbol": sym, "amount_usd": target_amt, **res})
                 remaining_budget = max(0.0, remaining_budget - target_amt)
         except Exception as exc:
             skipped.append({"symbol": sym, "weight_pct": weight_pct, "reason": str(exc)})
 
-    await summary_svc.record_equity_snapshot(portfolio_id="USER")
-    summary_after = await summary_svc.get_summary(portfolio_id="USER")
+    await summary_svc.record_equity_snapshot(portfolio_id=user_pid)
+    summary_after = await summary_svc.get_summary(portfolio_id=user_pid)
     return {
         "preset": body.preset,
         "budget_usd": round(budget, 2),

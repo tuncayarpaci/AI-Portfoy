@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient, ApiError } from './api/client';
+import { AdminUsersDrawer } from './components/AdminUsersDrawer';
 import { AlertsDrawer } from './components/AlertsDrawer';
 import { AllocationBar } from './components/AllocationBar';
+import { AuthGateScreen } from './components/AuthGateScreen';
 import { BacktestTab } from './components/BacktestTab';
 import { BottomDock } from './components/BottomDock';
 import { CryptoQuantTab } from './components/CryptoQuantTab';
@@ -17,9 +19,16 @@ import { Toast, type ToastMessage } from './components/Toast';
 import { TopBar } from './components/TopBar';
 import { useMarketStream } from './hooks/useMarketStream';
 import { usePortfolio } from './hooks/usePortfolio';
-import type { EquityRange, TabId } from './types/api';
+import type { AuthMeResponse, EquityRange, TabId } from './types/api';
 
 export const App: React.FC = () => {
+  const [authState, setAuthState] = useState<AuthMeResponse | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [pendingUsersCount, setPendingUsersCount] = useState(0);
+  const [adminUsersOpen, setAdminUsersOpen] = useState(false);
+
   const [activeTab, setActiveTab] = useState<TabId>('arena');
   const [quickTradeOpen, setQuickTradeOpen] = useState(false);
   const [quickTradeSymbol, setQuickTradeSymbol] = useState<string>('BTCUSDT');
@@ -35,7 +44,39 @@ export const App: React.FC = () => {
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
-  const { tick, status: streamStatus, latencyMs } = useMarketStream();
+  const loadAuthMe = useCallback(async (isInitial = false) => {
+    if (isInitial) {
+      setAuthLoading(true);
+    } else {
+      setAuthBusy(true);
+    }
+    setAuthError(null);
+    try {
+      const me = await apiClient.getAuthMe();
+      setAuthState(me);
+      setPendingUsersCount(typeof me.pending_count === 'number' ? me.pending_count : 0);
+    } catch (err: unknown) {
+      const msg = err instanceof ApiError ? err.message : 'Oturum durumu doğrulanamadı.';
+      setAuthError(msg);
+    } finally {
+      setAuthLoading(false);
+      setAuthBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAuthMe(true);
+  }, [loadAuthMe]);
+
+  const isTerminalReady =
+    !authLoading &&
+    authState !== null &&
+    (!authState.auth_enabled ||
+      (authState.authenticated && authState.user?.status === 'active'));
+
+  const isAdmin = !authState?.auth_enabled || Boolean(authState?.user?.is_admin);
+
+  const { tick, status: streamStatus, latencyMs } = useMarketStream({ enabled: isTerminalReady });
   const {
     summary,
     settings,
@@ -51,7 +92,7 @@ export const App: React.FC = () => {
     loading,
     refreshAll,
     refreshEquityCurve,
-  } = usePortfolio();
+  } = usePortfolio({ enabled: isTerminalReady, isAdmin });
 
   const showToast = useCallback((text: string, variant: 'success' | 'error' = 'success') => {
     setToast({ id: Date.now(), text, variant });
@@ -91,7 +132,23 @@ export const App: React.FC = () => {
   const autoTradeEnabled = liveSummary?.risk_shield?.auto_trade_enabled ?? false;
   const usdTryRate = tick?.usd_try ?? liveSummary?.usd_try_rate ?? null;
   const cashUsd = liveSummary?.cash_usd ?? 1000;
-  const spotFeePct = settings?.spot_fee_pct ?? 0.1;
+  const spotFeePct = settings?.spot_fee_pct ?? liveSummary?.spot_fee_pct ?? 0.1;
+
+  const handleLogout = useCallback(async () => {
+    setAuthBusy(true);
+    try {
+      await apiClient.logout();
+      setSettingsOpen(false);
+      setAdminUsersOpen(false);
+      setAssistantOpen(false);
+      setAlertsOpen(false);
+      await loadAuthMe(false);
+    } catch (err) {
+      handleError(err instanceof ApiError ? err.message : 'Çıkış yapılamadı');
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [handleError, loadAuthMe]);
 
   const handleToggleAutoTrade = async () => {
     setAutoTradeBusy(true);
@@ -143,12 +200,13 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (!isTerminalReady) return;
     void refreshTriggeredAlerts();
     const id = window.setInterval(() => {
       void refreshTriggeredAlerts();
     }, 60_000);
     return () => window.clearInterval(id);
-  }, [refreshTriggeredAlerts]);
+  }, [isTerminalReady, refreshTriggeredAlerts]);
 
   const handleOpenAlerts = useCallback((symbol = '') => {
     setAlertInitialSymbol(symbol);
@@ -171,6 +229,76 @@ export const App: React.FC = () => {
     [showToast],
   );
 
+  if (authLoading) {
+    return (
+      <div className="auth-gate-page" data-testid="auth-gate-loading">
+        <div className="auth-gate-card">
+          <div className="auth-gate-brand">
+            <div className="auth-gate-logo mono" aria-hidden="true">
+              QP
+            </div>
+            <div>
+              <h1 className="auth-gate-title">AI-PortFöy</h1>
+              <p className="auth-gate-subtitle">Oturum kontrol ediliyor...</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (authError && !authState) {
+    return (
+      <div className="auth-gate-page" data-testid="auth-gate-error">
+        <div className="auth-gate-card">
+          <div className="auth-gate-brand">
+            <div className="auth-gate-logo mono" aria-hidden="true">
+              QP
+            </div>
+            <div>
+              <h1 className="auth-gate-title">AI-PortFöy</h1>
+              <p className="auth-gate-subtitle">Bağlantı Hatası</p>
+            </div>
+          </div>
+          <div className="auth-gate-body">
+            <p className="auth-gate-desc">{authError}</p>
+            <div className="auth-gate-actions">
+              <button
+                type="button"
+                className="btn btn-auto auth-gate-action-btn"
+                onClick={() => void loadAuthMe(true)}
+              >
+                Tekrar Dene
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (authState?.auth_enabled && (!authState.authenticated || authState.user?.status !== 'active')) {
+    const mode = !authState.authenticated
+      ? 'login'
+      : authState.user?.status === 'pending'
+        ? 'pending'
+        : 'rejected';
+
+    return (
+      <>
+        <AuthGateScreen
+          mode={mode}
+          user={authState.user}
+          googleConfigured={authState.google_configured}
+          busy={authBusy}
+          onRefresh={() => void loadAuthMe(false)}
+          onLogout={() => void handleLogout()}
+        />
+        <Toast toast={toast} />
+      </>
+    );
+  }
+
   return (
     <div className="terminal-container" data-active-tab={activeTab}>
       <TopBar
@@ -180,9 +308,15 @@ export const App: React.FC = () => {
         autoTradeBusy={autoTradeBusy}
         aiRunBusy={aiRunBusy}
         triggeredAlertsCount={triggeredAlertsCount}
+        isAdmin={isAdmin}
+        authEnabled={Boolean(authState?.auth_enabled)}
+        user={authState?.user ?? null}
+        pendingUsersCount={pendingUsersCount}
         onRunAiTurn={() => void handleRunAiTurn()}
         onToggleAutoTrade={() => void handleToggleAutoTrade()}
         onOpenSettings={() => openSettingsModal('llm')}
+        onOpenAdminUsers={() => setAdminUsersOpen(true)}
+        onLogout={() => void handleLogout()}
         onOpenAssistant={() => setAssistantOpen(true)}
         onOpenAlerts={() => handleOpenAlerts('')}
       />
@@ -259,10 +393,11 @@ export const App: React.FC = () => {
           <DuelArenaTab
             refreshKey={arenaRefreshKey}
             aiRunBusy={aiRunBusy}
+            isAdmin={isAdmin}
             onRunAiTurnExternal={handleRunAiTurn}
             onJumpMarkets={() => setActiveTab('spot')}
             onOpenQuickTrade={handleOpenQuickTrade}
-            onOpenLlmSettings={() => openSettingsModal('llm')}
+            onOpenLlmSettings={isAdmin ? () => openSettingsModal('llm') : undefined}
             onCreateAlert={handleOpenAlerts}
             onActionSuccess={handleSuccess}
             onActionError={handleError}
@@ -275,6 +410,7 @@ export const App: React.FC = () => {
             openPositions={userOpenPositions}
             cashUsd={cashUsd}
             spotFeePct={spotFeePct}
+            isAdmin={isAdmin}
             onTradeSuccess={handleSuccess}
             onTradeError={handleError}
             onCreateAlert={handleOpenAlerts}
@@ -362,15 +498,27 @@ export const App: React.FC = () => {
         onError={handleError}
       />
 
-      <SettingsModal
-        open={settingsOpen}
-        initialTab={settingsTab}
-        settings={settings}
-        onClose={() => setSettingsOpen(false)}
-        onSaved={handleSuccess}
-        onResetDone={handleSuccess}
-        onError={handleError}
-      />
+      {isAdmin && (
+        <SettingsModal
+          open={settingsOpen}
+          initialTab={settingsTab}
+          settings={settings}
+          onClose={() => setSettingsOpen(false)}
+          onSaved={handleSuccess}
+          onResetDone={handleSuccess}
+          onError={handleError}
+        />
+      )}
+
+      {isAdmin && (
+        <AdminUsersDrawer
+          open={adminUsersOpen}
+          onClose={() => setAdminUsersOpen(false)}
+          onPendingCountChanged={setPendingUsersCount}
+          onSuccess={handleAlertSuccess}
+          onError={handleError}
+        />
+      )}
 
       <PortfolioAssistantDrawer
         open={assistantOpen}

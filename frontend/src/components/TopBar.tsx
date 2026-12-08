@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { StreamStatus } from '../hooks/useMarketStream';
+import type { AuthUser } from '../types/api';
 import { formatUtcTime } from '../utils/format';
 
 interface TopBarProps {
@@ -9,9 +10,15 @@ interface TopBarProps {
   autoTradeBusy: boolean;
   aiRunBusy: boolean;
   triggeredAlertsCount?: number;
+  isAdmin?: boolean;
+  authEnabled?: boolean;
+  user?: AuthUser | null;
+  pendingUsersCount?: number;
   onRunAiTurn: () => void;
   onToggleAutoTrade: () => void;
   onOpenSettings: () => void;
+  onOpenAdminUsers?: () => void;
+  onLogout?: () => void;
   onOpenAssistant?: () => void;
   onOpenAlerts?: () => void;
 }
@@ -23,9 +30,15 @@ export const TopBar: React.FC<TopBarProps> = ({
   autoTradeBusy,
   aiRunBusy,
   triggeredAlertsCount = 0,
+  isAdmin = true,
+  authEnabled = false,
+  user = null,
+  pendingUsersCount = 0,
   onRunAiTurn,
   onToggleAutoTrade,
   onOpenSettings,
+  onOpenAdminUsers,
+  onLogout,
   onOpenAssistant,
   onOpenAlerts,
 }) => {
@@ -107,18 +120,66 @@ export const TopBar: React.FC<TopBarProps> = ({
         >
           {aiRunBusy ? 'YZ Çalışıyor...' : 'YZ Turu Çalıştır'}
         </button>
-        <button
-          type="button"
-          className="btn btn-auto"
-          aria-pressed={autoTradeEnabled}
-          disabled={autoTradeBusy}
-          onClick={onToggleAutoTrade}
-        >
-          {autoTradeEnabled ? '⚡ Otomatik İşlem: AKTİF' : '⏸ Otomatik İşlem: KAPALI'}
-        </button>
-        <button type="button" className="btn" onClick={onOpenSettings} aria-label="Ayarlar">
-          ⚙ Ayarlar
-        </button>
+        {isAdmin && (
+          <button
+            type="button"
+            className="btn btn-auto"
+            aria-pressed={autoTradeEnabled}
+            disabled={autoTradeBusy}
+            onClick={onToggleAutoTrade}
+          >
+            {autoTradeEnabled ? '⚡ Otomatik İşlem: AKTİF' : '⏸ Otomatik İşlem: KAPALI'}
+          </button>
+        )}
+        {isAdmin && authEnabled && onOpenAdminUsers && (
+          <button
+            type="button"
+            className="btn btn-admin"
+            onClick={onOpenAdminUsers}
+            aria-label="Kullanıcı Yönetimi"
+            data-testid="topbar-admin-btn"
+          >
+            <span>👥 Yönetim</span>
+            {pendingUsersCount > 0 && (
+              <span className="admin-badge-dot mono" data-testid="topbar-admin-badge">
+                {pendingUsersCount > 99 ? '99+' : pendingUsersCount}
+              </span>
+            )}
+          </button>
+        )}
+        {isAdmin && (
+          <button type="button" className="btn" onClick={onOpenSettings} aria-label="Ayarlar">
+            ⚙ Ayarlar
+          </button>
+        )}
+        {authEnabled && user && (
+          <div className="user-pill" data-testid="topbar-user-pill">
+            {user.avatar_url ? (
+              <img
+                src={user.avatar_url}
+                alt={user.name || user.email}
+                className="user-pill-avatar"
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <span className="user-pill-avatar user-pill-avatar-fallback" aria-hidden="true">
+                {(user.name || user.email || '?').trim().charAt(0).toUpperCase()}
+              </span>
+            )}
+            <span className="user-pill-name">{user.name || user.email}</span>
+            {onLogout && (
+              <button
+                type="button"
+                className="user-pill-logout"
+                onClick={onLogout}
+                aria-label="Çıkış Yap"
+                data-testid="topbar-logout-btn"
+              >
+                Çıkış
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </header>
   );

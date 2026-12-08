@@ -16,7 +16,12 @@ function buildWsUrl(): string {
   return `${protocol}//${window.location.host}/ws/market`;
 }
 
-export function useMarketStream(): UseMarketStreamResult {
+export interface UseMarketStreamOptions {
+  enabled?: boolean;
+}
+
+export function useMarketStream(options?: UseMarketStreamOptions): UseMarketStreamResult {
+  const enabled = options?.enabled ?? true;
   const [tick, setTick] = useState<MarketTick | null>(null);
   const [status, setStatus] = useState<StreamStatus>('reconnecting');
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
@@ -42,6 +47,10 @@ export function useMarketStream(): UseMarketStreamResult {
   }, []);
 
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+
     unmountedRef.current = false;
 
     const clearTimers = () => {
@@ -166,7 +175,7 @@ export function useMarketStream(): UseMarketStreamResult {
       clearTimers();
       closeSocketQuietly();
     };
-  }, [fetchFallback]);
+  }, [enabled, fetchFallback]);
 
   return { tick, status, latencyMs, reconnectCount };
 }

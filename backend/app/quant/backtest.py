@@ -308,6 +308,7 @@ class BacktestService:
         max_spread_pct: float = 8.0,
         max_trade_pct: float = 5.0,
         candles_override: list[dict[str, float]] | None = None,
+        user_id: int = 1,
     ) -> dict[str, Any]:
         async with self._run_semaphore:
             return await self._run_and_save_locked(
@@ -320,6 +321,7 @@ class BacktestService:
                 max_spread_pct=max_spread_pct,
                 max_trade_pct=max_trade_pct,
                 candles_override=candles_override,
+                user_id=user_id,
             )
 
     async def _run_and_save_locked(
@@ -333,6 +335,7 @@ class BacktestService:
         max_spread_pct: float = 8.0,
         max_trade_pct: float = 5.0,
         candles_override: list[dict[str, float]] | None = None,
+        user_id: int = 1,
     ) -> dict[str, Any]:
         sym = symbol.upper().strip()
         if candles_override is not None:
@@ -368,11 +371,12 @@ class BacktestService:
             cur = await conn.execute(
                 """
                 INSERT INTO backtest_runs (
-                    symbol, interval, days, initial_balance_usd, min_edge_bps,
+                    user_id, symbol, interval, days, initial_balance_usd, min_edge_bps,
                     kelly_fraction, candles_used, metrics_json, equity_curve_json, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
+                    user_id,
                     sym,
                     interval,
                     days,
@@ -401,16 +405,17 @@ class BacktestService:
             "created_at": now_iso,
         }
 
-    async def list_runs(self, limit: int = 20) -> list[dict[str, Any]]:
+    async def list_runs(self, limit: int = 20, user_id: int = 1) -> list[dict[str, Any]]:
         rows = await self.db.fetchall(
             """
             SELECT id, symbol, interval, days, initial_balance_usd, min_edge_bps,
                    kelly_fraction, candles_used, metrics_json, created_at
             FROM backtest_runs
+            WHERE user_id = ?
             ORDER BY id DESC
             LIMIT ?
             """,
-            (limit,),
+            (user_id, limit),
         )
         out: list[dict[str, Any]] = []
         for r in rows:
@@ -433,8 +438,11 @@ class BacktestService:
             )
         return out
 
-    async def get_run(self, run_id: int) -> dict[str, Any] | None:
-        row = await self.db.fetchone("SELECT * FROM backtest_runs WHERE id = ?", (run_id,))
+    async def get_run(self, run_id: int, user_id: int = 1) -> dict[str, Any] | None:
+        row = await self.db.fetchone(
+            "SELECT * FROM backtest_runs WHERE id = ? AND user_id = ?",
+            (run_id, user_id),
+        )
         if row is None:
             return None
         metrics = orjson.loads(row["metrics_json"])
