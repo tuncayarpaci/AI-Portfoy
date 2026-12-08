@@ -23,6 +23,7 @@ import { EconomicCalendarCard } from './EconomicCalendarCard';
 interface DuelArenaTabProps {
   refreshKey?: number;
   aiRunBusy?: boolean;
+  isAdmin?: boolean;
   onRunAiTurnExternal?: () => Promise<void>;
   onJumpMarkets: () => void;
   onOpenQuickTrade?: (symbol: string) => void;
@@ -343,6 +344,7 @@ function formatDecisionTime(iso?: string | null): string {
 export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
   refreshKey = 0,
   aiRunBusy = false,
+  isAdmin = true,
   onRunAiTurnExternal,
   onJumpMarkets,
   onOpenQuickTrade,
@@ -885,15 +887,17 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
               <span className="pill pill-neutral" data-testid="ai-engine-badge">
                 {latestEngineLabel}
               </span>
-              <button
-                type="button"
-                className="duel-engine-btn"
-                onClick={() => onOpenLlmSettings?.()}
-                aria-label="Yapay Zekâ API ve Model Ayarları"
-                title="Yapay Zekâ sağlayıcı, model ve API anahtarı ayarlarını aç"
-              >
-                ⚙ API / Model
-              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  className="duel-engine-btn"
+                  onClick={() => onOpenLlmSettings?.()}
+                  aria-label="Yapay Zekâ API ve Model Ayarları"
+                  title="Yapay Zekâ sağlayıcı, model ve API anahtarı ayarlarını aç"
+                >
+                  ⚙ API / Model
+                </button>
+              )}
             </div>
           </div>
 
@@ -1121,61 +1125,67 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
           </div>
 
           <div className="ai-controls-grid" style={{ marginBottom: 14 }}>
-            <div className="ai-control-row">
-              <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600 }}>
-                Risk Profili
-              </span>
-              <div className="filter-chips" role="group" aria-label="YZ Risk Profili">
-                {RISK_PROFILES.map((rp) => (
-                  <button
-                    key={rp.value}
-                    type="button"
-                    className={`chip ${aiConfig.risk_profile === rp.value ? 'active' : ''}`}
-                    aria-pressed={aiConfig.risk_profile === rp.value}
-                    disabled={configBusy}
-                    onClick={() => void handleUpdateAiConfig({ risk_profile: rp.value })}
-                  >
-                    {rp.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+            {isAdmin && (
+              <>
+                <div className="ai-control-row">
+                  <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600 }}>
+                    Risk Profili
+                  </span>
+                  <div className="filter-chips" role="group" aria-label="YZ Risk Profili">
+                    {RISK_PROFILES.map((rp) => (
+                      <button
+                        key={rp.value}
+                        type="button"
+                        className={`chip ${aiConfig.risk_profile === rp.value ? 'active' : ''}`}
+                        aria-pressed={aiConfig.risk_profile === rp.value}
+                        disabled={configBusy}
+                        onClick={() => void handleUpdateAiConfig({ risk_profile: rp.value })}
+                      >
+                        {rp.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="ai-control-row">
+                  <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600 }}>
+                    Otomatik Tur Periyodu
+                  </span>
+                  <div className="filter-chips" role="group" aria-label="YZ Otomatik Tur Periyodu">
+                    {INTERVAL_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        className={`chip mono ${aiConfig.interval_minutes === opt.value ? 'active' : ''}`}
+                        aria-pressed={aiConfig.interval_minutes === opt.value}
+                        disabled={configBusy}
+                        onClick={() =>
+                          void handleUpdateAiConfig({
+                            interval_minutes: opt.value,
+                            enabled: opt.value > 0 ? true : aiConfig.enabled,
+                          })
+                        }
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
 
             <div className="ai-control-row">
-              <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600 }}>
-                Otomatik Tur Periyodu
-              </span>
-              <div className="filter-chips" role="group" aria-label="YZ Otomatik Tur Periyodu">
-                {INTERVAL_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    className={`chip mono ${aiConfig.interval_minutes === opt.value ? 'active' : ''}`}
-                    aria-pressed={aiConfig.interval_minutes === opt.value}
-                    disabled={configBusy}
-                    onClick={() =>
-                      void handleUpdateAiConfig({
-                        interval_minutes: opt.value,
-                        enabled: opt.value > 0 ? true : aiConfig.enabled,
-                      })
-                    }
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="ai-control-row">
-              <button
-                type="button"
-                className={`btn ${aiConfig.enabled ? 'btn-ai' : ''}`}
-                aria-pressed={aiConfig.enabled}
-                disabled={configBusy}
-                onClick={() => void handleUpdateAiConfig({ enabled: !aiConfig.enabled })}
-              >
-                {aiConfig.enabled ? 'Otomatik YZ: AÇIK' : 'Otomatik YZ: KAPALI'}
-              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  className={`btn ${aiConfig.enabled ? 'btn-ai' : ''}`}
+                  aria-pressed={aiConfig.enabled}
+                  disabled={configBusy}
+                  onClick={() => void handleUpdateAiConfig({ enabled: !aiConfig.enabled })}
+                >
+                  {aiConfig.enabled ? 'Otomatik YZ: AÇIK' : 'Otomatik YZ: KAPALI'}
+                </button>
+              )}
 
               <button
                 type="button"

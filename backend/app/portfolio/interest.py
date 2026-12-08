@@ -382,7 +382,19 @@ class InterestService:
     async def accrue_missing_utc_days(self, portfolio_id: str | None = None) -> int:
         """Check last_accrual_date on each account and accrue any elapsed UTC days."""
         today = date.fromisoformat(utc_today_str())
-        pids = [portfolio_id.upper()] if portfolio_id else ["USER", "AI"]
+        if portfolio_id:
+            pids = [portfolio_id.upper()]
+        else:
+            pf_rows = await self.db.fetchall(
+                """
+                SELECT p.id
+                FROM portfolios p
+                JOIN users u ON u.id = p.user_id
+                WHERE u.status = 'active'
+                ORDER BY p.user_id ASC, p.slot DESC
+                """
+            )
+            pids = [str(r["id"]) for r in pf_rows] or ["USER", "AI"]
         total_entries = 0
         for pid in pids:
             rows = await self.db.fetchall(

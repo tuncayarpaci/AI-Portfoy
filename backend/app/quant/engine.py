@@ -58,9 +58,13 @@ class OptionsEngine:
         use_kelly: bool = False,
         is_auto: bool = False,
         now_ms: int | None = None,
+        portfolio_id: str = "USER",
     ) -> dict[str, Any]:
+        pid = portfolio_id.upper()
         ts = now_ms if now_ms is not None else int(time.time() * 1000)
-        settings_row = await self.db.get_settings()
+        pf_row = await self.db.get_portfolio(pid)
+        settings_row = dict(await self.db.get_settings(user_id=1))
+        settings_row["cash_usd"] = float(pf_row["cash_usd"])
         state, q = self._quote_for_symbol(symbol, settings_row, ts)
 
         tau_sec = max(0.0, (state.window_end_ms - ts) / 1000.0)
@@ -91,7 +95,10 @@ class OptionsEngine:
             async with self.db.transaction() as conn:
                 if is_auto:
                     open_cnt_row = await (
-                        await conn.execute("SELECT COUNT(*) AS cnt FROM option_positions WHERE status = 'OPEN'")
+                        await conn.execute(
+                            "SELECT COUNT(*) AS cnt FROM option_positions WHERE portfolio_id = ? AND status = 'OPEN'",
+                            (pid,),
+                        )
                     ).fetchone()
                     if int(open_cnt_row["cnt"]) >= int(settings_row["max_open_positions"]):
                         raise ConflictError("Maksimum açık pozisyon limitine ulaşıldı")
@@ -101,23 +108,24 @@ class OptionsEngine:
                             """
                             SELECT COALESCE(SUM(stake_usd), 0.0) AS risk
                             FROM option_positions
-                            WHERE status = 'OPEN' AND window_end_ms = ?
+                            WHERE portfolio_id = ? AND status = 'OPEN' AND window_end_ms = ?
                             """,
-                            (state.window_end_ms,),
+                            (pid, state.window_end_ms),
                         )
                     ).fetchone()
                     if float(risk_row["risk"]) + stake > float(settings_row["max_window_risk_usd"]) + 1e-9:
                         raise ConflictError("Pencere risk limiti aşıldı")
 
-                cash_after = await self.db.debit_cash_in_tx(conn, stake)
+                cash_after = await self.db.debit_cash_in_tx(conn, stake, portfolio_id=pid)
                 cur = await conn.execute(
                     """
                     INSERT INTO option_positions (
-                        symbol, side, status, is_auto, stake_usd, entry_price, quantity,
+                        portfolio_id, symbol, side, status, is_auto, stake_usd, entry_price, quantity,
                         strike_price, window_start_ms, window_end_ms, tp_pct, sl_pct, opened_at
-                    ) VALUES (?, ?, 'OPEN', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, 'OPEN', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
+                        pid,
                         state.symbol,
                         side,
                         1 if is_auto else 0,
@@ -136,12 +144,13 @@ class OptionsEngine:
                 await conn.execute(
                     """
                     INSERT INTO trades (
-                        asset_type, symbol, action, side, currency, quantity,
+                        portfolio_id, asset_type, symbol, action, side, currency, quantity,
                         price_local, fx_rate, gross_usd, fee_usd, realized_pnl_usd,
                         close_reason, ref_id, created_at
-                    ) VALUES ('OPTION', ?, ?, ?, 'USD', ?, ?, 1.0, ?, 0.0, 0.0, NULL, ?, ?)
+                    ) VALUES (?, 'OPTION', ?, ?, ?, 'USD', ?, ?, 1.0, ?, 0.0, 0.0, NULL, ?, ?)
                     """,
                     (
+                        pid,
                         state.symbol,
                         "AUTO_BUY" if is_auto else "BUY",
                         side,
@@ -175,21 +184,30 @@ class OptionsEngine:
         close_reason: str = "MANUAL_EARLY",
         close_price_override: float | None = None,
         now_ms: int | None = None,
+        portfolio_id: str | None = None,
     ) -> dict[str, Any]:
         ts = now_ms if now_ms is not None else int(time.time() * 1000)
-        pos = await self.db.fetchone(
-            "SELECT * FROM option_positions WHERE id = ?",
-            (position_id,),
-        )
+        if portfolio_id is not None:
+            pid = portfolio_id.upper()
+            pos = await self.db.fetchone(
+                "SELECT * FROM option_positions WHERE id = ? AND portfolio_id = ?",
+                (position_id, pid),
+            )
+        else:
+            pos = await self.db.fetchone(
+                "SELECT * FROM option_positions WHERE id = ?",
+                (position_id,),
+            )
         if pos is None:
             raise NotFoundError(f"Opsiyon pozisyonu bulunamadı: #{position_id}")
         if pos["status"] != "OPEN":
             raise ConflictError(f"Opsiyon pozisyonu zaten kapalı: #{position_id}")
 
+        pos_pid = str(pos["portfolio_id"]).upper()
         if close_price_override is not None:
             bid_price = round(float(close_price_override), 4)
         else:
-            settings_row = await self.db.get_settings()
+            settings_row = await self.db.get_settings(user_id=1)
             _, q = self._quote_for_symbol(str(pos["symbol"]), settings_row, ts)
             bid_price = q.clob.up_bid if pos["side"] == "UP" else q.clob.dn_bid
 
@@ -205,23 +223,24 @@ class OptionsEngine:
                 UPDATE option_positions
                 SET status = 'CLOSED', close_price = ?, payout_usd = ?,
                     realized_pnl_usd = ?, close_reason = ?, closed_at = ?
-                WHERE id = ? AND status = 'OPEN'
+                WHERE id = ? AND portfolio_id = ? AND status = 'OPEN'
                 """,
-                (bid_price, proceeds, realized_pnl, close_reason, now_iso, position_id),
+                (bid_price, proceeds, realized_pnl, close_reason, now_iso, position_id, pos_pid),
             )
             if cur.rowcount != 1:
                 raise ConflictError(f"Opsiyon pozisyonu zaten kapatılmış: #{position_id}")
 
-            cash_after = await self.db.credit_cash_in_tx(conn, proceeds)
+            cash_after = await self.db.credit_cash_in_tx(conn, proceeds, portfolio_id=pos_pid)
             await conn.execute(
                 """
                 INSERT INTO trades (
-                    asset_type, symbol, action, side, currency, quantity,
+                    portfolio_id, asset_type, symbol, action, side, currency, quantity,
                     price_local, fx_rate, gross_usd, fee_usd, realized_pnl_usd,
                     close_reason, ref_id, created_at
-                ) VALUES ('OPTION', ?, 'CLOSE', ?, 'USD', ?, ?, 1.0, ?, 0.0, ?, ?, ?, ?)
+                ) VALUES (?, 'OPTION', ?, 'CLOSE', ?, 'USD', ?, ?, 1.0, ?, 0.0, ?, ?, ?, ?)
                 """,
                 (
+                    pos_pid,
                     pos["symbol"],
                     pos["side"],
                     qty,
@@ -273,6 +292,7 @@ class OptionsEngine:
             realized_pnl = round(payout - stake, 4)
             reason = "SETTLED_WIN" if won else "SETTLED_LOSS"
 
+            pos_pid = str(pos["portfolio_id"]).upper()
             async with self.db.transaction() as conn:
                 cur = await conn.execute(
                     """
@@ -286,16 +306,17 @@ class OptionsEngine:
                 if cur.rowcount != 1:
                     continue
                 if payout > 0:
-                    await self.db.credit_cash_in_tx(conn, payout)
+                    await self.db.credit_cash_in_tx(conn, payout, portfolio_id=pos_pid)
                 await conn.execute(
                     """
                     INSERT INTO trades (
-                        asset_type, symbol, action, side, currency, quantity,
+                        portfolio_id, asset_type, symbol, action, side, currency, quantity,
                         price_local, fx_rate, gross_usd, fee_usd, realized_pnl_usd,
                         close_reason, ref_id, created_at
-                    ) VALUES ('OPTION', ?, 'SETTLE', ?, 'USD', ?, ?, 1.0, ?, 0.0, ?, ?, ?, ?)
+                    ) VALUES (?, 'OPTION', ?, 'SETTLE', ?, 'USD', ?, ?, 1.0, ?, 0.0, ?, ?, ?, ?)
                     """,
                     (
+                        pos_pid,
                         sym,
                         side,
                         qty,
@@ -371,7 +392,9 @@ class OptionsEngine:
         max_window_risk = float(settings_row["max_window_risk_usd"])
         max_spread_pct = float(settings_row["max_spread_pct"])
 
-        open_rows = await self.db.fetchall("SELECT symbol, window_end_ms, stake_usd, is_auto FROM option_positions WHERE status = 'OPEN'")
+        open_rows = await self.db.fetchall(
+            "SELECT symbol, window_end_ms, stake_usd, is_auto FROM option_positions WHERE portfolio_id = 'USER' AND status = 'OPEN'"
+        )
         open_count = len(open_rows)
         if open_count >= max_open:
             return []

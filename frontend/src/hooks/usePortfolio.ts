@@ -27,7 +27,14 @@ export interface UsePortfolioResult {
   refreshEquityCurve: (range?: EquityRange) => Promise<void>;
 }
 
-export function usePortfolio(): UsePortfolioResult {
+export interface UsePortfolioOptions {
+  enabled?: boolean;
+  isAdmin?: boolean;
+}
+
+export function usePortfolio(options?: UsePortfolioOptions): UsePortfolioResult {
+  const enabled = options?.enabled ?? true;
+  const isAdmin = options?.isAdmin ?? true;
   const [summary, setSummary] = useState<PortfolioSummary | null>(null);
   const [settings, setSettings] = useState<PortfolioSettings | null>(null);
   const [userOpenPositions, setUserOpenPositions] = useState<PositionItem[]>([]);
@@ -41,6 +48,7 @@ export function usePortfolio(): UsePortfolioResult {
 
   const refreshEquityCurve = useCallback(
     async (rangeOverride?: EquityRange) => {
+      if (!enabled) return;
       const targetRange = rangeOverride ?? equityRange;
       try {
         const res = await apiClient.getEquityCurve(targetRange, dockPortfolio);
@@ -49,13 +57,18 @@ export function usePortfolio(): UsePortfolioResult {
         // Mevcut grafiği koru
       }
     },
-    [equityRange, dockPortfolio],
+    [enabled, equityRange, dockPortfolio],
   );
 
   const refreshAll = useCallback(async () => {
+    if (!enabled) return;
+    const settingsPromise: Promise<PortfolioSettings | null> = isAdmin
+      ? apiClient.getPortfolioSettings()
+      : Promise.resolve(null);
+
     const results = await Promise.allSettled([
       apiClient.getPortfolioSummary(),
-      apiClient.getPortfolioSettings(),
+      settingsPromise,
       apiClient.getPositions('open', 'all', 'USER'),
       apiClient.getPositions('open', 'all', dockPortfolio),
       apiClient.getPositions('closed', 'all', dockPortfolio),
@@ -72,15 +85,16 @@ export function usePortfolio(): UsePortfolioResult {
     if (results[6].status === 'fulfilled') setEquityPoints(results[6].value.points ?? []);
 
     setLoading(false);
-  }, [equityRange, dockPortfolio]);
+  }, [enabled, isAdmin, equityRange, dockPortfolio]);
 
   useEffect(() => {
+    if (!enabled) return;
     void refreshAll();
     const timer = window.setInterval(() => {
       void refreshAll();
     }, 10000);
     return () => window.clearInterval(timer);
-  }, [refreshAll]);
+  }, [enabled, refreshAll]);
 
   return {
     summary,

@@ -118,12 +118,13 @@ class AlertService:
         sig = overall.get("signal")
         return str(sig).upper() if sig else None
 
-    async def list_alerts(self) -> dict[str, Any]:
+    async def list_alerts(self, user_id: int = 1) -> dict[str, Any]:
         rows = await self.db.fetchall(
             """
             SELECT id, symbol, condition, target_value, status,
                    triggered_at, triggered_price, note, created_at
             FROM price_alerts
+            WHERE user_id = ?
             ORDER BY
                 CASE status
                     WHEN 'TRIGGERED' THEN 0
@@ -131,7 +132,8 @@ class AlertService:
                     ELSE 2
                 END,
                 id DESC
-            """
+            """,
+            (user_id,),
         )
         alerts = [_row_to_dict(r) for r in rows]
         active_count = sum(1 for a in alerts if a["status"] == "ACTIVE")
@@ -148,6 +150,7 @@ class AlertService:
         condition: str,
         target_value: float | None = None,
         note: str = "",
+        user_id: int = 1,
     ) -> dict[str, Any]:
         sym = (symbol or "").strip().upper()
         if not sym or not _ALERT_SYMBOL_RE.match(sym):
@@ -187,7 +190,8 @@ class AlertService:
 
         async with self.db.transaction() as conn:
             cnt_cur = await conn.execute(
-                "SELECT COUNT(*) AS cnt FROM price_alerts WHERE status = 'ACTIVE'"
+                "SELECT COUNT(*) AS cnt FROM price_alerts WHERE user_id = ? AND status = 'ACTIVE'",
+                (user_id,),
             )
             cnt_row = await cnt_cur.fetchone()
             active_cnt = int(cnt_row["cnt"]) if cnt_row is not None else 0
@@ -200,10 +204,10 @@ class AlertService:
 
             cur = await conn.execute(
                 """
-                INSERT INTO price_alerts (symbol, condition, target_value, status, note, created_at)
-                VALUES (?, ?, ?, 'ACTIVE', ?, ?)
+                INSERT INTO price_alerts (user_id, symbol, condition, target_value, status, note, created_at)
+                VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?)
                 """,
-                (sym, cond, clean_target, clean_note, now),
+                (user_id, sym, cond, clean_target, clean_note, now),
             )
             alert_id = int(cur.lastrowid)
 
@@ -211,15 +215,18 @@ class AlertService:
             """
             SELECT id, symbol, condition, target_value, status,
                    triggered_at, triggered_price, note, created_at
-            FROM price_alerts WHERE id = ?
+            FROM price_alerts WHERE id = ? AND user_id = ?
             """,
-            (alert_id,),
+            (alert_id, user_id),
         )
         return _row_to_dict(row)
 
-    async def delete_alert(self, alert_id: int) -> dict[str, Any]:
+    async def delete_alert(self, alert_id: int, user_id: int = 1) -> dict[str, Any]:
         async with self.db.transaction() as conn:
-            cur = await conn.execute("DELETE FROM price_alerts WHERE id = ?", (alert_id,))
+            cur = await conn.execute(
+                "DELETE FROM price_alerts WHERE id = ? AND user_id = ?",
+                (alert_id, user_id),
+            )
             if cur.rowcount == 0:
                 raise AppError(
                     "Alarm bulunamadı",
@@ -228,14 +235,14 @@ class AlertService:
                 )
         return {"deleted": True, "id": alert_id}
 
-    async def acknowledge_alert(self, alert_id: int) -> dict[str, Any]:
+    async def acknowledge_alert(self, alert_id: int, user_id: int = 1) -> dict[str, Any]:
         existing = await self.db.fetchone(
             """
             SELECT id, symbol, condition, target_value, status,
                    triggered_at, triggered_price, note, created_at
-            FROM price_alerts WHERE id = ?
+            FROM price_alerts WHERE id = ? AND user_id = ?
             """,
-            (alert_id,),
+            (alert_id, user_id),
         )
         if existing is None:
             raise AppError(
@@ -247,16 +254,16 @@ class AlertService:
         if str(existing["status"]) == "TRIGGERED":
             async with self.db.transaction() as conn:
                 await conn.execute(
-                    "UPDATE price_alerts SET status = 'ACKNOWLEDGED' WHERE id = ? AND status = 'TRIGGERED'",
-                    (alert_id,),
+                    "UPDATE price_alerts SET status = 'ACKNOWLEDGED' WHERE id = ? AND user_id = ? AND status = 'TRIGGERED'",
+                    (alert_id, user_id),
                 )
             updated = await self.db.fetchone(
                 """
                 SELECT id, symbol, condition, target_value, status,
                        triggered_at, triggered_price, note, created_at
-                FROM price_alerts WHERE id = ?
+                FROM price_alerts WHERE id = ? AND user_id = ?
                 """,
-                (alert_id,),
+                (alert_id, user_id),
             )
             return _row_to_dict(updated)
 

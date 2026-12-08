@@ -8,7 +8,7 @@ import time
 from typing import Any
 
 from app.config import Settings
-from app.db.database import Database, utc_now_iso, utc_today_str
+from app.db.database import Database, resolve_portfolio_id, utc_now_iso, utc_today_str
 from app.market.store import MarketStore, current_window_bounds
 from app.market.tefas_feed import TefasFeedClient
 from app.market.yahoo_feed import YahooFeedClient
@@ -94,10 +94,19 @@ class PortfolioSummaryService:
         )
         return q.clob.up_bid if pos["side"] == "UP" else q.clob.dn_bid
 
-    async def get_summary(self, portfolio_id: str = "USER") -> dict[str, Any]:
-        pid = portfolio_id.upper()
+    async def get_summary(
+        self,
+        portfolio_id: str = "USER",
+        *,
+        user_id: int | None = None,
+    ) -> dict[str, Any]:
+        raw_pid = portfolio_id.upper()
+        if user_id is not None and raw_pid in ("USER", "AI"):
+            pid = resolve_portfolio_id(user_id, raw_pid)
+        else:
+            pid = raw_pid
         now_ms = int(time.time() * 1000)
-        settings_row = await self.db.get_settings()
+        settings_row = await self.db.get_settings(user_id=1)
         portfolio_row = await self.db.get_portfolio(pid)
         cash_usd = float(portfolio_row["cash_usd"])
         initial_balance = float(portfolio_row["initial_balance_usd"])
@@ -245,6 +254,7 @@ class PortfolioSummaryService:
             "realized_pnl_usd": round(realized_pnl_usd, 2),
             "unrealized_pnl_usd": round(unrealized_pnl_usd, 2),
             "usd_try_rate": round(fx, 4),
+            "spot_fee_pct": float(settings_row["spot_fee_pct"]),
             "win_rate": {
                 "pct": win_rate_pct,
                 "wins": wins,
@@ -266,7 +276,19 @@ class PortfolioSummaryService:
 
     async def record_equity_snapshot(self, portfolio_id: str | None = None) -> dict[str, Any]:
         ts_ms = int(time.time() * 1000)
-        pids = [portfolio_id.upper()] if portfolio_id else ["USER", "AI"]
+        if portfolio_id:
+            pids = [portfolio_id.upper()]
+        else:
+            pf_rows = await self.db.fetchall(
+                """
+                SELECT p.id
+                FROM portfolios p
+                JOIN users u ON u.id = p.user_id
+                WHERE u.status = 'active'
+                ORDER BY p.user_id ASC, p.slot DESC
+                """
+            )
+            pids = [str(r["id"]) for r in pf_rows] or ["USER", "AI"]
         results: dict[str, float] = {}
         summaries: dict[str, dict[str, Any]] = {}
         for pid in pids:
@@ -337,7 +359,12 @@ class PortfolioSummaryService:
 
         return {"portfolio_id": pid, "range": range_str, "points": points}
 
-    async def get_duel_equity_curve(self, range_str: str = "7d") -> dict[str, Any]:
+    async def get_duel_equity_curve(
+        self,
+        range_str: str = "7d",
+        *,
+        user_id: int = 1,
+    ) -> dict[str, Any]:
         now_ms = int(time.time() * 1000)
         range_map = {
             "1d": 86_400_000,
@@ -346,7 +373,9 @@ class PortfolioSummaryService:
         }
         delta = range_map.get(range_str.lower())
         out: dict[str, list[dict[str, Any]]] = {"user": [], "ai": []}
-        for pid, key in (("USER", "user"), ("AI", "ai")):
+        user_pid = resolve_portfolio_id(user_id, "USER")
+        ai_pid = resolve_portfolio_id(user_id, "AI")
+        for pid, key in ((user_pid, "user"), (ai_pid, "ai")):
             if delta is not None:
                 rows = await self.db.fetchall(
                     "SELECT ts_ms, equity_usd FROM equity_snapshots WHERE portfolio_id = ? AND ts_ms >= ? ORDER BY ts_ms ASC",
@@ -576,10 +605,21 @@ class PortfolioSummaryService:
         self,
         initial_balance_usd: float = 1000.0,
         scope: str = "BOTH",
+        *,
+        user_id: int = 1,
     ) -> dict[str, Any]:
         bal = round(float(initial_balance_usd), 2)
         sc = scope.upper()
-        pids = ["USER", "AI"] if sc == "BOTH" else [sc]
+        user_pid = resolve_portfolio_id(user_id, "USER")
+        ai_pid = resolve_portfolio_id(user_id, "AI")
+        if sc == "BOTH":
+            pids = [user_pid, ai_pid]
+        elif sc == "USER":
+            pids = [user_pid]
+        elif sc == "AI":
+            pids = [ai_pid]
+        else:
+            pids = [sc]
         now_iso = utc_now_iso()
         today = utc_today_str()
         ts_ms = int(time.time() * 1000)
@@ -591,8 +631,8 @@ class PortfolioSummaryService:
                 await conn.execute("DELETE FROM interest_ledger WHERE portfolio_id = ?", (pid,))
                 await conn.execute("DELETE FROM trades WHERE portfolio_id = ?", (pid,))
                 await conn.execute("DELETE FROM equity_snapshots WHERE portfolio_id = ?", (pid,))
-                if pid == "AI":
-                    await conn.execute("DELETE FROM ai_decision_logs WHERE portfolio_id = 'AI'")
+                if pid == ai_pid:
+                    await conn.execute("DELETE FROM ai_decision_logs WHERE portfolio_id = ?", (pid,))
                 await conn.execute(
                     """
                     UPDATE interest_accounts
@@ -610,14 +650,14 @@ class PortfolioSummaryService:
                     """,
                     (bal, bal, now_iso, pid),
                 )
-                if pid == "USER":
+                if pid == user_pid:
                     await conn.execute(
                         """
                         UPDATE portfolio_settings
                         SET initial_balance_usd = ?, cash_usd = ?, auto_trade_enabled = 0, updated_at = ?
-                        WHERE id = 1
+                        WHERE user_id = ?
                         """,
-                        (bal, bal, now_iso),
+                        (bal, bal, now_iso, user_id),
                     )
                 await conn.execute(
                     """

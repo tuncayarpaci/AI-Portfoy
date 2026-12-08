@@ -30,7 +30,7 @@ from app.ai.prompts import (
 from app.ai.quant_engine import QUANT_MODEL_NAME, QuantPortfolioAI, map_asset_class
 from app.ai.schemas import AITurnResult, EngineMode
 from app.config import Settings
-from app.db.database import Database, utc_now_iso
+from app.db.database import Database, resolve_portfolio_id, utc_now_iso
 from app.errors import AppError
 from app.market.fundamentals_feed import FundamentalsService
 from app.portfolio.interest import InterestService
@@ -249,8 +249,14 @@ class AiPortfolioManager:
             "models": models,
         }
 
-    async def get_config(self) -> dict[str, Any]:
-        row = await self.db.get_portfolio("AI")
+    async def get_config(
+        self,
+        portfolio_id: str = "AI",
+        *,
+        include_secrets: bool = True,
+    ) -> dict[str, Any]:
+        pid = portfolio_id.upper()
+        row = await self.db.get_portfolio(pid)
         creds = await self._resolve_llm_credentials()
         has_key = bool(creds["has_api_key"])
         provider = str(creds["provider"])
@@ -263,7 +269,7 @@ class AiPortfolioManager:
             "llm_provider": provider if has_key else "builtin",
             "llm_model": str(creds["model"]),
             "has_api_key": has_key,
-            "api_key_hint": creds["api_key_hint"],
+            "api_key_hint": creds["api_key_hint"] if include_secrets else None,
             "is_busy": self.is_busy,
         }
 
@@ -273,7 +279,9 @@ class AiPortfolioManager:
         ai_enabled: bool | None = None,
         ai_risk_profile: str | None = None,
         ai_schedule_minutes: int | None = None,
+        portfolio_id: str = "AI",
     ) -> dict[str, Any]:
+        pid = portfolio_id.upper()
         updates: dict[str, Any] = {}
         if ai_enabled is not None:
             updates["ai_enabled"] = 1 if ai_enabled else 0
@@ -286,22 +294,33 @@ class AiPortfolioManager:
             cols = list(updates.keys())
             set_clause = ", ".join(f"{c} = ?" for c in cols)
             vals = [updates[c] for c in cols]
+            vals.append(pid)
             async with self.db.transaction() as conn:
                 await conn.execute(
-                    f"UPDATE portfolios SET {set_clause} WHERE id = 'AI'",
+                    f"UPDATE portfolios SET {set_clause} WHERE id = ?",
                     tuple(vals),
                 )
-        return await self.get_config()
+        return await self.get_config(portfolio_id=pid)
 
-    async def get_decisions(self, limit: int = 25) -> list[dict[str, Any]]:
+    async def get_decisions(
+        self,
+        limit: int = 25,
+        *,
+        user_id: int | None = None,
+        portfolio_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        if portfolio_id is not None:
+            pid = portfolio_id.upper()
+        else:
+            pid = resolve_portfolio_id(user_id if user_id is not None else 1, "AI")
         rows = await self.db.fetchall(
             """
             SELECT * FROM ai_decision_logs
-            WHERE portfolio_id = 'AI'
+            WHERE portfolio_id = ?
             ORDER BY id DESC
             LIMIT ?
             """,
-            (max(1, min(limit, 100)),),
+            (pid, max(1, min(limit, 100))),
         )
         out: list[dict[str, Any]] = []
         for r in rows:
@@ -333,7 +352,28 @@ class AiPortfolioManager:
         *,
         trigger: str = "MANUAL",
         force_quant: bool = False,
+        user_id: int = 1,
+        is_admin: bool = True,
     ) -> dict[str, Any]:
+        ai_pid = resolve_portfolio_id(user_id, "AI")
+        if trigger == "MANUAL" and not is_admin:
+            daily_limit = max(1, int(self.settings.ai_daily_manual_limit))
+            today_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+            cnt_row = await self.db.fetchone(
+                """
+                SELECT count FROM ai_manual_usage
+                WHERE user_id = ? AND usage_date = ?
+                """,
+                (user_id, today_utc),
+            )
+            used_today = int(cnt_row["count"]) if cnt_row is not None else 0
+            if used_today >= daily_limit:
+                raise AppError(
+                    f"Günlük manuel yapay zekâ tur limitine ulaşıldı ({daily_limit}/gün).",
+                    status_code=429,
+                    code="AI_DAILY_LIMIT",
+                )
+
         if self._lock.locked():
             raise AppError(
                 "Yapay zekâ portföy turu şu anda çalışıyor, lütfen bekleyin",
@@ -342,21 +382,30 @@ class AiPortfolioManager:
             )
 
         async with self._lock:
-            return await self._execute_turn_locked(trigger=trigger, force_quant=force_quant)
+            return await self._execute_turn_locked(
+                trigger=trigger,
+                force_quant=force_quant,
+                ai_pid=ai_pid,
+                user_id=user_id,
+                is_admin=is_admin,
+            )
 
     async def _execute_turn_locked(
         self,
         *,
         trigger: str,
         force_quant: bool,
+        ai_pid: str = "AI",
+        user_id: int = 1,
+        is_admin: bool = True,
     ) -> dict[str, Any]:
         t0 = time.monotonic()
-        ai_portfolio = await self.db.get_portfolio("AI")
+        ai_portfolio = await self.db.get_portfolio(ai_pid)
         risk_profile = str(ai_portfolio["ai_risk_profile"])
-        summary_before = await self.summary_service.get_summary(portfolio_id="AI")
-        positions_resp = await self.summary_service.get_positions(status="open", asset_type="all", portfolio_id="AI")
+        summary_before = await self.summary_service.get_summary(portfolio_id=ai_pid)
+        positions_resp = await self.summary_service.get_positions(status="open", asset_type="all", portfolio_id=ai_pid)
         positions = [p for p in positions_resp["positions"] if p["asset_type"] != "OPTION"]
-        interest_resp = await self.interest_service.get_accounts(portfolio_id="AI")
+        interest_resp = await self.interest_service.get_accounts(portfolio_id=ai_pid)
         quotes_resp = await self.spot_service.get_quotes()
 
         assets: list[dict[str, Any]] = quotes_resp.get("assets") or []
@@ -538,7 +587,7 @@ class AiPortfolioManager:
                         symbol=act.symbol,
                         action="BUY",
                         amount_usd=act.amount_usd,
-                        portfolio_id="AI",
+                        portfolio_id=ai_pid,
                     )
                     executed.append({"action_type": "SPOT_BUY", "status": "OK", "reason_tr": act.reason_tr, **res})
                 elif act.action_type == "SPOT_SELL":
@@ -546,27 +595,27 @@ class AiPortfolioManager:
                         symbol=act.symbol,
                         action="SELL",
                         amount_usd=act.amount_usd,
-                        portfolio_id="AI",
+                        portfolio_id=ai_pid,
                     )
                     executed.append({"action_type": "SPOT_SELL", "status": "OK", "reason_tr": act.reason_tr, **res})
                 elif act.action_type == "INTEREST_DEPOSIT":
                     res = await self.interest_service.deposit(
                         currency=act.currency,
                         amount_usd=act.amount_usd,
-                        portfolio_id="AI",
+                        portfolio_id=ai_pid,
                     )
                     executed.append({"action_type": "INTEREST_DEPOSIT", "status": "OK", "reason_tr": act.reason_tr, **res})
                 elif act.action_type == "INTEREST_WITHDRAW":
                     res = await self.interest_service.withdraw(
                         currency=act.currency,
                         amount_usd=act.amount_usd,
-                        portfolio_id="AI",
+                        portfolio_id=ai_pid,
                     )
                     executed.append({"action_type": "INTEREST_WITHDRAW", "status": "OK", "reason_tr": act.reason_tr, **res})
             except Exception as exc:
                 rejected.append({"action": act.model_dump(), "reason": f"Yürütme hatası: {exc}"})
 
-        summary_after = await self.summary_service.get_summary(portfolio_id="AI")
+        summary_after = await self.summary_service.get_summary(portfolio_id=ai_pid)
         equity_after = float(summary_after["equity_usd"])
         latency_ms = int((time.monotonic() - t0) * 1000)
         now_iso = utc_now_iso()
@@ -580,9 +629,10 @@ class AiPortfolioManager:
                     market_regime, summary_tr, actions_json, executed_json, rejected_json,
                     equity_before_usd, equity_after_usd, latency_ms,
                     prompt_tokens, completion_tokens, fallback_reason, created_at
-                ) VALUES ('AI', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
+                    ai_pid,
                     engine_mode,
                     provider,
                     model_name,
@@ -603,11 +653,22 @@ class AiPortfolioManager:
             )
             decision_id = int(cur.lastrowid)
             await conn.execute(
-                "UPDATE portfolios SET ai_last_run_at = ?, updated_at = ? WHERE id = 'AI'",
-                (now_iso, now_iso),
+                "UPDATE portfolios SET ai_last_run_at = ?, updated_at = ? WHERE id = ?",
+                (now_iso, now_iso, ai_pid),
             )
+            if trigger == "MANUAL" and not is_admin:
+                today_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+                await conn.execute(
+                    """
+                    INSERT INTO ai_manual_usage (user_id, usage_date, count)
+                    VALUES (?, ?, 1)
+                    ON CONFLICT(user_id, usage_date)
+                    DO UPDATE SET count = count + 1
+                    """,
+                    (user_id, today_utc),
+                )
 
-        await self.summary_service.record_equity_snapshot(portfolio_id="AI")
+        await self.summary_service.record_equity_snapshot(portfolio_id=ai_pid)
 
         return AITurnResult(
             decision_id=decision_id,
@@ -634,6 +695,7 @@ class AiPortfolioManager:
         *,
         question: str,
         client_key: str = "global",
+        user_id: int = 1,
     ) -> dict[str, Any]:
         """Read-only natural-language portfolio & market Q&A assistant (never trades)."""
         if not self._ask_rate_limiter.allow(client_key):
@@ -658,12 +720,14 @@ class AiPortfolioManager:
                 code="AI_ASK_BUSY",
             )
 
+        user_pid = resolve_portfolio_id(user_id, "USER")
+        ai_pid = resolve_portfolio_id(user_id, "AI")
         self._ask_active_count += 1
         try:
             t0 = time.monotonic()
 
-            user_summary = await self.summary_service.get_summary(portfolio_id="USER")
-            ai_summary = await self.summary_service.get_summary(portfolio_id="AI")
+            user_summary = await self.summary_service.get_summary(portfolio_id=user_pid)
+            ai_summary = await self.summary_service.get_summary(portfolio_id=ai_pid)
             duel_leader = compute_duel_leader(
                 float(user_summary["equity_usd"]),
                 float(ai_summary["equity_usd"]),
@@ -671,10 +735,10 @@ class AiPortfolioManager:
             positions_resp = await self.summary_service.get_positions(
                 status="open",
                 asset_type="all",
-                portfolio_id="USER",
+                portfolio_id=user_pid,
             )
             user_positions = [p for p in positions_resp["positions"] if p["asset_type"] != "OPTION"]
-            interest_resp = await self.interest_service.get_accounts(portfolio_id="USER")
+            interest_resp = await self.interest_service.get_accounts(portfolio_id=user_pid)
             quotes_resp = await self.spot_service.get_quotes()
             assets: list[dict[str, Any]] = quotes_resp.get("assets") or []
             usd_try_rate = float(quotes_resp.get("usd_try_rate") or 0.0)
@@ -825,8 +889,16 @@ class AiPortfolioManager:
 
         while not self._stop_event.is_set():
             try:
-                row = await self.db.get_portfolio("AI")
-                if int(row["ai_enabled"]) == 1:
+                ai_rows = await self.db.fetchall(
+                    """
+                    SELECT p.id, p.user_id, p.ai_enabled, p.ai_schedule_minutes, p.ai_last_run_at
+                    FROM portfolios p
+                    JOIN users u ON u.id = p.user_id
+                    WHERE p.slot = 'AI' AND p.ai_enabled = 1 AND u.status = 'active'
+                    ORDER BY p.user_id ASC
+                    """
+                )
+                for row in ai_rows:
                     sched_min = max(5, int(row["ai_schedule_minutes"]))
                     last_run = row.get("ai_last_run_at")
                     due = False
@@ -840,7 +912,11 @@ class AiPortfolioManager:
                         except ValueError:
                             due = True
                     if due and not self.is_busy:
-                        await self.run_turn(trigger="SCHEDULER")
+                        await self.run_turn(
+                            trigger="SCHEDULER",
+                            user_id=int(row["user_id"]),
+                            is_admin=True,
+                        )
             except asyncio.CancelledError:
                 raise
             except Exception as exc:

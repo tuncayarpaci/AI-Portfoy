@@ -3,8 +3,9 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 
+from app.auth.deps import AuthUser, require_active_user
 from app.errors import AppError, NotFoundError
 from app.schemas import BacktestRunRequest
 
@@ -16,6 +17,7 @@ _backtest_lock = asyncio.Lock()
 async def run_backtest(
     body: BacktestRunRequest,
     request: Request,
+    user: AuthUser = Depends(require_active_user),
 ) -> dict[str, Any]:
     if _backtest_lock.locked():
         raise AppError(
@@ -33,6 +35,7 @@ async def run_backtest(
             kelly_fraction=body.kelly_fraction,
             max_spread_pct=body.max_spread_pct,
             max_trade_pct=body.max_trade_pct,
+            user_id=user.id,
         )
 
 
@@ -40,8 +43,9 @@ async def run_backtest(
 async def list_backtest_runs(
     request: Request,
     limit: int = Query(default=20, ge=1, le=100),
+    user: AuthUser = Depends(require_active_user),
 ) -> dict[str, Any]:
-    runs = await request.app.state.backtest_service.list_runs(limit=limit)
+    runs = await request.app.state.backtest_service.list_runs(limit=limit, user_id=user.id)
     return {"runs": runs}
 
 
@@ -49,8 +53,9 @@ async def list_backtest_runs(
 async def get_backtest_run(
     run_id: int,
     request: Request,
+    user: AuthUser = Depends(require_active_user),
 ) -> dict[str, Any]:
-    run = await request.app.state.backtest_service.get_run(run_id)
+    run = await request.app.state.backtest_service.get_run(run_id, user_id=user.id)
     if run is None:
         raise NotFoundError(f"Backtest kaydı bulunamadı: #{run_id}")
     return run

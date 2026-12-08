@@ -1,10 +1,13 @@
 import type {
+  AdminUserActionResponse,
+  AdminUsersResponse,
   AIAskResponse,
   AIConfig,
   AIDecisionLog,
   AIRiskProfile,
   AlertsListResponse,
   AssetFundamentalsResponse,
+  AuthMeResponse,
   BacktestRunRequest,
   BacktestRunResponse,
   BacktestRunSummary,
@@ -49,6 +52,7 @@ import type {
   TechnicalSummaryResponse,
   TechnicalTimeframe,
   TradeItem,
+  UserStatus,
 } from '../types/api';
 
 export class ApiError extends Error {
@@ -65,6 +69,7 @@ export class ApiError extends Error {
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
+    credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
       ...(init?.headers ?? {}),
@@ -587,5 +592,28 @@ export const apiClient = {
     request<AIAskResponse>('/api/ai/ask', {
       method: 'POST',
       body: JSON.stringify({ question }),
+    }),
+
+  // Kimlik Doğrulama & Yönetici Kullanıcı Yönetimi
+  getAuthMe: () => request<AuthMeResponse>('/auth/me'),
+
+  logout: () =>
+    request<{ ok: boolean }>('/auth/logout', {
+      method: 'POST',
+    }),
+
+  getAdminUsers: (status?: 'all' | UserStatus) =>
+    request<AdminUsersResponse>(
+      status ? `/api/admin/users?status=${encodeURIComponent(status)}` : '/api/admin/users',
+    ),
+
+  approveAdminUser: (userId: number) =>
+    request<AdminUserActionResponse>(`/api/admin/users/${userId}/approve`, {
+      method: 'POST',
+    }),
+
+  rejectAdminUser: (userId: number) =>
+    request<AdminUserActionResponse>(`/api/admin/users/${userId}/reject`, {
+      method: 'POST',
     }),
 };

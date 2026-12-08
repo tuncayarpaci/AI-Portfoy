@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.ai.manager import AiPortfolioManager
+from app.auth.deps import is_allowed_origin
 from app.config import Settings, load_settings
 from app.db.database import Database
 from app.errors import AppError
@@ -27,7 +28,7 @@ from app.portfolio.spot import SpotService
 from app.portfolio.summary import PortfolioSummaryService
 from app.quant.backtest import BacktestService
 from app.quant.engine import OptionsEngine
-from app.routers import ai, alerts, backtest, duel, health, interest, market, options, portfolio, spot
+from app.routers import admin, ai, alerts, auth, backtest, duel, health, interest, market, options, portfolio, spot
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +48,10 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
 
         db = Database(settings.database_path)
         await db.connect()
-        await db.seed_defaults(initial_balance_usd=settings.default_initial_balance_usd)
+        await db.seed_defaults(
+            initial_balance_usd=settings.default_initial_balance_usd,
+            admin_email=settings.admin_email,
+        )
 
         market_store = MarketStore()
         binance_client = BinanceMarketClient(settings, market_store)
@@ -125,6 +129,13 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             await db.close()
 
     is_prod = settings.app_env.lower() == "production"
+    if any(o.strip() == "*" for o in settings.cors_origin_list):
+        raise ValueError("CORS_ORIGINS cannot contain '*' when allow_credentials=True")
+    if is_prod and settings.auth_enabled and len((settings.session_secret or "").strip()) < 32:
+        raise RuntimeError(
+            "SESSION_SECRET must be at least 32 characters in production when AUTH_ENABLED=true"
+        )
+
     app = FastAPI(
         title="QuantPaperTerminal API",
         version="1.0.0",
@@ -136,6 +147,22 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def add_security_headers(request: Request, call_next):
+        if settings.auth_enabled and request.method in {"POST", "PUT", "DELETE"}:
+            origin_or_referer = (
+                request.headers.get("origin") or request.headers.get("referer") or ""
+            ).strip()
+            if origin_or_referer and not is_allowed_origin(origin_or_referer, settings):
+                response = JSONResponse(
+                    status_code=403,
+                    content={
+                        "detail": "İstek kaynağı (Origin/Referer) izin verilen alan adıyla eşleşmiyor.",
+                        "code": "CSRF_ORIGIN_MISMATCH",
+                    },
+                )
+                response.headers.setdefault("X-Content-Type-Options", "nosniff")
+                response.headers.setdefault("X-Frame-Options", "DENY")
+                response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+                return response
         response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
@@ -145,7 +172,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
-        allow_credentials=False,
+        allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["*"],
     )
@@ -158,6 +185,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         )
 
     app.include_router(health.router)
+    app.include_router(auth.router)
+    app.include_router(admin.router)
     app.include_router(market.router)
     app.include_router(alerts.router)
     app.include_router(portfolio.router)
@@ -179,8 +208,13 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         if index_file.exists():
             @app.get("/{full_path:path}", include_in_schema=False)
             async def serve_spa(full_path: str) -> FileResponse:
-                if full_path == "api" or full_path.startswith("api/"):
-                    raise HTTPException(status_code=404, detail="API endpoint not found")
+                if (
+                    full_path == "api"
+                    or full_path.startswith("api/")
+                    or full_path == "auth"
+                    or full_path.startswith("auth/")
+                ):
+                    raise HTTPException(status_code=404, detail="Endpoint not found")
                 candidate = (static_path / full_path).resolve()
                 static_root = static_path.resolve()
                 if (

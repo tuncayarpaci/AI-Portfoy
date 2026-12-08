@@ -7,8 +7,10 @@ import time
 from typing import Any
 
 import orjson
-from fastapi import APIRouter, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, Query, Request, WebSocket, WebSocketDisconnect
 
+from app.auth.deps import AuthUser, get_ws_active_user, is_allowed_origin, require_active_user
+from app.db.database import resolve_portfolio_id
 from app.errors import AppError
 from app.market.calendar_feed import VALID_CALENDAR_SCOPES, get_economic_calendar_response
 from app.market.fundamentals_feed import VALID_DISCOVER_CATEGORIES
@@ -21,23 +23,29 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["market"])
 MAX_WS_CONNECTIONS = 20
+MAX_WS_PER_USER = 3
+WS_REAUTH_INTERVAL_SEC = 30.0
 _active_ws_count = 0
+_ws_user_counts: dict[int, int] = {}
 _VALID_SYMBOL_RE = re.compile(r"^[A-Z0-9]{1,12}([._-][A-Z0-9]{1,4})?$")
 _TECH_SYMBOL_RE = re.compile(r"^[A-Z0-9]{1,12}([.=_-][A-Z0-9]{1,4})?$")
 
 
-async def build_market_tick_payload(app_state: Any) -> dict[str, Any]:
+async def build_market_tick_payload(app_state: Any, user_id: int = 1) -> dict[str, Any]:
     now_ms = int(time.time() * 1000)
     store = app_state.market_store
     db = app_state.db
     summary_svc = app_state.summary_service
+    user_pid = resolve_portfolio_id(user_id, "USER")
+    ai_pid = resolve_portfolio_id(user_id, "AI")
 
     store.roll_windows(now_ms)
-    settings_row = await db.get_settings()
+    settings_row = await db.get_settings(user_id=1)
     start_ms, end_ms, tau_sec = current_window_bounds(now_ms)
 
     open_opts = await db.fetchall(
-        "SELECT window_end_ms, stake_usd FROM option_positions WHERE status = 'OPEN'"
+        "SELECT window_end_ms, stake_usd FROM option_positions WHERE portfolio_id = ? AND status = 'OPEN'",
+        (user_pid,),
     )
     open_count = len(open_opts)
     window_risk_used = sum(
@@ -57,8 +65,8 @@ async def build_market_tick_payload(app_state: Any) -> dict[str, Any]:
             )
 
     gold = store.gold_quotes()
-    portfolio_summary = await summary_svc.get_summary(portfolio_id="USER")
-    ai_summary = await summary_svc.get_summary(portfolio_id="AI")
+    portfolio_summary = await summary_svc.get_summary(portfolio_id=user_pid)
+    ai_summary = await summary_svc.get_summary(portfolio_id=ai_pid)
     user_eq = float(portfolio_summary["equity_usd"])
     ai_eq = float(ai_summary["equity_usd"])
     duel_brief = {
@@ -96,12 +104,19 @@ async def build_market_tick_payload(app_state: Any) -> dict[str, Any]:
 
 
 @router.get("/api/market/snapshot")
-async def market_snapshot(request: Request) -> dict[str, Any]:
-    return await build_market_tick_payload(request.app.state)
+async def market_snapshot(
+    request: Request,
+    user: AuthUser = Depends(require_active_user),
+) -> dict[str, Any]:
+    return await build_market_tick_payload(request.app.state, user_id=user.id)
 
 
 @router.get("/api/market/fundamentals/{symbol}")
-async def market_fundamentals(symbol: str, request: Request) -> dict[str, Any]:
+async def market_fundamentals(
+    symbol: str,
+    request: Request,
+    _user: AuthUser = Depends(require_active_user),
+) -> dict[str, Any]:
     sym = (symbol or "").strip().upper()
     if not sym or not _VALID_SYMBOL_RE.match(sym):
         raise AppError(
@@ -200,6 +215,7 @@ async def market_technical(
     symbol: str,
     request: Request,
     timeframe: str = Query(default="1d"),
+    _user: AuthUser = Depends(require_active_user),
 ) -> dict[str, Any]:
     sym = (symbol or "").strip().upper()
     if not sym or not _TECH_SYMBOL_RE.match(sym):
@@ -260,7 +276,10 @@ async def market_technical(
 
 
 @router.get("/api/market/macro")
-async def market_macro(request: Request) -> dict[str, Any]:
+async def market_macro(
+    request: Request,
+    _user: AuthUser = Depends(require_active_user),
+) -> dict[str, Any]:
     svc = getattr(request.app.state, "fundamentals_service", None)
     data: dict[str, Any] = {}
     if svc is not None:
@@ -287,6 +306,7 @@ async def market_macro(request: Request) -> dict[str, Any]:
 async def market_discover(
     request: Request,
     category: str = Query(default="all"),
+    _user: AuthUser = Depends(require_active_user),
 ) -> dict[str, Any]:
     cat = (category or "all").strip().lower()
     if cat not in VALID_DISCOVER_CATEGORIES:
@@ -314,6 +334,7 @@ async def market_discover(
 async def market_calendar(
     request: Request,
     scope: str = Query(default="all"),
+    _user: AuthUser = Depends(require_active_user),
 ) -> dict[str, Any]:
     raw_scope = (scope or "all").strip()
     norm_scope = "all" if raw_scope.lower() == "all" else raw_scope.upper()
@@ -334,21 +355,50 @@ async def market_calendar(
 @router.websocket("/ws/market")
 async def ws_market(websocket: WebSocket) -> None:
     global _active_ws_count
+    settings = websocket.app.state.settings
+    if settings.auth_enabled:
+        origin = (websocket.headers.get("origin") or "").strip()
+        if origin and not is_allowed_origin(origin, settings):
+            await websocket.close(code=4403)
+            return
+
+    ws_user = await get_ws_active_user(websocket)
+    if ws_user is None:
+        await websocket.accept()
+        await websocket.close(code=4401)
+        return
     if _active_ws_count >= MAX_WS_CONNECTIONS:
         await websocket.close(code=1013, reason="Too many active WebSocket connections")
         return
+    if _ws_user_counts.get(ws_user.id, 0) >= MAX_WS_PER_USER:
+        await websocket.close(code=1013, reason="Too many active WebSocket connections for user")
+        return
     await websocket.accept()
     _active_ws_count += 1
+    _ws_user_counts[ws_user.id] = _ws_user_counts.get(ws_user.id, 0) + 1
     interval_sec = max(0.2, request_interval(websocket))
+    last_reauth_mono = time.monotonic()
     try:
         while True:
-            payload = await build_market_tick_payload(websocket.app.state)
+            now_mono = time.monotonic()
+            if settings.auth_enabled and (now_mono - last_reauth_mono) >= WS_REAUTH_INTERVAL_SEC:
+                refreshed_user = await get_ws_active_user(websocket)
+                if refreshed_user is None:
+                    await websocket.close(code=4401)
+                    return
+                last_reauth_mono = now_mono
+            payload = await build_market_tick_payload(websocket.app.state, user_id=ws_user.id)
             await websocket.send_text(orjson.dumps(payload).decode("utf-8"))
             await asyncio.sleep(interval_sec)
     except (WebSocketDisconnect, asyncio.CancelledError):
         return
     finally:
         _active_ws_count = max(0, _active_ws_count - 1)
+        remaining = _ws_user_counts.get(ws_user.id, 0) - 1
+        if remaining <= 0:
+            _ws_user_counts.pop(ws_user.id, None)
+        else:
+            _ws_user_counts[ws_user.id] = remaining
 
 
 def request_interval(websocket: WebSocket) -> float:
