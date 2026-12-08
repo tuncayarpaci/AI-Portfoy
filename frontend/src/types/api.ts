@@ -530,3 +530,45 @@ export interface AIDecisionLog {
   equity_before_usd?: number | null;
   equity_after_usd?: number | null;
 }
+
+export interface KapDisclosureItem {
+  symbol?: string;
+  title: string;
+  published_at: string | null;
+  url: string | null;
+  fetched_at?: string | null;
+}
+
+export interface TefasAllocationItem {
+  label: string;
+  pct: number;
+}
+
+export interface AssetFundamentalsResponse {
+  symbol: string;
+  asset_class: AssetType | string | null;
+  pe_ratio: number | null;
+  pb_ratio: number | null;
+  roe_pct: number | null;
+  market_cap_try: number | null;
+  market_cap_usd: number | null;
+  return_1m_pct: number | null;
+  return_3m_pct: number | null;
+  return_1y_pct: number | null;
+  allocation: TefasAllocationItem[];
+  kap_disclosures: KapDisclosureItem[];
+  source: string | null;
+  updated_at: string | null;
+  stale: boolean;
+}
+
+export interface MacroSummaryResponse {
+  tufe_yoy_pct: number | null;
+  tufe_mom_pct: number | null;
+  tr_bond_2y_pct: number | null;
+  tr_bond_10y_pct: number | null;
+  period: string | null;
+  source: string | null;
+  updated_at: string | null;
+  stale: boolean;
+}

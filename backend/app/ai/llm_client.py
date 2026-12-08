@@ -289,7 +289,8 @@ async def call_gemini(
         "temperature": 0.2,
         "maxOutputTokens": max_output_tokens,
     }
-    if "2.5" in model:
+    m_lower = model.lower()
+    if "2.5" in m_lower or "flash-latest" in m_lower:
         gen_config["thinkingConfig"] = {"thinkingBudget": 0}
     if json_mode:
         gen_config["responseMimeType"] = "application/json"
@@ -421,7 +422,7 @@ async def call_openai_compatible(
     user_prompt: str,
     timeout_sec: float = 20.0,
     json_mode: bool = True,
-    max_tokens: int = 600,
+    max_tokens: int = 750,
 ) -> LLMCallResult:
     pid = provider.strip().lower()
     url = OPENAI_COMPAT_URLS.get(pid)
@@ -526,7 +527,7 @@ async def _dispatch_provider_call(
     user_prompt: str,
     timeout_sec: float,
     json_mode: bool = True,
-    max_tokens: int = 600,
+    max_tokens: int = 750,
 ) -> LLMCallResult:
     pid = (provider or "gemini").strip().lower()
     if pid == "gemini":
@@ -590,7 +591,7 @@ async def request_llm_decision(
         user_prompt=user_prompt,
         timeout_sec=timeout_sec,
         json_mode=True,
-        max_tokens=1500 if provider == "gemini" else 600,
+        max_tokens=1500 if provider == "gemini" else 750,
     )
 
     decision = parse_llm_decision(call_res.raw_text)

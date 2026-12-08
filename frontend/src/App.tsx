@@ -20,6 +20,7 @@ import type { EquityRange, TabId } from './types/api';
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabId>('arena');
   const [quickTradeOpen, setQuickTradeOpen] = useState(false);
+  const [quickTradeSymbol, setQuickTradeSymbol] = useState<string>('BTCUSDT');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsModalTab>('llm');
   const [autoTradeBusy, setAutoTradeBusy] = useState(false);
@@ -121,6 +122,11 @@ export const App: React.FC = () => {
     setSettingsOpen(true);
   }, []);
 
+  const handleOpenQuickTrade = useCallback((symbol = 'BTCUSDT') => {
+    setQuickTradeSymbol(symbol);
+    setQuickTradeOpen(true);
+  }, []);
+
   return (
     <div className="terminal-container" data-active-tab={activeTab}>
       <TopBar
@@ -208,6 +214,7 @@ export const App: React.FC = () => {
             aiRunBusy={aiRunBusy}
             onRunAiTurnExternal={handleRunAiTurn}
             onJumpMarkets={() => setActiveTab('spot')}
+            onOpenQuickTrade={handleOpenQuickTrade}
             onOpenLlmSettings={() => openSettingsModal('llm')}
             onActionSuccess={handleSuccess}
             onActionError={handleError}
@@ -291,11 +298,12 @@ export const App: React.FC = () => {
       <MobileBottomNav
         activeTab={activeTab}
         onSelectTab={setActiveTab}
-        onOpenQuickTrade={() => setQuickTradeOpen(true)}
+        onOpenQuickTrade={() => handleOpenQuickTrade('BTCUSDT')}
       />
 
       <MobileQuickTradeSheet
         open={quickTradeOpen}
+        initialSymbol={quickTradeSymbol}
         tick={tick}
         openPositions={userOpenPositions}
         cashUsd={cashUsd}
