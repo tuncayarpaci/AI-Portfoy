@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient, ApiError } from '../api/client';
 import type { AlertCondition, PriceAlertItem } from '../types/api';
 
@@ -59,14 +59,16 @@ export const AlertsDrawer: React.FC<AlertsDrawerProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
 
-  const syncCounts = useCallback(
-    (list: PriceAlertItem[]) => {
-      const triggeredCount = list.filter((a) => a.status === 'TRIGGERED').length;
-      const activeCount = list.filter((a) => a.status === 'ACTIVE').length;
-      onAlertsChanged?.(triggeredCount, activeCount);
-    },
-    [onAlertsChanged],
-  );
+  const onAlertsChangedRef = useRef(onAlertsChanged);
+  onAlertsChangedRef.current = onAlertsChanged;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const syncCounts = useCallback((list: PriceAlertItem[]) => {
+    const triggeredCount = list.filter((a) => a.status === 'TRIGGERED').length;
+    const activeCount = list.filter((a) => a.status === 'ACTIVE').length;
+    onAlertsChangedRef.current?.(triggeredCount, activeCount);
+  }, []);
 
   const loadAlerts = useCallback(async () => {
     setLoading(true);
@@ -75,7 +77,7 @@ export const AlertsDrawer: React.FC<AlertsDrawerProps> = ({
       const res = await apiClient.getAlerts();
       const list = Array.isArray(res.alerts) ? res.alerts : [];
       setAlerts(list);
-      onAlertsChanged?.(
+      onAlertsChangedRef.current?.(
         typeof res.triggered_count === 'number'
           ? res.triggered_count
           : list.filter((a) => a.status === 'TRIGGERED').length,
@@ -89,7 +91,7 @@ export const AlertsDrawer: React.FC<AlertsDrawerProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [onAlertsChanged]);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -103,12 +105,12 @@ export const AlertsDrawer: React.FC<AlertsDrawerProps> = ({
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
