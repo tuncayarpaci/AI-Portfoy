@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query, Request
 
 from app.db.database import utc_now_iso
 from app.errors import AppError, InsufficientFundsError
+from app.market.technical_feed import BENCHMARK_MAP
 from app.portfolio.spot import is_valid_spot_symbol
 from app.schemas import DuelTopUpRequest, QuickAllocateRequest
 
@@ -78,8 +79,39 @@ async def duel_overview(request: Request) -> dict[str, Any]:
 async def duel_equity_curve(
     request: Request,
     range: str = Query(default="7d", pattern="^(1d|7d|30d|all)$"),
+    benchmark: str = Query(default="NONE"),
 ) -> dict[str, Any]:
-    return await request.app.state.summary_service.get_duel_equity_curve(range)
+    bm = (benchmark or "NONE").strip().upper()
+    if bm != "NONE" and bm not in BENCHMARK_MAP:
+        raise AppError(
+            "Geçersiz benchmark. Geçerli değerler: NONE, GOLD, BIST100, SP500",
+            status_code=400,
+            code="INVALID_BENCHMARK",
+        )
+
+    result = await request.app.state.summary_service.get_duel_equity_curve(range)
+    if bm == "NONE":
+        return result
+
+    user_pts = result.get("user") or []
+    base_equity = (
+        float(user_pts[0]["equity_usd"])
+        if user_pts and float(user_pts[0].get("equity_usd") or 0.0) > 0.0
+        else 1000.0
+    )
+    _, label = BENCHMARK_MAP[bm]
+    series: list[dict[str, Any]] = []
+    tech_svc = getattr(request.app.state, "technical_service", None)
+    if tech_svc is not None:
+        try:
+            series = await tech_svc.get_benchmark_series(bm, range, base_equity)
+        except Exception:
+            series = []
+
+    result["benchmark"] = bm
+    result["benchmark_label"] = label
+    result["benchmark_series"] = series
+    return result
 
 
 @router.post("/top-up")

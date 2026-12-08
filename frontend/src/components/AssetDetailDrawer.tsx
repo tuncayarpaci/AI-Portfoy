@@ -1,6 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiClient, ApiError } from '../api/client';
-import type { AssetFundamentalsResponse } from '../types/api';
+import type {
+  AssetFundamentalsResponse,
+  TechnicalSignal,
+  TechnicalSummaryResponse,
+  TechnicalTimeframe,
+} from '../types/api';
 import { formatPct, formatTry, formatUsd } from '../utils/format';
 import { SvgSparkline } from './SvgSparkline';
 
@@ -19,6 +24,7 @@ export interface AssetDetailDrawerProps {
   asset: AssetDetailContext | null;
   onClose: () => void;
   onOpenTrade?: (symbol: string) => void;
+  onCreateAlert?: (symbol: string) => void;
 }
 
 const TEFAS_BAR_COLORS = [
@@ -30,6 +36,68 @@ const TEFAS_BAR_COLORS = [
   '#f43f5e',
   '#64748b',
 ];
+
+const TECH_TIMEFRAMES: Array<{ key: TechnicalTimeframe; label: string }> = [
+  { key: '15m', label: '15dk' },
+  { key: '1h', label: '1S' },
+  { key: '1d', label: '1G' },
+  { key: '1w', label: '1H' },
+];
+
+function getTechnicalSignalMeta(signal?: TechnicalSignal | string | null): {
+  label: string;
+  cls: string;
+  dotColor: string;
+} {
+  switch ((signal ?? '').toUpperCase()) {
+    case 'STRONG_BUY':
+      return { label: 'Güçlü Al', cls: 'tech-sig-strong-buy', dotColor: '#10b981' };
+    case 'BUY':
+      return { label: 'Al', cls: 'tech-sig-buy', dotColor: '#34d399' };
+    case 'STRONG_SELL':
+      return { label: 'Güçlü Sat', cls: 'tech-sig-strong-sell', dotColor: '#ef4444' };
+    case 'SELL':
+      return { label: 'Sat', cls: 'tech-sig-sell', dotColor: '#f87171' };
+    default:
+      return { label: 'Nötr', cls: 'tech-sig-neutral', dotColor: '#94a3b8' };
+  }
+}
+
+function getIndicatorSignalMeta(signal?: string | null): { label: string; cls: string } {
+  switch ((signal ?? '').toUpperCase()) {
+    case 'BUY':
+      return { label: 'Al', cls: 'pos' };
+    case 'SELL':
+      return { label: 'Sat', cls: 'neg' };
+    case 'OVERBOUGHT':
+      return { label: 'Aşırı Alım', cls: 'warn' };
+    case 'OVERSOLD':
+      return { label: 'Aşırı Satım', cls: 'warn' };
+    default:
+      return { label: 'Nötr', cls: '' };
+  }
+}
+
+function getAnalystConsensusMeta(consensus?: string | null): { label: string; cls: string } {
+  const norm = (consensus ?? '').trim().toUpperCase().replace(/\s+/g, '_');
+  if (norm === 'STRONG_BUY' || norm === 'STRONGBUY') {
+    return { label: 'Güçlü Al', cls: 'tech-sig-strong-buy' };
+  }
+  if (norm === 'BUY' || norm === 'OUTPERFORM' || norm === 'AL') {
+    return { label: 'Al', cls: 'tech-sig-buy' };
+  }
+  if (norm === 'STRONG_SELL' || norm === 'STRONGSELL') {
+    return { label: 'Güçlü Sat', cls: 'tech-sig-strong-sell' };
+  }
+  if (norm === 'SELL' || norm === 'UNDERPERFORM' || norm === 'SAT') {
+    return { label: 'Sat', cls: 'tech-sig-sell' };
+  }
+  return { label: 'Tut', cls: 'tech-sig-neutral' };
+}
+
+function formatPriceByCurrency(val: number, currency?: 'USD' | 'TRY', decimals = 2): string {
+  return currency === 'TRY' ? formatTry(val, { decimals }) : formatUsd(val, { decimals });
+}
 
 function isSafeHttpsUrl(raw?: string | null): raw is string {
   if (!raw || typeof raw !== 'string') return false;
@@ -99,17 +167,58 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
   asset,
   onClose,
   onOpenTrade,
+  onCreateAlert,
 }) => {
   const [data, setData] = useState<AssetFundamentalsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retryToken, setRetryToken] = useState(0);
+  const [timeframe, setTimeframe] = useState<TechnicalTimeframe>('1d');
+  const [techData, setTechData] = useState<TechnicalSummaryResponse | null>(null);
+  const [techLoading, setTechLoading] = useState(false);
 
   const symbol = asset?.symbol ?? '';
 
   const fetchDetails = useCallback(() => {
     setRetryToken((t) => t + 1);
   }, []);
+
+  useEffect(() => {
+    setTimeframe('1d');
+  }, [symbol]);
+
+  useEffect(() => {
+    if (!symbol) {
+      setTechData(null);
+      setTechLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setTechLoading(true);
+
+    apiClient
+      .getTechnicalSummary(symbol, timeframe)
+      .then((res) => {
+        if (!cancelled) {
+          setTechData(res);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setTechData(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setTechLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [symbol, timeframe, retryToken]);
 
   useEffect(() => {
     if (!symbol) {
@@ -206,6 +315,65 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
   const kapItems = Array.isArray(data?.kap_disclosures) ? data.kap_disclosures : [];
   const tefasAlloc = Array.isArray(data?.allocation) ? data.allocation : [];
 
+  const currentPriceForRange =
+    asset.currency === 'TRY'
+      ? (asset.priceLocal ?? asset.priceUsd ?? null)
+      : (asset.priceLocal ?? asset.priceUsd ?? null);
+
+  const hasDayRange =
+    typeof data?.day_low === 'number' &&
+    typeof data?.day_high === 'number' &&
+    Number.isFinite(data.day_low) &&
+    Number.isFinite(data.day_high) &&
+    data.day_high > data.day_low;
+
+  const hasWeek52Range =
+    typeof data?.week_52_low === 'number' &&
+    typeof data?.week_52_high === 'number' &&
+    Number.isFinite(data.week_52_low) &&
+    Number.isFinite(data.week_52_high) &&
+    data.week_52_high > data.week_52_low;
+
+  const hasAnalystCard =
+    !loading &&
+    !error &&
+    data !== null &&
+    ((typeof data.target_mean_price === 'number' && Number.isFinite(data.target_mean_price)) ||
+      Boolean(data.analyst_consensus));
+
+  const renderRangeBar = (label: string, low: number, high: number, testId: string) => {
+    const pct =
+      typeof currentPriceForRange === 'number' && Number.isFinite(currentPriceForRange)
+        ? Math.max(0, Math.min(100, ((currentPriceForRange - low) / (high - low)) * 100))
+        : null;
+    return (
+      <div className="range-bar-item" data-testid={testId}>
+        <div className="range-bar-head">
+          <span className="range-bar-label">{label}</span>
+          {pct !== null && (
+            <span className="range-bar-pct mono">%{pct.toFixed(0)}</span>
+          )}
+        </div>
+        <div className="range-bar-track" aria-hidden="true">
+          {pct !== null && (
+            <>
+              <div className="range-bar-fill" style={{ width: `${pct}%` }} />
+              <div className="range-bar-marker" style={{ left: `${pct}%` }} />
+            </>
+          )}
+        </div>
+        <div className="range-bar-bounds mono">
+          <span>{formatPriceByCurrency(low, asset.currency, priceDecimals)}</span>
+          <span>{formatPriceByCurrency(high, asset.currency, priceDecimals)}</span>
+        </div>
+      </div>
+    );
+  };
+
+  const overallSigMeta = getTechnicalSignalMeta(techData?.overall?.signal);
+  const maSigMeta = getTechnicalSignalMeta(techData?.moving_averages?.summary?.signal);
+  const analystMeta = getAnalystConsensusMeta(data?.analyst_consensus);
+
   return (
     <div
       className="asset-detail-backdrop"
@@ -297,6 +465,201 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
               </button>
             </div>
           )}
+
+          {!loading && !error && (hasDayRange || hasWeek52Range) && data && (
+            <section className="asset-detail-section" aria-label="Fiyat Aralıkları">
+              <h3 className="asset-detail-section-title">Fiyat Aralıkları</h3>
+              <div className="range-bar-card">
+                {hasDayRange &&
+                  renderRangeBar('Gün İçi Aralık', data.day_low as number, data.day_high as number, 'day-range-bar')}
+                {hasWeek52Range &&
+                  renderRangeBar(
+                    '52 Haftalık Aralık',
+                    data.week_52_low as number,
+                    data.week_52_high as number,
+                    'week52-range-bar',
+                  )}
+              </div>
+            </section>
+          )}
+
+          {hasAnalystCard && data && (
+            <section className="asset-detail-section" aria-label="Analist Hedef Fiyatı">
+              <h3 className="asset-detail-section-title">Analist Hedefi &amp; Konsensüs</h3>
+              <div className="analyst-card" data-testid="analyst-card">
+                <div className="analyst-target-col">
+                  <span className="fundamental-label">Ortalama Hedef</span>
+                  <div className="analyst-price-row">
+                    <strong className="analyst-target-price mono">
+                      {typeof data.target_mean_price === 'number' && Number.isFinite(data.target_mean_price)
+                        ? formatPriceByCurrency(data.target_mean_price, asset.currency, priceDecimals)
+                        : '—'}
+                    </strong>
+                    {typeof data.target_upside_pct === 'number' && Number.isFinite(data.target_upside_pct) && (
+                      <span
+                        className={`analyst-upside mono ${
+                          data.target_upside_pct >= 0 ? 'pos' : 'neg'
+                        }`}
+                      >
+                        {formatPct(data.target_upside_pct, { signed: true, decimals: 1 })}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="analyst-consensus-col">
+                  {data.analyst_consensus && (
+                    <span className={`tech-signal-badge ${analystMeta.cls}`}>
+                      {analystMeta.label}
+                    </span>
+                  )}
+                  {typeof data.analyst_count === 'number' && data.analyst_count > 0 && (
+                    <span className="analyst-count mono">{data.analyst_count} analist</span>
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
+
+          <section className="asset-detail-section" aria-label="Teknik Analiz Özeti">
+            <div className="asset-detail-section-head">
+              <h3 className="asset-detail-section-title">Teknik Analiz Özeti</h3>
+              {techData?.stale && (
+                <span className="pill pill-amber">Önbellek</span>
+              )}
+            </div>
+            <div className="tech-summary-card" data-testid="tech-summary-card">
+              <div className="tech-tf-tabs" role="tablist" aria-label="Teknik analiz zaman dilimi">
+                {TECH_TIMEFRAMES.map((tf) => {
+                  const badgeSig = techData?.timeframe_badges?.[tf.key];
+                  const badgeMetaTf = badgeSig ? getTechnicalSignalMeta(badgeSig) : null;
+                  const active = timeframe === tf.key;
+                  return (
+                    <button
+                      key={tf.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      className={`tech-tf-btn mono ${active ? 'active' : ''}`}
+                      onClick={() => setTimeframe(tf.key)}
+                    >
+                      <span>{tf.label}</span>
+                      {badgeMetaTf && (
+                        <span
+                          className="tech-tf-dot"
+                          style={{ background: badgeMetaTf.dotColor }}
+                          title={`${tf.label}: ${badgeMetaTf.label}`}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {techLoading ? (
+                <div className="tech-loading-note" data-testid="tech-summary-loading">
+                  Teknik göstergeler hesaplanıyor...
+                </div>
+              ) : isTefas || !techData || techData.insufficient_data ? (
+                <div className="asset-detail-empty-note" data-testid="tech-summary-empty">
+                  Bu varlık veya zaman dilimi için yeterli teknik analiz verisi mevcut değil.
+                </div>
+              ) : (
+                <>
+                  <div className="tech-overall-row">
+                    <div>
+                      <span className="fundamental-label">Genel Karar ({TECH_TIMEFRAMES.find((t) => t.key === timeframe)?.label})</span>
+                      <div className="tech-vote-counts mono">
+                        <span className="pos">Al: {techData.overall.buy}</span>
+                        <span>·</span>
+                        <span>Nötr: {techData.overall.neutral}</span>
+                        <span>·</span>
+                        <span className="neg">Sat: {techData.overall.sell}</span>
+                      </div>
+                    </div>
+                    <span
+                      className={`tech-signal-badge ${overallSigMeta.cls}`}
+                      data-testid="tech-overall-badge"
+                    >
+                      {techData.overall.label_tr || overallSigMeta.label}
+                    </span>
+                  </div>
+
+                  <div className="tech-sub-block">
+                    <div className="tech-sub-head">
+                      <span className="tech-sub-title">Hareketli Ortalamalar</span>
+                      <span className={`tech-mini-badge ${maSigMeta.cls}`}>
+                        {maSigMeta.label}
+                      </span>
+                    </div>
+                    <div className="tech-ma-summary mono">
+                      <span className="pos">Al: {techData.moving_averages.summary.buy}</span>
+                      <span className="tech-sep">/</span>
+                      <span className="neg">Sat: {techData.moving_averages.summary.sell}</span>
+                      {techData.moving_averages.summary.neutral > 0 && (
+                        <>
+                          <span className="tech-sep">/</span>
+                          <span>Nötr: {techData.moving_averages.summary.neutral}</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {techData.indicators.items.length > 0 && (
+                    <div className="tech-sub-block">
+                      <div className="tech-sub-head">
+                        <span className="tech-sub-title">İndikatörler</span>
+                      </div>
+                      <ul className="tech-ind-list">
+                        {techData.indicators.items.map((ind) => {
+                          const indMeta = getIndicatorSignalMeta(ind.signal);
+                          return (
+                            <li key={ind.name} className="tech-ind-row">
+                              <span className="tech-ind-name mono">{ind.name}</span>
+                              <span className="tech-ind-val mono">
+                                {Number.isFinite(ind.value) ? ind.value.toFixed(2) : '—'}
+                              </span>
+                              <span className={`tech-ind-sig ${indMeta.cls}`}>{indMeta.label}</span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  )}
+
+                  {techData.pivots && (
+                    <div className="tech-sub-block">
+                      <div className="tech-sub-head">
+                        <span className="tech-sub-title">Classic Pivotlar</span>
+                      </div>
+                      <div className="tech-pivot-grid mono" data-testid="tech-pivot-grid">
+                        <div className="tech-pivot-cell">
+                          <span className="tech-pivot-lbl">S2</span>
+                          <strong>{techData.pivots.s2.toFixed(2)}</strong>
+                        </div>
+                        <div className="tech-pivot-cell">
+                          <span className="tech-pivot-lbl">S1</span>
+                          <strong>{techData.pivots.s1.toFixed(2)}</strong>
+                        </div>
+                        <div className="tech-pivot-cell is-pivot">
+                          <span className="tech-pivot-lbl">Pivot</span>
+                          <strong>{techData.pivots.pivot.toFixed(2)}</strong>
+                        </div>
+                        <div className="tech-pivot-cell">
+                          <span className="tech-pivot-lbl">R1</span>
+                          <strong>{techData.pivots.r1.toFixed(2)}</strong>
+                        </div>
+                        <div className="tech-pivot-cell">
+                          <span className="tech-pivot-lbl">R2</span>
+                          <strong>{techData.pivots.r2.toFixed(2)}</strong>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </section>
 
           {showEquityView && data && (
             <>
@@ -462,15 +825,27 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
         </div>
 
         {/* Alt Aksiyon Çubuğu */}
-        {onOpenTrade && (
+        {(onOpenTrade || onCreateAlert) && (
           <footer className="asset-detail-footer">
-            <button
-              type="button"
-              className="asset-detail-cta"
-              onClick={() => onOpenTrade(asset.symbol)}
-            >
-              Bu Varlıkla Al / Sat Yap
-            </button>
+            {onOpenTrade && (
+              <button
+                type="button"
+                className="asset-detail-cta"
+                onClick={() => onOpenTrade(asset.symbol)}
+              >
+                Bu Varlıkla Al / Sat Yap
+              </button>
+            )}
+            {onCreateAlert && (
+              <button
+                type="button"
+                className="btn asset-detail-alert-btn"
+                onClick={() => onCreateAlert(asset.symbol)}
+                aria-label={`${asset.symbol} için alarm kur`}
+              >
+                🔔 Alarm
+              </button>
+            )}
           </footer>
         )}
       </aside>

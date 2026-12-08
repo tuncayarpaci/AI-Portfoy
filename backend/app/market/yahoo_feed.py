@@ -46,6 +46,10 @@ class StockQuote:
     is_stale: bool = False
     fetched_at_mono: float = 0.0
     fetched_at_iso: str | None = None
+    day_low: float | None = None
+    day_high: float | None = None
+    week_52_low: float | None = None
+    week_52_high: float | None = None
 
 
 def infer_stock_meta(symbol: str) -> tuple[str, str]:
@@ -167,6 +171,16 @@ class YahooFeedClient:
         name = display_name or str(meta.get("shortName") or meta.get("longName") or sym)
         spark = closes[-40:] if closes else [round(price, 4)]
 
+        def _opt_pos(key: str) -> float | None:
+            raw = meta.get(key)
+            if raw is None or isinstance(raw, bool):
+                return None
+            try:
+                val = float(raw)
+            except (TypeError, ValueError):
+                return None
+            return round(val, 4) if val > 0.0 else None
+
         return StockQuote(
             symbol=sym,
             asset_type=asset_type,
@@ -180,6 +194,10 @@ class YahooFeedClient:
             is_stale=False,
             fetched_at_mono=time.monotonic(),
             fetched_at_iso=utc_now_iso(),
+            day_low=_opt_pos("regularMarketDayLow"),
+            day_high=_opt_pos("regularMarketDayHigh"),
+            week_52_low=_opt_pos("fiftyTwoWeekLow"),
+            week_52_high=_opt_pos("fiftyTwoWeekHigh"),
         )
 
     async def fetch_symbol(

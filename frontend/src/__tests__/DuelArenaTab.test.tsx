@@ -427,4 +427,42 @@ describe('DuelArenaTab', () => {
     const goldButton = screen.getByRole('button', { name: /Altın & Emtia/i });
     expect(goldButton).toHaveTextContent('20.0%');
   });
+
+  it('requests benchmark equity curve when Altın benchmark chip is selected and shows legend', async () => {
+    const curveSpy = vi.spyOn(apiClient, 'getDuelEquityCurve').mockImplementation(async (range = '7d', bm) => {
+      if (bm === 'GOLD') {
+        return {
+          ...mockCurve,
+          range,
+          benchmark: 'GOLD',
+          benchmark_label: 'Altın (Ons)',
+          benchmark_series: [
+            { time: 1733400000, value: 1000 },
+            { time: 1733486400, value: 1042.5 },
+          ],
+        };
+      }
+      return mockCurve;
+    });
+
+    render(
+      <DuelArenaTab
+        onJumpMarkets={vi.fn()}
+        onActionSuccess={vi.fn()}
+        onActionError={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('duel-leader-badge')).toBeInTheDocument();
+    });
+
+    const benchmarkGroup = screen.getByRole('group', { name: 'Benchmark kıyaslama' });
+    fireEvent.click(within(benchmarkGroup).getByRole('button', { name: 'Altın' }));
+
+    await waitFor(() => {
+      expect(curveSpy).toHaveBeenCalledWith('7d', 'GOLD');
+      expect(screen.getByTestId('duel-benchmark-legend')).toHaveTextContent('Altın (Ons)');
+    });
+  });
 });

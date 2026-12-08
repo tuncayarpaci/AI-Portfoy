@@ -3,6 +3,7 @@ import {
   ColorType,
   createChart,
   LineSeries,
+  LineStyle,
   type IChartApi,
   type ISeriesApi,
   type UTCTimestamp,
@@ -12,6 +13,8 @@ import type { EquityPoint } from '../types/api';
 interface DuelEquityChartProps {
   userPoints: EquityPoint[];
   aiPoints: EquityPoint[];
+  benchmarkPoints?: EquityPoint[];
+  benchmarkLabel?: string | null;
   height?: number;
   ariaLabel?: string;
 }
@@ -31,6 +34,8 @@ function normalizePoints(points: EquityPoint[]): Array<{ time: UTCTimestamp; val
 export const DuelEquityChart: React.FC<DuelEquityChartProps> = ({
   userPoints,
   aiPoints,
+  benchmarkPoints,
+  benchmarkLabel,
   height = 260,
   ariaLabel = 'Sen vs Yapay Zekâ Karşılaştırmalı Portföy Eğrisi',
 }) => {
@@ -38,6 +43,7 @@ export const DuelEquityChart: React.FC<DuelEquityChartProps> = ({
   const chartRef = useRef<IChartApi | null>(null);
   const userSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
   const aiSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
+  const benchmarkSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -83,9 +89,17 @@ export const DuelEquityChart: React.FC<DuelEquityChartProps> = ({
         title: 'Yapay Zekâ',
       });
 
+      const benchmarkSeries = chart.addSeries(LineSeries, {
+        color: '#f59e0b',
+        lineWidth: 2,
+        lineStyle: LineStyle.Dashed,
+        title: '',
+      });
+
       chartRef.current = chart;
       userSeriesRef.current = userSeries;
       aiSeriesRef.current = aiSeries;
+      benchmarkSeriesRef.current = benchmarkSeries;
     } catch {
       // Canvas desteği olmayan test ortamlarında sessizce düş
       return;
@@ -110,6 +124,7 @@ export const DuelEquityChart: React.FC<DuelEquityChartProps> = ({
       chartRef.current = null;
       userSeriesRef.current = null;
       aiSeriesRef.current = null;
+      benchmarkSeriesRef.current = null;
     };
   }, [height]);
 
@@ -117,14 +132,21 @@ export const DuelEquityChart: React.FC<DuelEquityChartProps> = ({
     if (!chartRef.current || !userSeriesRef.current || !aiSeriesRef.current) return;
     const normUser = normalizePoints(userPoints);
     const normAi = normalizePoints(aiPoints);
+    const normBm = normalizePoints(benchmarkPoints ?? []);
 
     userSeriesRef.current.setData(normUser);
     aiSeriesRef.current.setData(normAi);
+    if (benchmarkSeriesRef.current) {
+      benchmarkSeriesRef.current.applyOptions({
+        title: normBm.length > 0 ? (benchmarkLabel ?? 'Kıyas') : '',
+      });
+      benchmarkSeriesRef.current.setData(normBm);
+    }
 
-    if (normUser.length > 0 || normAi.length > 0) {
+    if (normUser.length > 0 || normAi.length > 0 || normBm.length > 0) {
       chartRef.current.timeScale().fitContent();
     }
-  }, [userPoints, aiPoints]);
+  }, [userPoints, aiPoints, benchmarkPoints, benchmarkLabel]);
 
   return (
     <div

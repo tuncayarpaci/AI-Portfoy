@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { apiClient } from '../api/client';
 import { SpotMarketTab } from '../components/SpotMarketTab';
@@ -67,17 +67,18 @@ describe('SpotMarketTab', () => {
       />,
     );
 
+    const table = screen.getByRole('table');
     await waitFor(() => {
-      expect(screen.getByText('NVDA')).toBeInTheDocument();
-      expect(screen.getByText('THYAO.IS')).toBeInTheDocument();
+      expect(within(table).getByText('NVDA')).toBeInTheDocument();
+      expect(within(table).getByText('THYAO.IS')).toBeInTheDocument();
     });
 
     expect(screen.getByText('Binance 7/24: PAXG×USDTTRY')).toBeInTheDocument();
     expect(screen.getByText('Önbellek (Piyasa Kapalı)')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /BIST \(1\)/i }));
-    expect(screen.queryByText('NVDA')).not.toBeInTheDocument();
-    expect(screen.getByText('THYAO.IS')).toBeInTheDocument();
+    expect(within(table).queryByText('NVDA')).not.toBeInTheDocument();
+    expect(within(table).getByText('THYAO.IS')).toBeInTheDocument();
   });
 
   it('filters TEFAS funds with 4-decimal price and submits market_hint on add', async () => {
@@ -120,15 +121,16 @@ describe('SpotMarketTab', () => {
       />,
     );
 
+    const table = screen.getByRole('table');
     await waitFor(() => {
-      expect(screen.getByText('AFT')).toBeInTheDocument();
+      expect(within(table).getByText('AFT')).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: /TEFAS Fonları \(1\)/i }));
-    expect(screen.getByText('AFT')).toBeInTheDocument();
-    expect(screen.getByText('TEFAS • TRY')).toBeInTheDocument();
-    expect(screen.getByText('₺0.8427')).toBeInTheDocument();
-    expect(screen.queryByText('NVDA')).not.toBeInTheDocument();
+    expect(within(table).getByText('AFT')).toBeInTheDocument();
+    expect(within(table).getByText('TEFAS • TRY')).toBeInTheDocument();
+    expect(within(table).getByText('₺0.8427')).toBeInTheDocument();
+    expect(within(table).queryByText('NVDA')).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Sembol türü'), { target: { value: 'TEFAS' } });
     fireEvent.change(screen.getByLabelText('Yeni sembol ekle'), { target: { value: 'mac' } });

@@ -5,6 +5,7 @@ import type {
   AIDecisionLog,
   AIRiskProfile,
   AllocationItem,
+  BenchmarkId,
   DuelEquityCurveResponse,
   DuelOverviewResponse,
   EquityRange,
@@ -17,6 +18,7 @@ import { formatPct, formatTry, formatUsd } from '../utils/format';
 import { AssetDetailDrawer, type AssetDetailContext } from './AssetDetailDrawer';
 import { AssetTooltip } from './AssetTooltip';
 import { DuelEquityChart } from './DuelEquityChart';
+import { EconomicCalendarCard } from './EconomicCalendarCard';
 
 interface DuelArenaTabProps {
   refreshKey?: number;
@@ -25,6 +27,7 @@ interface DuelArenaTabProps {
   onJumpMarkets: () => void;
   onOpenQuickTrade?: (symbol: string) => void;
   onOpenLlmSettings?: () => void;
+  onCreateAlert?: (symbol: string) => void;
   onActionSuccess: (message: string) => void;
   onActionError: (message: string) => void;
 }
@@ -34,6 +37,13 @@ const RANGES: Array<{ key: EquityRange; label: string }> = [
   { key: '7d', label: '7G' },
   { key: '30d', label: '30G' },
   { key: 'all', label: 'Tümü' },
+];
+
+const BENCHMARKS: Array<{ key: BenchmarkId; label: string }> = [
+  { key: 'NONE', label: 'Kapalı' },
+  { key: 'GOLD', label: 'Altın' },
+  { key: 'BIST100', label: 'BIST 100' },
+  { key: 'SP500', label: 'S&P 500' },
 ];
 
 const RISK_PROFILES: Array<{ value: AIRiskProfile; label: string }> = [
@@ -337,12 +347,14 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
   onJumpMarkets,
   onOpenQuickTrade,
   onOpenLlmSettings,
+  onCreateAlert,
   onActionSuccess,
   onActionError,
 }) => {
   const [overview, setOverview] = useState<DuelOverviewResponse | null>(null);
   const [curve, setCurve] = useState<DuelEquityCurveResponse>({ range: '7d', user: [], ai: [] });
   const [curveRange, setCurveRange] = useState<EquityRange>('7d');
+  const [benchmark, setBenchmark] = useState<BenchmarkId>('NONE');
   const [decisions, setDecisions] = useState<AIDecisionLog[]>([]);
   const [userPositions, setUserPositions] = useState<PositionItem[]>([]);
   const [aiPositions, setAiPositions] = useState<PositionItem[]>([]);
@@ -365,11 +377,12 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
   const [detailAsset, setDetailAsset] = useState<AssetDetailContext | null>(null);
 
   const loadArenaData = useCallback(
-    async (rangeOverride?: EquityRange) => {
+    async (rangeOverride?: EquityRange, benchmarkOverride?: BenchmarkId) => {
       const targetRange = rangeOverride ?? curveRange;
+      const targetBenchmark = benchmarkOverride ?? benchmark;
       const results = await Promise.allSettled([
         apiClient.getDuelOverview(),
-        apiClient.getDuelEquityCurve(targetRange),
+        apiClient.getDuelEquityCurve(targetRange, targetBenchmark),
         apiClient.getAiDecisions(15),
         apiClient.getPositions('open', 'all', 'USER'),
         apiClient.getPositions('open', 'all', 'AI'),
@@ -414,7 +427,7 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
       }
       setLoading(false);
     },
-    [curveRange],
+    [curveRange, benchmark],
   );
 
   useEffect(() => {
@@ -427,7 +440,12 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
 
   const handleRangeChange = (next: EquityRange) => {
     setCurveRange(next);
-    void loadArenaData(next);
+    void loadArenaData(next, benchmark);
+  };
+
+  const handleBenchmarkChange = (next: BenchmarkId) => {
+    setBenchmark(next);
+    void loadArenaData(curveRange, next);
   };
 
   const handleQuickAllocate = async (template: QuickAllocateTemplate) => {
@@ -1008,26 +1026,52 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
                     <span className="duel-legend-dot" style={{ background: '#8b5cf6' }} />
                     Yapay Zekâ (<strong className="mono">{formatUsd(aiSnap.equity_usd)}</strong>)
                   </span>
+                  {benchmark !== 'NONE' && (
+                    <span className="duel-legend-item" data-testid="duel-benchmark-legend">
+                      <span className="duel-legend-dash" aria-hidden="true" />
+                      {curve.benchmark_label ||
+                        BENCHMARKS.find((b) => b.key === benchmark)?.label ||
+                        benchmark}
+                    </span>
+                  )}
                 </div>
               </div>
-              <div className="filter-chips" role="group" aria-label="Karşılaştırma zaman aralığı">
-                {RANGES.map((r) => (
-                  <button
-                    key={r.key}
-                    type="button"
-                    className={`chip mono ${curveRange === r.key ? 'active' : ''}`}
-                    aria-pressed={curveRange === r.key}
-                    onClick={() => handleRangeChange(r.key)}
-                  >
-                    {r.label}
-                  </button>
-                ))}
+              <div className="duel-chart-controls">
+                <div className="filter-chips" role="group" aria-label="Karşılaştırma zaman aralığı">
+                  {RANGES.map((r) => (
+                    <button
+                      key={r.key}
+                      type="button"
+                      className={`chip mono ${curveRange === r.key ? 'active' : ''}`}
+                      aria-pressed={curveRange === r.key}
+                      onClick={() => handleRangeChange(r.key)}
+                    >
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="benchmark-chips" role="group" aria-label="Benchmark kıyaslama">
+                  <span className="benchmark-label">Kıyasla:</span>
+                  {BENCHMARKS.map((bm) => (
+                    <button
+                      key={bm.key}
+                      type="button"
+                      className={`chip ${benchmark === bm.key ? 'active is-benchmark' : ''}`}
+                      aria-pressed={benchmark === bm.key}
+                      onClick={() => handleBenchmarkChange(bm.key)}
+                    >
+                      {bm.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
             <DuelEquityChart
               userPoints={curve.user ?? []}
               aiPoints={curve.ai ?? []}
+              benchmarkPoints={benchmark !== 'NONE' ? (curve.benchmark_series ?? []) : []}
+              benchmarkLabel={benchmark !== 'NONE' ? (curve.benchmark_label ?? undefined) : undefined}
               height={260}
               ariaLabel={`Sen (${formatUsd(userSnap.equity_usd)}) ve Yapay Zekâ (${formatUsd(aiSnap.equity_usd)}) karşılaştırmalı portföy eğrisi`}
             />
@@ -1230,6 +1274,9 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
         )}
       </div>
 
+      {/* 4. Kritik Ekonomik Takvim (TR + ABD 3★) */}
+      <EconomicCalendarCard />
+
       <AssetDetailDrawer
         asset={detailAsset}
         onClose={() => setDetailAsset(null)}
@@ -1241,6 +1288,14 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
             onJumpMarkets();
           }
         }}
+        onCreateAlert={
+          onCreateAlert
+            ? (sym) => {
+                setDetailAsset(null);
+                onCreateAlert(sym);
+              }
+            : undefined
+        }
       />
     </section>
   );

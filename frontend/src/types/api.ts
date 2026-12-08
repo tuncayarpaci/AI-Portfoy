@@ -1,5 +1,8 @@
 export type TabId = 'arena' | 'portfolio' | 'spot' | 'vault' | 'crypto' | 'backtest';
 export type EquityRange = '1d' | '7d' | '30d' | 'all';
+export type BenchmarkId = 'NONE' | 'GOLD' | 'BIST100' | 'SP500';
+export type TechnicalTimeframe = '15m' | '1h' | '1d' | '1w';
+export type TechnicalSignal = 'STRONG_BUY' | 'BUY' | 'NEUTRAL' | 'SELL' | 'STRONG_SELL';
 export type PortfolioId = 'USER' | 'AI';
 export type ResetScope = 'BOTH' | 'USER' | 'AI';
 export type AssetType =
@@ -485,6 +488,9 @@ export interface DuelEquityCurveResponse {
   range: EquityRange;
   user: EquityPoint[];
   ai: EquityPoint[];
+  benchmark?: BenchmarkId;
+  benchmark_label?: string | null;
+  benchmark_series?: EquityPoint[];
 }
 
 export interface DuelTopUpResponse {
@@ -555,11 +561,72 @@ export interface AssetFundamentalsResponse {
   return_1m_pct: number | null;
   return_3m_pct: number | null;
   return_1y_pct: number | null;
+  day_low?: number | null;
+  day_high?: number | null;
+  week_52_low?: number | null;
+  week_52_high?: number | null;
+  target_mean_price?: number | null;
+  target_upside_pct?: number | null;
+  analyst_consensus?: string | null;
+  analyst_count?: number | null;
   allocation: TefasAllocationItem[];
   kap_disclosures: KapDisclosureItem[];
   source: string | null;
   updated_at: string | null;
   stale: boolean;
+}
+
+export interface TechnicalSummaryCounts {
+  signal: TechnicalSignal;
+  label_tr?: string;
+  buy: number;
+  sell: number;
+  neutral: number;
+}
+
+export interface TechnicalMovingAverageItem {
+  period: number;
+  name: string;
+  sma: number;
+  sma_signal: 'BUY' | 'SELL' | 'NEUTRAL' | string;
+  ema: number;
+  ema_signal: 'BUY' | 'SELL' | 'NEUTRAL' | string;
+}
+
+export interface TechnicalIndicatorItem {
+  name: string;
+  value: number;
+  signal: 'BUY' | 'SELL' | 'NEUTRAL' | 'OVERBOUGHT' | 'OVERSOLD' | string;
+  signal_line?: number;
+  histogram?: number;
+  d?: number;
+}
+
+export interface TechnicalPivots {
+  s2: number;
+  s1: number;
+  pivot: number;
+  r1: number;
+  r2: number;
+}
+
+export interface TechnicalSummaryResponse {
+  symbol: string;
+  timeframe: TechnicalTimeframe;
+  overall: TechnicalSummaryCounts & { label_tr: string };
+  moving_averages: {
+    items: TechnicalMovingAverageItem[];
+    summary: TechnicalSummaryCounts;
+  };
+  indicators: {
+    items: TechnicalIndicatorItem[];
+    summary: TechnicalSummaryCounts;
+  };
+  pivots: TechnicalPivots | null;
+  timeframe_badges?: Partial<Record<TechnicalTimeframe, TechnicalSignal | null>>;
+  updated_at: string | null;
+  stale: boolean;
+  insufficient_data: boolean;
 }
 
 export interface MacroSummaryResponse {
@@ -573,7 +640,20 @@ export interface MacroSummaryResponse {
   stale: boolean;
 }
 
-export type DiscoverCategory = 'all' | 'tefas_top' | 'bist_value';
+export type DiscoverCategory =
+  | 'all'
+  | 'tefas_top'
+  | 'bist_value'
+  | 'momentum'
+  | 'near_52w_low';
+
+export interface DiscoverStrategyCard {
+  id: DiscoverCategory;
+  title_tr: string;
+  subtitle_tr: string;
+  risk_level: 'Düşük' | 'Orta' | 'Yüksek' | string;
+  count: number;
+}
 
 export interface DiscoverItem {
   symbol: string;
@@ -598,7 +678,63 @@ export interface DiscoverResponse {
   count: number;
   cached: boolean;
   updated_at: string | null;
+  strategies?: DiscoverStrategyCard[];
   items: DiscoverItem[];
+}
+
+export type AlertCondition =
+  | 'PRICE_ABOVE'
+  | 'PRICE_BELOW'
+  | 'TECH_STRONG_BUY'
+  | 'TECH_STRONG_SELL';
+
+export interface PriceAlertItem {
+  id: number;
+  symbol: string;
+  condition: AlertCondition;
+  target_value: number | null;
+  status: 'ACTIVE' | 'TRIGGERED' | 'ACKNOWLEDGED' | string;
+  triggered_at: string | null;
+  triggered_price: number | null;
+  note: string;
+  created_at: string;
+}
+
+export interface AlertsListResponse {
+  alerts: PriceAlertItem[];
+  active_count: number;
+  triggered_count: number;
+}
+
+export interface CreateAlertRequest {
+  symbol: string;
+  condition: AlertCondition;
+  target_value?: number | null;
+  note?: string;
+}
+
+export type CalendarScope = 'all' | 'TR' | 'US';
+
+export interface EconomicCalendarEvent {
+  id: string;
+  date: string;
+  time_tr: string;
+  country: 'TR' | 'US' | string;
+  currency: 'TRY' | 'USD' | string;
+  title_tr: string;
+  importance: number;
+  actual: string | null;
+  forecast: string | null;
+  previous: string | null;
+  status: 'RELEASED' | 'UPCOMING' | string;
+  impact_hint_tr: string;
+}
+
+export interface EconomicCalendarResponse {
+  scope: CalendarScope | string;
+  count: number;
+  updated_at: string | null;
+  events: EconomicCalendarEvent[];
 }
 
 export interface AIAskContextSummary {
