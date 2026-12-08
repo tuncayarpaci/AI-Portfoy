@@ -1,4 +1,4 @@
-export type TabId = 'arena' | 'spot' | 'vault' | 'crypto' | 'backtest';
+export type TabId = 'arena' | 'portfolio' | 'spot' | 'vault' | 'crypto' | 'backtest';
 export type EquityRange = '1d' | '7d' | '30d' | 'all';
 export type PortfolioId = 'USER' | 'AI';
 export type ResetScope = 'BOTH' | 'USER' | 'AI';

@@ -69,4 +69,40 @@ describe('useMarketStream', () => {
     expect(result.current.status).toBe('reconnecting');
     expect(result.current.reconnectCount).toBe(1);
   });
+
+  it('closes WebSocket cleanly when page becomes hidden and reconnects when visible', () => {
+    const { result } = renderHook(() => useMarketStream());
+    const firstWs = MockWebSocket.instances[0];
+    expect(firstWs).toBeDefined();
+
+    const closeSpy = vi.spyOn(firstWs, 'close');
+
+    act(() => {
+      firstWs.onopen?.();
+    });
+    expect(result.current.status).toBe('live');
+
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'hidden',
+    });
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'visible',
+    });
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    expect(MockWebSocket.instances.length).toBe(2);
+    act(() => {
+      MockWebSocket.instances[1].onopen?.();
+    });
+    expect(result.current.status).toBe('live');
+  });
 });

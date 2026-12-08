@@ -27,6 +27,7 @@ export function useMarketStream(): UseMarketStreamResult {
   const fallbackTimerRef = useRef<number | null>(null);
   const attemptRef = useRef(0);
   const unmountedRef = useRef(false);
+  const pausedByVisibilityRef = useRef(false);
 
   const fetchFallback = useCallback(async () => {
     try {
@@ -69,21 +70,32 @@ export function useMarketStream(): UseMarketStreamResult {
       }
     };
 
+    const closeSocketQuietly = () => {
+      if (wsRef.current) {
+        wsRef.current.onopen = null;
+        wsRef.current.onclose = null;
+        wsRef.current.onerror = null;
+        wsRef.current.onmessage = null;
+        wsRef.current.close();
+        wsRef.current = null;
+      }
+    };
+
     const connect = () => {
-      if (unmountedRef.current) return;
+      if (unmountedRef.current || pausedByVisibilityRef.current) return;
       try {
         const ws = new WebSocket(buildWsUrl());
         wsRef.current = ws;
 
         ws.onopen = () => {
-          if (unmountedRef.current) return;
+          if (unmountedRef.current || pausedByVisibilityRef.current) return;
           attemptRef.current = 0;
           setStatus('live');
           stopFallbackPolling();
         };
 
         ws.onmessage = (event) => {
-          if (unmountedRef.current) return;
+          if (unmountedRef.current || pausedByVisibilityRef.current) return;
           try {
             const data = JSON.parse(event.data) as MarketTick;
             if (data && data.type === 'market_tick') {
@@ -101,13 +113,13 @@ export function useMarketStream(): UseMarketStreamResult {
         };
 
         ws.onerror = () => {
-          if (!unmountedRef.current) {
+          if (!unmountedRef.current && !pausedByVisibilityRef.current) {
             setStatus(attemptRef.current >= 3 ? 'offline' : 'reconnecting');
           }
         };
 
         ws.onclose = () => {
-          if (unmountedRef.current) return;
+          if (unmountedRef.current || pausedByVisibilityRef.current) return;
           attemptRef.current += 1;
           setReconnectCount((c) => c + 1);
           setStatus(attemptRef.current >= 3 ? 'offline' : 'reconnecting');
@@ -122,20 +134,37 @@ export function useMarketStream(): UseMarketStreamResult {
       }
     };
 
+    const handleVisibilityChange = () => {
+      if (unmountedRef.current) return;
+      if (document.visibilityState === 'hidden') {
+        pausedByVisibilityRef.current = true;
+        clearTimers();
+        closeSocketQuietly();
+      } else if (document.visibilityState === 'visible' && pausedByVisibilityRef.current) {
+        pausedByVisibilityRef.current = false;
+        attemptRef.current = 0;
+        setStatus('reconnecting');
+        void fetchFallback();
+        connect();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
     // İlk açılışta hızlı gösterim için REST yedeğini çek + WS aç
-    void fetchFallback();
-    connect();
+    if (document.visibilityState !== 'hidden') {
+      pausedByVisibilityRef.current = false;
+      void fetchFallback();
+      connect();
+    } else {
+      pausedByVisibilityRef.current = true;
+    }
 
     return () => {
       unmountedRef.current = true;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       clearTimers();
-      if (wsRef.current) {
-        wsRef.current.onclose = null;
-        wsRef.current.onerror = null;
-        wsRef.current.onmessage = null;
-        wsRef.current.close();
-        wsRef.current = null;
-      }
+      closeSocketQuietly();
     };
   }, [fetchFallback]);
 

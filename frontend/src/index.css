@@ -1934,8 +1934,6 @@ th.num, td.num {
 }
 
 @media (max-width: 680px) {
-  .terminal-container { padding: 10px 12px 28px; }
-  .topbar { padding: 12px; }
   .kpi-grid { grid-template-columns: 1fr; }
   .quant-grid { grid-template-columns: 1fr; }
   .spot-top-grid { grid-template-columns: 1fr; }
@@ -1943,13 +1941,484 @@ th.num, td.num {
   .quick-alloc-bar { grid-template-columns: 1fr; }
   .duel-metrics { grid-template-columns: 1fr 1fr; }
   .kpi-value { font-size: 23px; }
-  .topbar-actions { width: 100%; }
-  .topbar-actions .btn { flex: 1 1 auto; min-height: 44px; }
-  .tabs { width: 100%; }
-  .tab-btn { min-height: 44px; }
   .form-row { grid-template-columns: 1fr; }
-  .field input, .field select { min-height: 44px; }
-  .chip { min-height: 44px; }
   .llm-provider-grid { grid-template-columns: 1fr; }
   .modal-tabs { flex-direction: column; }
+}
+
+/* ==========================================================================
+   MOBILE BOTTOM NAV & QUICK TRADE SHEET (Seçenek A — Koyu Terminal Pro)
+   ========================================================================== */
+.mobile-bottom-nav,
+.mobile-extra-tabs {
+  display: none;
+}
+
+.mobile-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 7, 12, 0.72);
+  z-index: 1050;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.mobile-sheet {
+  width: 100%;
+  max-width: 520px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  background: var(--bg-surface);
+  border-top: 1px solid #2e405e;
+  border-radius: 16px 16px 0 0;
+  padding: 10px 14px calc(18px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -12px 36px rgba(0, 0, 0, 0.55);
+}
+
+.mobile-sheet-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: #334663;
+  margin: 0 auto 12px;
+}
+
+.mobile-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.mobile-sheet-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.mobile-sheet-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.mobile-sheet-close {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface-2);
+  color: var(--text-secondary);
+  font-size: 18px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.mobile-sheet-field {
+  margin-bottom: 12px;
+}
+
+.mobile-sheet-field label {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 5px;
+}
+
+.mobile-sheet-select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-size: 16px;
+}
+
+.mobile-seg-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+
+.mobile-seg-btn {
+  min-height: 44px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.mobile-seg-buy[aria-pressed="true"] {
+  background: #047857;
+  color: #ffffff;
+}
+
+.mobile-seg-sell[aria-pressed="true"] {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.mobile-amount-box {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mobile-amount-input {
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  font-size: 22px;
+  font-weight: 700;
+  outline: none;
+}
+
+.mobile-amount-unit {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.mobile-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.mobile-preset-btn {
+  min-height: 44px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface-2);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.mobile-preset-btn:active {
+  background: var(--bg-elevated);
+  border-color: var(--emerald-border);
+}
+
+.mobile-sheet-error {
+  margin-bottom: 10px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: var(--rose-bg);
+  border: 1px solid var(--rose-border);
+  color: var(--rose-bright);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mobile-order-meta {
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.mobile-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+
+.mobile-meta-row strong {
+  color: var(--text-primary);
+}
+
+.mobile-sheet-submit {
+  width: 100%;
+  min-height: 48px;
+  border: none;
+  border-radius: 8px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.mobile-sheet-submit.buy {
+  background: #047857;
+  color: #ffffff;
+}
+
+.mobile-sheet-submit.sell {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.mobile-sheet-submit:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ==========================================================================
+   iPHONE SAFARI & MOBILE WEB RESPONSIVE (< 768px)
+   ========================================================================== */
+@media (max-width: 767px) {
+  html,
+  body {
+    overflow-x: hidden;
+  }
+
+  .terminal-container {
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 12px calc(82px + env(safe-area-inset-bottom, 0px));
+    overflow-x: hidden;
+  }
+
+  /* Masaüstü sekme çubuğu mobilde gizlenir; 5'li alt çubuk kullanılır */
+  .tab-bar {
+    display: none;
+  }
+
+  /* Portföy dışındaki sekmelerde üst KPI/Dağılım ve alt Dock gizlenerek ekran ferah tutulur */
+  .terminal-container:not([data-active-tab="portfolio"]) .portfolio-overview-strip {
+    display: none;
+  }
+
+  .terminal-container:not([data-active-tab="portfolio"]) .portfolio-dock-section {
+    display: none;
+  }
+
+  /* iPhone 5'li sabit alt sekme çubuğu */
+  .mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 900;
+    background: #0b111c;
+    border-top: 1px solid var(--border);
+    padding: 6px 6px calc(8px + env(safe-area-inset-bottom, 0px));
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 3px;
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+
+  .mobile-nav-btn {
+    min-height: 48px;
+    border: none;
+    background: transparent;
+    color: #8b9bb4;
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    cursor: pointer;
+    position: relative;
+    border-radius: 8px;
+    padding: 4px 2px;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mobile-nav-btn[data-active="true"] {
+    color: var(--emerald-bright);
+    background: rgba(16, 185, 129, 0.08);
+  }
+
+  .mobile-nav-btn[data-active="true"]::before {
+    content: "";
+    position: absolute;
+    top: -6px;
+    left: 20%;
+    right: 20%;
+    height: 2px;
+    background: var(--emerald-bright);
+    border-radius: 2px;
+  }
+
+  .mobile-nav-icon {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+
+  .mobile-nav-btn.mobile-nav-trade-cta {
+    background: #047857;
+    color: #ffffff;
+    border-radius: 8px;
+    margin: 1px 2px;
+  }
+
+  .mobile-extra-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  /* Kompakt 2 satırlı mobil TopBar */
+  .topbar {
+    padding: 10px 12px;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .brand-logo {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: #047857;
+    font-size: 13px;
+  }
+
+  .brand-title {
+    font-size: 16px;
+  }
+
+  .brand-sub,
+  .clock-chip {
+    display: none;
+  }
+
+  .topbar-actions {
+    width: 100%;
+    gap: 6px;
+  }
+
+  .topbar-actions .btn {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  /* iOS Safari input odaklanma otomatik zoom engeli */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  .field input,
+  .field select,
+  .duel-topup-input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  /* Tek sütun kartlar & dokunmatik hedefler */
+  .kpi-grid,
+  .quant-grid,
+  .spot-top-grid,
+  .vault-grid,
+  .bottom-grid,
+  .duel-scoreboard,
+  .duel-main-grid,
+  .duel-positions-grid,
+  .quick-alloc-bar,
+  .bt-controls,
+  .bt-kpis,
+  .form-row,
+  .llm-provider-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .panel-card,
+  .vault-card,
+  .gold-card {
+    padding: 12px;
+  }
+
+  .btn,
+  .mini-btn,
+  .chip,
+  .tab-btn {
+    min-height: 44px;
+  }
+
+  /* Yatay kaydırılabilir filtre çipleri ve tablolar */
+  .filter-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+    padding-bottom: 4px;
+  }
+
+  .filter-chips .chip {
+    flex-shrink: 0;
+  }
+
+  .table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Modallar mobilde alt çekmece (bottom sheet) stilinde */
+  .modal-backdrop {
+    align-items: end;
+    padding: 0;
+  }
+
+  .modal-card,
+  .modal-card-wide {
+    max-width: 100%;
+    max-height: 88dvh;
+    border-radius: 16px 16px 0 0;
+    padding: 16px 14px calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Toast alt sekme çubuğunun üstünde görünür */
+  .toast {
+    left: 12px;
+    right: 12px;
+    bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+    max-width: none;
+  }
+
+  .terminal-footer {
+    margin-top: 14px;
+    font-size: 11px;
+  }
 }

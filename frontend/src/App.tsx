@@ -7,6 +7,8 @@ import { CryptoQuantTab } from './components/CryptoQuantTab';
 import { DuelArenaTab } from './components/DuelArenaTab';
 import { InterestVaultTab } from './components/InterestVaultTab';
 import { KpiStrip } from './components/KpiStrip';
+import { MobileBottomNav } from './components/MobileBottomNav';
+import { MobileQuickTradeSheet } from './components/MobileQuickTradeSheet';
 import { SettingsModal, type SettingsModalTab } from './components/SettingsModal';
 import { SpotMarketTab } from './components/SpotMarketTab';
 import { Toast, type ToastMessage } from './components/Toast';
@@ -17,6 +19,7 @@ import type { EquityRange, TabId } from './types/api';
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabId>('arena');
+  const [quickTradeOpen, setQuickTradeOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsModalTab>('llm');
   const [autoTradeBusy, setAutoTradeBusy] = useState(false);
@@ -119,7 +122,7 @@ export const App: React.FC = () => {
   }, []);
 
   return (
-    <div className="terminal-container">
+    <div className="terminal-container" data-active-tab={activeTab}>
       <TopBar
         streamStatus={streamStatus}
         usdTryRate={usdTryRate}
@@ -131,9 +134,10 @@ export const App: React.FC = () => {
         onOpenSettings={() => openSettingsModal('llm')}
       />
 
-      <KpiStrip summary={liveSummary} liveUsdTry={usdTryRate} loading={loading} />
-
-      <AllocationBar allocation={liveSummary?.allocation ?? []} onJumpTab={setActiveTab} />
+      <div className="portfolio-overview-strip">
+        <KpiStrip summary={liveSummary} liveUsdTry={usdTryRate} loading={loading} />
+        <AllocationBar allocation={liveSummary?.allocation ?? []} onJumpTab={setActiveTab} />
+      </div>
 
       <nav className="tab-bar" aria-label="Uygulama Sekmeleri">
         <div className="tabs" role="tablist">
@@ -243,25 +247,63 @@ export const App: React.FC = () => {
           <BacktestTab onSuccess={handleSuccess} onError={handleError} />
         )}
 
-        <BottomDock
-          portfolioFilter={dockPortfolio}
-          onChangePortfolioFilter={setDockPortfolio}
-          openPositions={openPositions}
-          closedPositions={closedPositions}
-          trades={trades}
-          equityPoints={equityPoints}
-          equityRange={equityRange}
-          initialBalanceUsd={liveSummary?.initial_balance_usd ?? 1000}
-          currentEquityUsd={liveSummary?.equity_usd ?? 1000}
-          onChangeRange={handleRangeChange}
-          onActionSuccess={handleSuccess}
-          onActionError={handleError}
-        />
+        <div className="portfolio-dock-section">
+          <BottomDock
+            portfolioFilter={dockPortfolio}
+            onChangePortfolioFilter={setDockPortfolio}
+            openPositions={openPositions}
+            closedPositions={closedPositions}
+            trades={trades}
+            equityPoints={equityPoints}
+            equityRange={equityRange}
+            initialBalanceUsd={liveSummary?.initial_balance_usd ?? 1000}
+            currentEquityUsd={liveSummary?.equity_usd ?? 1000}
+            onChangeRange={handleRangeChange}
+            onActionSuccess={handleSuccess}
+            onActionError={handleError}
+          />
+
+          <div className="mobile-extra-tabs" aria-label="Diğer Araçlar">
+            <button
+              type="button"
+              className="btn"
+              aria-pressed={activeTab === 'crypto'}
+              onClick={() => setActiveTab('crypto')}
+            >
+              ⚡ 15dk Opsiyon
+            </button>
+            <button
+              type="button"
+              className="btn"
+              aria-pressed={activeTab === 'backtest'}
+              onClick={() => setActiveTab('backtest')}
+            >
+              🧪 Backtest
+            </button>
+          </div>
+        </div>
       </main>
 
       <footer className="terminal-footer">
         Yalnızca sanal portföy simülasyonudur; gerçek para kullanılmaz, yatırım tavsiyesi değildir.
       </footer>
+
+      <MobileBottomNav
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        onOpenQuickTrade={() => setQuickTradeOpen(true)}
+      />
+
+      <MobileQuickTradeSheet
+        open={quickTradeOpen}
+        tick={tick}
+        openPositions={userOpenPositions}
+        cashUsd={cashUsd}
+        spotFeePct={spotFeePct}
+        onClose={() => setQuickTradeOpen(false)}
+        onSuccess={handleSuccess}
+        onError={handleError}
+      />
 
       <SettingsModal
         open={settingsOpen}
