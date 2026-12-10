@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TEFAS Fon Tarama — Tasarım Şablonları Karşılaştırması | AI-Portfoy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #080d14;
+      --bg-surface: #0f1622;
+      --bg-surface-2: #141e2e;
+      --border: #223047;
+      --border-subtle: #192436;
+      --text-primary: #f1f5f9;
+      --text-secondary: #a8b8ce;
+      --text-muted: #94a3b8;
+      --emerald-bright: #34d399;
+      --emerald-bg: rgba(16, 185, 129, 0.14);
+      --emerald-border: rgba(16, 185, 129, 0.45);
+      --teal-bright: #5eead4;
+      --teal-bg: rgba(20, 184, 166, 0.16);
+      --teal-border: rgba(20, 184, 166, 0.42);
+      --ai-purple-bright: #c4b5fd;
+      --ai-purple-bg: rgba(139, 92, 246, 0.15);
+      --ai-purple-border: rgba(139, 92, 246, 0.45);
+      --sky: #38bdf8;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 28px 20px 48px;
+      background: var(--bg-canvas); color: var(--text-primary);
+      font-family: var(--font-sans); line-height: 1.5;
+      background-image:
+        radial-gradient(ellipse 80% 45% at 20% 0%, rgba(16, 185, 129, 0.08), transparent 60%),
+        radial-gradient(ellipse 60% 40% at 85% 0%, rgba(99, 102, 241, 0.08), transparent 60%);
+    }
+    .wrap { max-width: 1200px; margin: 0 auto; }
+    header { margin-bottom: 24px; }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      background: var(--teal-bg); border: 1px solid var(--teal-border); color: var(--teal-bright);
+      margin-bottom: 10px;
+    }
+    h1 { margin: 0 0 8px; font-size: 26px; letter-spacing: -0.02em; }
+    .lead { margin: 0; color: var(--text-secondary); max-width: 780px; font-size: 14.5px; }
+    .decisions {
+      display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px;
+    }
+    .dec-chip {
+      font-size: 12px; padding: 4px 10px; border-radius: 8px;
+      background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-secondary);
+    }
+    .grid {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px; margin-bottom: 24px;
+    }
+    .card {
+      background: var(--bg-surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+    }
+    .card.recommended {
+      border-color: var(--teal-border);
+      background: linear-gradient(180deg, rgba(20, 184, 166, 0.08), var(--bg-surface) 45%);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+    .card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .badge {
+      padding: 3px 9px; border-radius: 6px; font-size: 11.5px; font-weight: 700;
+    }
+    .b-a { background: var(--emerald-bg); color: var(--emerald-bright); border: 1px solid var(--emerald-border); }
+    .b-b { background: var(--teal-bg); color: var(--teal-bright); border: 1px solid var(--teal-border); }
+    .b-c { background: var(--ai-purple-bg); color: var(--ai-purple-bright); border: 1px solid var(--ai-purple-border); }
+    .rec-tag {
+      font-size: 11px; font-weight: 700; color: var(--teal-bright);
+      background: var(--teal-bg); padding: 2px 8px; border-radius: 999px;
+    }
+    .card h2 { margin: 0 0 6px; font-size: 17px; }
+    .card p { margin: 0 0 10px; font-size: 13px; color: var(--text-secondary); }
+    .card ul { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--text-secondary); display: grid; gap: 5px; }
+    .open-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      width: 100%; min-height: 42px; border-radius: 9px; text-decoration: none;
+      font-size: 13.5px; font-weight: 700;
+      background: var(--bg-surface-2); border: 1px solid var(--border); color: var(--text-primary);
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .open-btn:hover { background: #1a2638; border-color: var(--sky); }
+    .card.recommended .open-btn {
+      background: var(--teal-bg); border-color: var(--teal-border); color: var(--teal-bright);
+    }
+
+    .comp-box {
+      background: var(--bg-surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 16px; overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 680px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border-subtle); text-align: left; }
+    th { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); background: var(--bg-surface-2); }
+    tbody tr:last-child td { border-bottom: none; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="eyebrow">AI-Portfoy · UI/UX Tasarım Önerileri</div>
+      <h1>📊 TEFAS Fon Tarama (Tüm Fonlar) — 3 Tasarım Yaklaşımı</h1>
+      <p class="lead">
+        <code>🌐 Piyasalar</code> sekmesi altında yer alacak <strong>TEFAS Fon Tarama</strong> alt-sekmesi için AI-Portfoy'un mevcut koyu finans terminali tasarım diline uyumlu, etkileşimli 3 şablon. Her şablonun üst çubuğunda <strong>Masaüstü (1440px) / Mobil (390px)</strong> geçişi ve <strong>Normal / Yükleniyor / Boş / Gecikmeli</strong> durum anahtarları bulunur.
+      </p>
+      <div class="decisions">
+        <span class="dec-chip">Alt-sekme: İzleme Listem | TEFAS Fon Tarama</span>
+        <span class="dec-chip">Varsayılan: 1.427 TEFAS fonu (YAT/EMK/BYF)</span>
+        <span class="dec-chip">Toggle: TEFAS Dışı (+1.053)</span>
+        <span class="dec-chip">Al/Sat: YAT &amp; BYF aktif · EMK salt inceleme</span>
+        <span class="dec-chip">Getiriler: 1A, 3A, 6A, YBB, 1Y, 3Y, 5Y + Risk (1–7)</span>
+      </div>
+    </header>
+
+    <section class="grid" aria-label="Tasarım seçenekleri">
+      <article class="card">
+        <div>
+          <div class="card-top">
+            <span class="badge b-a">Seçenek A</span>
+          </div>
+          <h2>Kompakt Terminal Tablosu</h2>
+          <p>Bloomberg / profesyonel terminal yoğunluğu. Tek satır filtre çubuğu ve tüm 7 dönem getirisi yan yana.</p>
+          <ul>
+            <li>Sol fon kodu/adı sütunu <code>sticky</code> sabit; tüm dönemler yatay kaydırılabilir.</li>
+            <li>Tek ekranda en fazla fon satırı ve en hızlı çoklu-dönem taraması.</li>
+            <li>Mobilde sabit sol sütun + yatay kaydırma ipucu korunur.</li>
+          </ul>
+        </div>
+        <a class="open-btn" href="a-terminal-tablo.html">Seçenek A'yı Aç →</a>
+      </article>
+
+      <article class="card recommended">
+        <div>
+          <div class="card-top">
+            <span class="badge b-b">Seçenek B</span>
+            <span class="rec-tag">★ Önerilen</span>
+          </div>
+          <h2>Kategorik Özet + Akıllı Tablo</h2>
+          <p>Üstte tıklanabilir kategori liderleri şeridi + masaüstünde ferah tablo, mobilde 2 sütunlu kompakt fon kartları.</p>
+          <ul>
+            <li>Üstteki 4 kategori kartı (Hisse, Altın, Para Piyasası, Teknoloji) tek tıkla filtreler.</li>
+            <li>Masaüstünde <code>SpotMarketTab</code> ile birebir uyumlu, okunaklı tablo ve görsel risk çubuğu.</li>
+            <li>Mobilde yatay kaydırma zahmeti olmadan 2 sütunlu kartlarda net okuma ve tek el aksiyonu.</li>
+          </ul>
+        </div>
+        <a class="open-btn" href="b-kategorik-ozet.html">Seçenek B'yi Aç →</a>
+      </article>
+
+      <article class="card">
+        <div>
+          <div class="card-top">
+            <span class="badge b-c">Seçenek C</span>
+          </div>
+          <h2>Dönem Odaklı Karşılaştırma</h2>
+          <p>Modern fintech tarayıcı. Seçili ana dönemi (1A..5Y) performans çubuğuyla vurgular, diğer dönemleri yan matriste sunar.</p>
+          <ul>
+            <li>Üstte <code>1A | 3A | 6A | YBB | 1Y | 3Y | 5Y</code> ana dönem seçicisi.</li>
+            <li>Orantılı performans çubukları sayesinde kazanan/kaybeden ayrımı anında görülür.</li>
+            <li>Mobilde tek sütunlu geniş performans kartlarına doğal dönüşüm.</li>
+          </ul>
+        </div>
+        <a class="open-btn" href="c-donem-karsilastirma.html">Seçenek C'yi Aç →</a>
+      </article>
+    </section>
+
+    <section class="comp-box" aria-label="Karşılaştırma özeti">
+      <table>
+        <thead>
+          <tr>
+            <th>Ölçüt</th>
+            <th>A · Terminal Tablosu</th>
+            <th>B · Kategorik Özet (Önerilen)</th>
+            <th>C · Dönem Odaklı</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Bilgi Yoğunluğu</strong></td>
+            <td>Çok yüksek (tek ekranda ~12–15 satır)</td>
+            <td>Dengeli (kategori özeti + okunaklı tablo)</td>
+            <td>Orta (görsel bar + yan dönem matrisi)</td>
+          </tr>
+          <tr>
+            <td><strong>Keşif Hızı</strong></td>
+            <td>Kod/filtre bilen kullanıcı için çok hızlı</td>
+            <td>Kategori liderleriyle 1 tıkla keşif</td>
+            <td>Belirli vade (örn. 3A/1Y) kıyaslamasında en net</td>
+          </tr>
+          <tr>
+            <td><strong>Mobil Deneyim (390px)</strong></td>
+            <td>Sabit ilk sütun + yatay tablo kaydırma</td>
+            <td>2 sütunlu kompakt fon kartları (kaydırmasız)</td>
+            <td>Tek sütunlu performans çubuklu kartlar</td>
+          </tr>
+          <tr>
+            <td><strong>Mevcut AI-Portfoy Uyumu</strong></td>
+            <td>Yüksek (Quant terminal ruhu)</td>
+            <td>Çok yüksek (SpotMarketTab + movers-strip dili)</td>
+            <td>Orta-yüksek (yeni kart/bar bileşeni gerekir)</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </div>
+</body>
+</html>

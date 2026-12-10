@@ -53,6 +53,9 @@ import type {
   SpotWatchlistResponse,
   TechnicalSummaryResponse,
   TechnicalTimeframe,
+  TefasRefreshResponse,
+  TefasScreenerQuery,
+  TefasScreenerResponse,
   TradeItem,
   UserStatus,
 } from '../types/api';
@@ -263,6 +266,31 @@ export const apiClient = {
   getEconomicCalendar: (scope: CalendarScope = 'all') =>
     request<EconomicCalendarResponse>(`/api/market/calendar?scope=${encodeURIComponent(scope)}`),
 
+  getTefasScreener: (params: TefasScreenerQuery = {}) => {
+    const qs = new URLSearchParams();
+    if (params.q && params.q.trim()) qs.set('q', params.q.trim());
+    if (params.fund_type) qs.set('fund_type', params.fund_type);
+    if (params.category && params.category.trim()) qs.set('category', params.category.trim());
+    if (params.include_non_tefas !== undefined) {
+      qs.set('include_non_tefas', params.include_non_tefas ? 'true' : 'false');
+    }
+    if (typeof params.min_risk === 'number') qs.set('min_risk', String(params.min_risk));
+    if (typeof params.max_risk === 'number') qs.set('max_risk', String(params.max_risk));
+    if (params.sort_by) qs.set('sort_by', params.sort_by);
+    if (params.sort_dir) qs.set('sort_dir', params.sort_dir);
+    if (typeof params.page === 'number') qs.set('page', String(params.page));
+    if (typeof params.page_size === 'number') qs.set('page_size', String(params.page_size));
+    const queryStr = qs.toString();
+    return request<TefasScreenerResponse>(
+      queryStr ? `/api/market/tefas/screener?${queryStr}` : '/api/market/tefas/screener',
+    );
+  },
+
+  refreshTefasCatalog: () =>
+    request<TefasRefreshResponse>('/api/market/tefas/screener/refresh', {
+      method: 'POST',
+    }),
+
   getAlerts: () => request<AlertsListResponse>('/api/alerts'),
 
   createAlert: (payload: CreateAlertRequest) =>
@@ -350,7 +378,7 @@ export const apiClient = {
 
   getSpotWatchlist: () => request<SpotWatchlistResponse>('/api/spot/watchlist'),
 
-  addWatchlistSymbol: (symbol: string, marketHint: MarketHint = 'AUTO') =>
+  addWatchlistSymbol: (symbol: string, marketHint: MarketHint = 'AUTO', displayName?: string) =>
     request<{
       symbol: string;
       market: string;
@@ -359,7 +387,11 @@ export const apiClient = {
       price_local: number;
     }>('/api/spot/watchlist', {
       method: 'POST',
-      body: JSON.stringify({ symbol, market_hint: marketHint }),
+      body: JSON.stringify({
+        symbol,
+        market_hint: marketHint,
+        ...(displayName && displayName.trim() ? { display_name: displayName.trim().slice(0, 160) } : {}),
+      }),
     }),
 
   removeWatchlistSymbol: (symbol: string) =>

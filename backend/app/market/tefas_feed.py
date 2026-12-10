@@ -28,6 +28,7 @@ TEFAS_API_URL = "https://www.tefas.gov.tr/api/funds/fonGnlBlgSiraliGetir"
 TEFAS_ALLOCATION_URL = "https://www.tefas.gov.tr/api/funds/dagilimSiraliGetirT"
 TEFAS_CODE_RE = re.compile(r"^[A-Z0-9]{2,5}$")
 TEFAS_CACHE_TTL_SEC = 900.0  # 15 minutes
+TEFAS_MAX_HISTORY_SPAN_DAYS = 28  # TEFAS fonGnlBlgSiraliGetir rejects spans > 1 month
 
 TEFAS_ALLOCATION_LABELS: dict[str, str] = {
     "hs": "Hisse Senedi",
@@ -306,12 +307,31 @@ class TefasFeedClient:
             fetched_at_iso=utc_now_iso(),
         )
 
+    async def _resolve_fund_type(self, symbol: str, fund_type: str | None = None) -> str:
+        if fund_type:
+            ft = fund_type.upper().strip()
+            if ft in ("YAT", "EMK", "BYF"):
+                return ft
+        try:
+            row = await self.db.fetchone(
+                "SELECT fund_type FROM tefas_fund_catalog WHERE symbol = ?",
+                (symbol.upper().strip(),),
+            )
+            if row and row.get("fund_type"):
+                ft = str(row["fund_type"]).upper().strip()
+                if ft in ("YAT", "EMK", "BYF"):
+                    return ft
+        except Exception as exc:
+            logger.debug("TEFAS fund_type lookup skipped for %s: %s", symbol, exc)
+        return "YAT"
+
     async def fetch_fund(
         self,
         symbol: str,
         display_name: str | None = None,
         force: bool = False,
         persist_to_db: bool = True,
+        fund_type: str | None = None,
     ) -> TefasQuote | None:
         sym = symbol.upper().strip()
         if not is_valid_tefas_code(sym):
@@ -321,11 +341,12 @@ class TefasFeedClient:
         if cached is not None and not force and self._is_fresh(cached):
             return cached
 
+        resolved_type = await self._resolve_fund_type(sym, fund_type)
         now_utc = datetime.now(timezone.utc)
         d1 = now_utc - timedelta(days=10)
         d2 = now_utc
         payload: dict[str, Any] = {
-            "fonTipi": "YAT",
+            "fonTipi": resolved_type,
             "fonKodu": sym,
             "aramaMetni": None,
             "fonTurKod": None,
@@ -360,12 +381,17 @@ class TefasFeedClient:
 
         return await self._fallback_quote(sym, display_name)
 
-    async def fetch_fund_detail(self, symbol: str) -> dict[str, Any] | None:
-        """Fetch TEFAS 1M/3M/1Y returns and portfolio asset allocation (best-effort, SSL verified)."""
+    async def fetch_fund_detail(
+        self,
+        symbol: str,
+        fund_type: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Fetch TEFAS 1M/3M/1Y returns (preferring catalog) and portfolio asset allocation."""
         sym = symbol.upper().strip()
         if not is_valid_tefas_code(sym):
             return None
 
+        resolved_type = await self._resolve_fund_type(sym, fund_type)
         now_utc = datetime.now(timezone.utc)
         headers = {
             "Origin": "https://www.tefas.gov.tr",
@@ -375,28 +401,13 @@ class TefasFeedClient:
         }
 
         alloc_payload: dict[str, Any] = {
-            "fonTipi": "YAT",
+            "fonTipi": resolved_type,
             "fonKodu": sym,
             "basTarih": (now_utc - timedelta(days=14)).strftime("%Y%m%d"),
             "bitTarih": now_utc.strftime("%Y%m%d"),
             "basSira": 1,
             "bitSira": 10,
             "dil": "TR",
-        }
-        hist_payload: dict[str, Any] = {
-            "fonTipi": "YAT",
-            "fonKodu": sym,
-            "aramaMetni": None,
-            "fonTurKod": None,
-            "fonGrubu": None,
-            "sfonTurKod": None,
-            "basTarih": (now_utc - timedelta(days=375)).strftime("%Y%m%d"),
-            "bitTarih": now_utc.strftime("%Y%m%d"),
-            "basSira": 1,
-            "bitSira": 400,
-            "fonTurAciklama": None,
-            "dil": "TR",
-            "kurucuKod": None,
         }
 
         allocation: list[dict[str, Any]] = []
@@ -407,6 +418,21 @@ class TefasFeedClient:
         }
         got_any = False
 
+        # Prefer period returns already synced in tefas_fund_catalog (avoids TEFAS 1-month API limit)
+        try:
+            cat_row = await self.db.fetchone(
+                "SELECT return_1m_pct, return_3m_pct, return_1y_pct FROM tefas_fund_catalog WHERE symbol = ?",
+                (sym,),
+            )
+            if cat_row:
+                for key in ("return_1m_pct", "return_3m_pct", "return_1y_pct"):
+                    raw_val = cat_row.get(key)
+                    if raw_val is not None:
+                        returns[key] = float(raw_val)
+                        got_any = True
+        except Exception as exc:
+            logger.debug("TEFAS catalog returns lookup skipped for %s: %s", sym, exc)
+
         try:
             status, data = await self._http_post_json(TEFAS_ALLOCATION_URL, alloc_payload, headers)
             if status == 200 and data:
@@ -416,14 +442,31 @@ class TefasFeedClient:
         except Exception as exc:
             logger.debug("TEFAS allocation fetch failed for %s: %s", sym, exc)
 
-        try:
-            status, data = await self._http_post_json(TEFAS_API_URL, hist_payload, headers)
-            if status == 200 and data:
-                returns = parse_tefas_period_returns(sym, data)
-                if any(v is not None for v in returns.values()):
-                    got_any = True
-        except Exception as exc:
-            logger.debug("TEFAS period returns fetch failed for %s: %s", sym, exc)
+        # Fallback only when catalog has no period returns: keep span <= 28 days (TEFAS 1-month cap)
+        if not any(v is not None for v in returns.values()):
+            hist_payload: dict[str, Any] = {
+                "fonTipi": resolved_type,
+                "fonKodu": sym,
+                "aramaMetni": None,
+                "fonTurKod": None,
+                "fonGrubu": None,
+                "sfonTurKod": None,
+                "basTarih": (now_utc - timedelta(days=TEFAS_MAX_HISTORY_SPAN_DAYS)).strftime("%Y%m%d"),
+                "bitTarih": now_utc.strftime("%Y%m%d"),
+                "basSira": 1,
+                "bitSira": 40,
+                "fonTurAciklama": None,
+                "dil": "TR",
+                "kurucuKod": None,
+            }
+            try:
+                status, data = await self._http_post_json(TEFAS_API_URL, hist_payload, headers)
+                if status == 200 and data:
+                    returns = parse_tefas_period_returns(sym, data)
+                    if any(v is not None for v in returns.values()):
+                        got_any = True
+            except Exception as exc:
+                logger.debug("TEFAS period returns fetch failed for %s: %s", sym, exc)
 
         if not got_any:
             return None
@@ -480,15 +523,48 @@ class TefasFeedClient:
             )
             self._cache[sym] = quote
             return quote
+
+        try:
+            cat_row = await self.db.fetchone(
+                "SELECT title, price_try, prev_price_try, daily_change_pct, updated_at FROM tefas_fund_catalog WHERE symbol = ?",
+                (sym,),
+            )
+            if cat_row and cat_row.get("price_try") and float(cat_row["price_try"]) > 0:
+                price = float(cat_row["price_try"])
+                prev = float(cat_row.get("prev_price_try") or price)
+                if cat_row.get("daily_change_pct") is not None:
+                    chg = float(cat_row["daily_change_pct"])
+                else:
+                    chg = ((price - prev) / prev) * 100.0 if prev > 0 else 0.0
+                quote = TefasQuote(
+                    symbol=sym,
+                    display_name=display_name or str(cat_row.get("title") or sym),
+                    price_local=round(price, 6),
+                    prev_close=round(prev, 6),
+                    change_pct=round(chg, 2),
+                    sparkline=[round(prev, 6), round(price, 6)] if prev != price else [round(price, 6)],
+                    is_stale=True,
+                    fetched_at_mono=0.0,
+                    fetched_at_iso=cat_row.get("updated_at"),
+                )
+                self._cache[sym] = quote
+                return quote
+        except Exception as exc:
+            logger.debug("TEFAS catalog fallback lookup skipped for %s: %s", sym, exc)
         return None
 
-    async def get_quote(self, symbol: str, allow_network: bool = True) -> TefasQuote | None:
+    async def get_quote(
+        self,
+        symbol: str,
+        allow_network: bool = True,
+        fund_type: str | None = None,
+    ) -> TefasQuote | None:
         sym = symbol.upper().strip()
         cached = self._cache.get(sym)
         if cached is not None and (not allow_network or self._is_fresh(cached)):
             return cached
         if allow_network and self.settings.enable_live_feeds:
-            return await self.fetch_fund(sym)
+            return await self.fetch_fund(sym, fund_type=fund_type)
         return await self._fallback_quote(sym)
 
     async def refresh_tefas_once(self) -> None:

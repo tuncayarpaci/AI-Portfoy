@@ -58,6 +58,12 @@ class Settings(BaseSettings):
     fundamentals_macro_ttl_sec: int = 43200  # 12 saat (TCMB TUFE & tahvil)
     fundamentals_timeout_sec: float = 8.0
 
+    # --- TEFAS Fon Katalogu & Tarama ---
+    tefas_catalog_enabled: bool = True
+    tefas_catalog_ttl_sec: int = 7200        # 2 saat
+    tefas_catalog_request_delay_sec: float = 2.0
+    tefas_catalog_refresh_cooldown_sec: int = 60
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

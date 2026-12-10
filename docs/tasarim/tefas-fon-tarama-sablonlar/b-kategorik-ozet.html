@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Seçenek B — Kategorik Özet + Akıllı Tablo | TEFAS Fon Tarama (AI-Portfoy)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #080d14;
+      --bg-surface: #0f1622;
+      --bg-surface-2: #141e2e;
+      --bg-elevated: #1a2638;
+      --border: #223047;
+      --border-subtle: #192436;
+      --text-primary: #f1f5f9;
+      --text-secondary: #a8b8ce;
+      --text-muted: #94a3b8;
+
+      --emerald: #10b981;
+      --emerald-bright: #34d399;
+      --emerald-bg: rgba(16, 185, 129, 0.14);
+      --emerald-border: rgba(16, 185, 129, 0.45);
+
+      --rose: #ef4444;
+      --rose-bright: #f87171;
+      --rose-bg: rgba(239, 68, 68, 0.14);
+      --rose-border: rgba(239, 68, 68, 0.42);
+
+      --amber: #f59e0b;
+      --amber-bright: #fbbf24;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --amber-border: rgba(245, 158, 11, 0.4);
+
+      --indigo: #6366f1;
+      --indigo-bg: rgba(99, 102, 241, 0.16);
+
+      --sky: #38bdf8;
+      --sky-bg: rgba(56, 189, 248, 0.14);
+
+      --teal-bg: rgba(20, 184, 166, 0.16);
+      --teal-bright: #5eead4;
+      --teal-border: rgba(20, 184, 166, 0.42);
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 14px;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg-canvas); color: var(--text-primary);
+      font-family: var(--font-sans); font-size: 14px; line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      background-image:
+        radial-gradient(ellipse 80% 45% at 20% 0%, rgba(16, 185, 129, 0.08), transparent 60%),
+        radial-gradient(ellipse 60% 40% at 85% 0%, rgba(99, 102, 241, 0.08), transparent 60%);
+      min-height: 100vh;
+    }
+    :focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+    .mono, .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .pos { color: var(--emerald-bright); }
+    .neg { color: var(--rose-bright); }
+    .muted { color: var(--text-muted); }
+
+    /* PREVIEW TOOLBAR */
+    .preview-bar {
+      background: #0b111c; border-bottom: 1px solid var(--border);
+      padding: 8px 16px; display: flex; align-items: center;
+      justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 12px;
+    }
+    .preview-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .preview-badge {
+      padding: 3px 9px; border-radius: 6px;
+      background: var(--teal-bg); border: 1px solid var(--teal-border);
+      color: var(--teal-bright); font-weight: 700;
+    }
+    .preview-btn {
+      min-height: 30px; padding: 0 10px; border-radius: 6px;
+      border: 1px solid var(--border); background: var(--bg-surface-2);
+      color: var(--text-secondary); font-family: var(--font-sans);
+      font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .preview-btn:hover { color: var(--text-primary); background: var(--bg-elevated); }
+    .preview-btn.active { background: var(--sky-bg); border-color: rgba(56, 189, 248, 0.5); color: #7dd3fc; }
+
+    /* VIEWPORT SHELL */
+    .stage-wrap { padding: 16px 20px 40px; }
+    .app-shell { max-width: 1440px; margin: 0 auto; }
+    body.mobile-preview .stage-wrap { display: flex; justify-content: center; padding: 20px 12px 40px; }
+    body.mobile-preview .app-shell {
+      width: 390px; max-width: 390px; background: var(--bg-canvas);
+      border: 2px solid var(--border); border-radius: 26px;
+      padding: 12px 10px 76px; position: relative;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.65); overflow: hidden;
+    }
+
+    /* TOPBAR & TABS */
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 10px 14px; background: rgba(15, 22, 34, 0.92);
+      border: 1px solid var(--border); border-radius: var(--radius-lg);
+      margin-bottom: 12px; flex-wrap: wrap;
+    }
+    .brand-group { display: flex; align-items: center; gap: 10px; }
+    .brand-logo {
+      width: 36px; height: 36px; border-radius: 9px;
+      background: linear-gradient(135deg, #10b981, #8b5cf6);
+      display: grid; place-items: center;
+      font-family: var(--font-mono); font-weight: 700; font-size: 14px; color: #fff;
+    }
+    .brand-title { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.2; }
+    .brand-sub { margin: 2px 0 0; font-size: 12px; color: var(--text-secondary); }
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .clock-chip {
+      padding: 6px 10px; border-radius: var(--radius-sm);
+      background: var(--bg-surface-2); border: 1px solid var(--border);
+      font-family: var(--font-mono); font-size: 12px; color: #cbd5e1;
+    }
+
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+      white-space: nowrap; border: 1px solid transparent;
+    }
+    .pill-live { background: var(--emerald-bg); color: var(--emerald-bright); border-color: var(--emerald-border); }
+    .pill-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--emerald-bright); }
+    .pill-teal { background: var(--teal-bg); color: var(--teal-bright); border-color: var(--teal-border); }
+    .pill-amber { background: var(--amber-bg); color: var(--amber-bright); border-color: var(--amber-border); }
+    .pill-indigo { background: var(--indigo-bg); color: #c7d2fe; border-color: rgba(99, 102, 241, 0.4); }
+    .pill-sky { background: var(--sky-bg); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.35); }
+    .pill-neutral { background: rgba(148, 163, 184, 0.12); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.25); }
+
+    .tab-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .tabs {
+      display: inline-flex; background: var(--bg-surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 4px; gap: 4px; overflow-x: auto; max-width: 100%;
+    }
+    .tab-btn {
+      min-height: 36px; padding: 0 12px; border-radius: 7px;
+      border: 1px solid transparent; background: transparent; color: var(--text-secondary);
+      font-family: var(--font-sans); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+    .tab-btn[aria-selected="true"] { background: var(--emerald-bg); color: var(--emerald-bright); border-color: var(--emerald-border); }
+
+    .subtab-row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; margin-bottom: 12px; flex-wrap: wrap;
+    }
+    .subtabs {
+      display: inline-flex; gap: 6px; background: var(--bg-surface);
+      border: 1px solid var(--border); padding: 4px; border-radius: 10px;
+    }
+    .subtab-btn {
+      min-height: 36px; padding: 0 14px; border-radius: 7px;
+      border: 1px solid transparent; background: transparent; color: var(--text-secondary);
+      font-family: var(--font-sans); font-size: 13px; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 7px;
+    }
+    .subtab-btn[aria-selected="true"] { background: var(--teal-bg); color: var(--teal-bright); border-color: var(--teal-border); }
+    .subtab-count { font-family: var(--font-mono); font-size: 11px; padding: 1px 6px; border-radius: 999px; background: rgba(148, 163, 184, 0.16); }
+
+    /* OPTION B: CATEGORY SPOTLIGHT STRIP (Interactive Filter Cards) */
+    .cat-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .cat-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      text-align: left;
+      cursor: pointer;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      transition: border-color 0.15s, background 0.15s, transform 0.1s;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .cat-card:hover { background: var(--bg-surface-2); border-color: rgba(56, 189, 248, 0.45); }
+    .cat-card[aria-pressed="true"] {
+      background: linear-gradient(135deg, rgba(20, 184, 166, 0.14), var(--bg-surface) 65%);
+      border-color: var(--teal-border);
+      box-shadow: 0 0 0 1px rgba(20, 184, 166, 0.35);
+    }
+    .cat-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .cat-card-title { font-size: 12.5px; font-weight: 700; color: var(--text-primary); }
+    .cat-card-cnt { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
+    .cat-card-leader {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 6px;
+      padding-top: 4px; border-top: 1px solid var(--border-subtle);
+    }
+    .cat-leader-code { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); }
+    .cat-leader-ret { font-family: var(--font-mono); font-size: 14px; font-weight: 700; color: var(--emerald-bright); }
+
+    /* PANEL CARD & FILTER BAR */
+    .panel-card {
+      background: var(--bg-surface); border: 1px solid var(--border);
+      border-radius: var(--radius-lg); padding: 14px;
+    }
+    .filter-top {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; flex-wrap: wrap; margin-bottom: 10px;
+    }
+    .search-box { position: relative; flex: 1 1 260px; max-width: 420px; }
+    .search-box input {
+      width: 100%; min-height: 38px; padding: 0 12px 0 34px;
+      border-radius: 9px; border: 1px solid var(--border);
+      background: var(--bg-canvas); color: var(--text-primary);
+      font-family: var(--font-sans); font-size: 13px;
+    }
+    .search-icon { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 13px; }
+
+    .filter-row-2 {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; flex-wrap: wrap; padding-bottom: 12px; margin-bottom: 12px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .chips-scroll { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .chip {
+      min-height: 34px; padding: 0 12px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--bg-surface-2);
+      color: var(--text-secondary); font-family: var(--font-sans);
+      font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+    .chip:hover { color: var(--text-primary); }
+    .chip[aria-pressed="true"] {
+      background: var(--sky-bg); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.45);
+    }
+    .right-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .term-select {
+      min-height: 34px; padding: 0 10px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--bg-canvas);
+      color: var(--text-primary); font-family: var(--font-sans); font-size: 12px;
+    }
+    .toggle-label {
+      display: inline-flex; align-items: center; gap: 7px;
+      min-height: 34px; padding: 0 11px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--bg-surface-2);
+      color: var(--text-secondary); font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .toggle-label input { accent-color: var(--amber-bright); margin: 0; }
+    .toggle-label.checked { background: var(--amber-bg); border-color: var(--amber-border); color: var(--amber-bright); }
+
+    /* ACTIVE FILTER SUMMARY */
+    .active-filters {
+      display: none; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 10px; border-radius: 8px; background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.25); margin-bottom: 10px; font-size: 12px;
+    }
+
+    /* DESKTOP READABLE SMART TABLE */
+    .desktop-table-wrap {
+      overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
+    }
+    table.smart-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 1060px; }
+    .smart-table th {
+      text-align: left; padding: 10px 10px; font-size: 11px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary);
+      background: var(--bg-surface-2); border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    .smart-table th.num, .smart-table td.num { text-align: right; }
+    .smart-table th.sortable { cursor: pointer; user-select: none; }
+    .smart-table th.sorted { color: #7dd3fc; background: rgba(56, 189, 248, 0.1); }
+    .smart-table td {
+      padding: 11px 10px; border-bottom: 1px solid var(--border-subtle);
+      vertical-align: middle; white-space: nowrap;
+    }
+    .smart-table tbody tr:hover { background: rgba(255, 255, 255, 0.028); }
+    .smart-table tbody tr:last-child td { border-bottom: none; }
+
+    .fund-title-block { display: flex; flex-direction: column; gap: 2px; max-width: 260px; }
+    .fund-top-line { display: flex; align-items: center; gap: 6px; }
+    .fund-sub-line { font-size: 11.5px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; }
+
+    /* RISK MINI METER */
+    .risk-meter { display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-mono); font-size: 11.5px; }
+    .risk-bars { display: inline-flex; gap: 2px; }
+    .risk-bars span { width: 3px; height: 11px; border-radius: 1px; background: var(--bg-elevated); }
+    .risk-bars span.on-low { background: var(--emerald-bright); }
+    .risk-bars span.on-mid { background: var(--amber-bright); }
+    .risk-bars span.on-high { background: var(--rose-bright); }
+
+    /* ACTION BUTTONS */
+    .act-row { display: inline-flex; align-items: center; gap: 5px; }
+    .mini-btn {
+      min-height: 30px; min-width: 30px; padding: 0 9px; border-radius: 7px;
+      font-family: var(--font-sans); font-size: 12px; font-weight: 700;
+      cursor: pointer; border: 1px solid transparent;
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    }
+    .mini-btn-detail { background: var(--bg-surface-2); color: var(--text-secondary); border-color: var(--border); }
+    .mini-btn-watch { background: var(--bg-surface-2); color: #cbd5e1; border-color: var(--border); }
+    .mini-btn-watch.watched { background: var(--teal-bg); color: var(--teal-bright); border-color: var(--teal-border); }
+    .mini-btn-buy { background: var(--emerald-bg); color: var(--emerald-bright); border-color: var(--emerald-border); }
+    .mini-btn-readonly {
+      background: rgba(148, 163, 184, 0.08); color: var(--text-muted);
+      border: 1px dashed var(--border); cursor: not-allowed; font-size: 11px; font-weight: 600;
+    }
+
+    /* MOBILE 2-COLUMN COMPACT FUND CARDS (Signature of Option B) */
+    .mobile-cards-wrap { display: none; }
+    .mob-sort-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 6px; margin-bottom: 10px;
+    }
+    .mob-cards-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .fund-card {
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 7px;
+    }
+    .fc-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+    .fc-code { font-family: var(--font-mono); font-size: 14px; font-weight: 700; }
+    .fc-name {
+      font-size: 11px; color: var(--text-secondary);
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 30px; line-height: 1.35;
+    }
+    .fc-hero-ret {
+      background: rgba(8, 13, 20, 0.55); border: 1px solid var(--border-subtle);
+      border-radius: 7px; padding: 6px 8px;
+      display: flex; align-items: baseline; justify-content: space-between;
+    }
+    .fc-mini-rets {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; text-align: center;
+      font-size: 10.5px;
+    }
+    .fc-mini-cell { background: rgba(15, 22, 34, 0.7); border-radius: 5px; padding: 3px 2px; }
+    .fc-price-row {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11px; color: var(--text-secondary);
+    }
+    .fc-actions { display: flex; gap: 4px; }
+    .fc-actions .mini-btn { min-height: 36px; font-size: 11px; padding: 0 6px; }
+    .fc-actions .btn-grow { flex: 1; }
+
+    /* STATES & PAGER */
+    .status-banner {
+      display: none; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 9px 12px; border-radius: 8px; margin-bottom: 10px; font-size: 12px; flex-wrap: wrap;
+      background: var(--amber-bg); border: 1px solid var(--amber-border); color: var(--amber-bright);
+    }
+    .skel-bar {
+      height: 14px; border-radius: 4px;
+      background: linear-gradient(90deg, var(--bg-surface-2) 25%, var(--bg-elevated) 50%, var(--bg-surface-2) 75%);
+      background-size: 200% 100%; animation: shimmer 1.4s infinite;
+    }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+    .empty-state { text-align: center; padding: 36px 16px; color: var(--text-secondary); display: none; }
+    .pager {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; margin-top: 12px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary);
+    }
+    .page-btn {
+      min-height: 32px; min-width: 32px; padding: 0 10px; border-radius: 7px;
+      border: 1px solid var(--border); background: var(--bg-surface-2); color: var(--text-primary);
+      font-family: var(--font-mono); font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .page-btn.active { background: var(--sky-bg); border-color: rgba(56, 189, 248, 0.5); color: #7dd3fc; }
+
+    /* MODAL & TOAST */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(4, 8, 15, 0.78);
+      display: none; place-items: center; padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal-card {
+      width: 100%; max-width: 520px; background: var(--bg-elevated);
+      border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 18px;
+    }
+    .ret-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+    .ret-box { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 8px; text-align: center; }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; z-index: 200;
+      background: var(--bg-elevated); border: 1px solid var(--emerald-border);
+      color: var(--emerald-bright); padding: 10px 14px; border-radius: 10px;
+      font-size: 13px; font-weight: 600; display: none;
+    }
+    .toast.show { display: block; }
+
+    /* MOBILE BOTTOM NAV */
+    .mobile-bottom-nav {
+      display: none; position: absolute; left: 0; right: 0; bottom: 0;
+      background: rgba(15, 22, 34, 0.96); border-top: 1px solid var(--border);
+      padding: 6px 4px 10px; grid-template-columns: repeat(5, 1fr); z-index: 20;
+    }
+    .mob-nav-item {
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      font-size: 10px; font-weight: 600; color: var(--text-muted); background: none; border: none;
+    }
+    .mob-nav-item.active { color: var(--emerald-bright); }
+
+    /* MOBILE MODE (390px simulator & <=720px) */
+    body.mobile-preview .tab-bar,
+    body.mobile-preview .brand-sub,
+    body.mobile-preview .clock-chip,
+    body.mobile-preview .desktop-table-wrap { display: none !important; }
+    body.mobile-preview .mobile-bottom-nav { display: grid; }
+    body.mobile-preview .mobile-cards-wrap { display: block; }
+    body.mobile-preview .cat-strip {
+      display: flex; overflow-x: auto; gap: 8px; padding-bottom: 4px;
+    }
+    body.mobile-preview .cat-card { min-width: 158px; flex-shrink: 0; padding: 10px; }
+    body.mobile-preview .subtabs { width: 100%; }
+    body.mobile-preview .subtab-btn { flex: 1; justify-content: center; min-height: 44px; font-size: 12px; padding: 0 8px; }
+    body.mobile-preview .search-box { max-width: 100%; }
+
+    @media (max-width: 720px) {
+      .stage-wrap { padding: 10px 10px 76px; }
+      .tab-bar, .brand-sub, .clock-chip, .desktop-table-wrap { display: none !important; }
+      .mobile-bottom-nav { display: grid; position: fixed; }
+      .mobile-cards-wrap { display: block; }
+      .cat-strip { display: flex; overflow-x: auto; gap: 8px; padding-bottom: 4px; }
+      .cat-card { min-width: 158px; flex-shrink: 0; padding: 10px; }
+      .subtabs { width: 100%; }
+      .subtab-btn { flex: 1; justify-content: center; min-height: 44px; font-size: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="preview-bar" role="region" aria-label="Şablon önizleme kontrolleri">
+    <div class="preview-group">
+      <span class="preview-badge">Seçenek B · Kategorik Özet + Akıllı Tablo</span>
+      <a class="preview-btn" href="index.html">← Karşılaştırma</a>
+      <a class="preview-btn" href="a-terminal-tablo.html">A · Terminal</a>
+      <a class="preview-btn active" href="b-kategorik-ozet.html">B · Kategorik Özet</a>
+      <a class="preview-btn" href="c-donem-karsilastirma.html">C · Dönem Odaklı</a>
+    </div>
+    <div class="preview-group">
+      <button type="button" class="preview-btn active" id="btnDesktop" onclick="setViewport('desktop')">🖥️ Masaüstü (1440px)</button>
+      <button type="button" class="preview-btn" id="btnMobile" onclick="setViewport('mobile')">📱 Mobil (390px)</button>
+      <span style="color:var(--border)">|</span>
+      <button type="button" class="preview-btn active" data-state="normal" onclick="setViewState('normal')">Normal</button>
+      <button type="button" class="preview-btn" data-state="loading" onclick="setViewState('loading')">Yükleniyor</button>
+      <button type="button" class="preview-btn" data-state="empty" onclick="setViewState('empty')">Boş</button>
+      <button type="button" class="preview-btn" data-state="stale" onclick="setViewState('stale')">Gecikmeli</button>
+    </div>
+  </div>
+
+  <div class="stage-wrap">
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand-group">
+          <div class="brand-logo" aria-hidden="true">QP</div>
+          <div>
+            <h1 class="brand-title">QuantPaperTerminal</h1>
+            <p class="brand-sub">Çoklu Varlık Sanal Portföy &amp; TEFAS Tarama</p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <span class="pill pill-live">Canlı Simülasyon</span>
+          <span class="clock-chip">USD/TRY 35,64</span>
+          <span class="clock-chip">Nakit: $14.820</span>
+        </div>
+      </header>
+
+      <nav class="tab-bar" aria-label="Ana sekmeler">
+        <div class="tabs" role="tablist">
+          <button class="tab-btn" role="tab" aria-selected="false">🏆 Arena</button>
+          <button class="tab-btn" role="tab" aria-selected="true">🌐 Piyasalar</button>
+          <button class="tab-btn" role="tab" aria-selected="false">🏦 Faiz Kasası</button>
+          <button class="tab-btn" role="tab" aria-selected="false">⚡ Kripto 15dk</button>
+          <button class="tab-btn" role="tab" aria-selected="false">🧪 Backtest</button>
+        </div>
+      </nav>
+
+      <div class="subtab-row">
+        <div class="subtabs" role="tablist" aria-label="Piyasalar alt görünümü">
+          <button class="subtab-btn" role="tab" aria-selected="false">⭐ İzleme Listem <span class="subtab-count">18</span></button>
+          <button class="subtab-btn" role="tab" aria-selected="true">📊 TEFAS Fon Tarama <span class="subtab-count" id="totalCatalogBadge">1.427</span></button>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-secondary);">
+          <span class="pill pill-teal mono">TEFAS • 10.12.2026</span>
+          <span id="resultSummary">Kategoriye tıklayarak hızlı filtreleyin</span>
+        </div>
+      </div>
+
+      <!-- SEÇENEK B ÖZGÜN: KATEGORİK ÖZET VE EN İYİ GETİRİ MİNİ ŞERİDİ -->
+      <section class="cat-strip" aria-label="Öne çıkan fon kategorileri">
+        <button type="button" class="cat-card" data-cat-card="Hisse Senedi" aria-pressed="false" onclick="toggleCategoryCard('Hisse Senedi')">
+          <div class="cat-card-top">
+            <span class="cat-card-title">📈 Hisse Senedi</span>
+            <span class="cat-card-cnt">342 fon</span>
+          </div>
+          <div class="cat-card-leader">
+            <span class="cat-leader-code">Lider: <strong>TLY</strong> · AFT</span>
+            <span class="cat-leader-ret">+94,75%</span>
+          </div>
+        </button>
+        <button type="button" class="cat-card" data-cat-card="Kıymetli Maden" aria-pressed="false" onclick="toggleCategoryCard('Kıymetli Maden')">
+          <div class="cat-card-top">
+            <span class="cat-card-title">🥇 Altın / Maden</span>
+            <span class="cat-card-cnt">86 fon</span>
+          </div>
+          <div class="cat-card-leader">
+            <span class="cat-leader-code">Lider: <strong>GLDTR</strong> · KZL</span>
+            <span class="cat-leader-ret">+69,80%</span>
+          </div>
+        </button>
+        <button type="button" class="cat-card" data-cat-card="Para Piyasası" aria-pressed="false" onclick="toggleCategoryCard('Para Piyasası')">
+          <div class="cat-card-top">
+            <span class="cat-card-title">🛡️ Para Piyasası</span>
+            <span class="cat-card-cnt">124 fon</span>
+          </div>
+          <div class="cat-card-leader">
+            <span class="cat-leader-code">Lider: <strong>AAL</strong> · Risk 1/7</span>
+            <span class="cat-leader-ret">+52,10%</span>
+          </div>
+        </button>
+        <button type="button" class="cat-card" data-cat-card="Fon Sepeti" aria-pressed="false" onclick="toggleCategoryCard('Fon Sepeti')">
+          <div class="cat-card-top">
+            <span class="cat-card-title">🧩 Fon Sepeti / Teknoloji</span>
+            <span class="cat-card-cnt">118 fon</span>
+          </div>
+          <div class="cat-card-leader">
+            <span class="cat-leader-code">Lider: <strong>OJT</strong> · AVR</span>
+            <span class="cat-leader-ret">+53,20%</span>
+          </div>
+        </button>
+      </section>
+
+      <main class="panel-card">
+        <div id="staleBanner" class="status-banner">
+          <span>⚠️ TEFAS canlı yenileme gecikmeli (HTTP 429). Son kayıtlı SQLite önbelleği (09.12.2026) gösteriliyor.</span>
+          <button type="button" class="preview-btn" onclick="setViewState('normal')">Yenile</button>
+        </div>
+
+        <div class="filter-top">
+          <div class="search-box">
+            <span class="search-icon" aria-hidden="true">🔍</span>
+            <input type="search" id="searchInput" placeholder="Fon kodu, fon adı veya kurucu ara..." aria-label="Fon ara" />
+          </div>
+          <div class="right-controls">
+            <select id="categorySelect" class="term-select" aria-label="Şemsiye fon türü">
+              <option value="ALL">Tüm Şemsiye Türleri</option>
+              <option value="Hisse Senedi">Hisse Senedi Şemsiye Fonu</option>
+              <option value="Kıymetli Maden">Kıymetli Madenler / Altın</option>
+              <option value="Para Piyasası">Para Piyasası Şemsiye Fonu</option>
+              <option value="Fon Sepeti">Fon Sepeti / Teknoloji</option>
+              <option value="Değişken">Değişken / Karma</option>
+              <option value="Serbest">Serbest / Özel Fonlar</option>
+            </select>
+            <label class="toggle-label" id="nonTefasWrap">
+              <input type="checkbox" id="nonTefasToggle" />
+              <span>TEFAS Dışı (+1.053)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="filter-row-2">
+          <div class="chips-scroll" role="group" aria-label="Fon tipi çipleri">
+            <button type="button" class="chip" data-type="ALL" aria-pressed="true">Tümü (1.427)</button>
+            <button type="button" class="chip" data-type="YAT" aria-pressed="false">YAT · Yatırım (1.078)</button>
+            <button type="button" class="chip" data-type="EMK" aria-pressed="false">EMK · Emeklilik (311)</button>
+            <button type="button" class="chip" data-type="BYF" aria-pressed="false">BYF · Borsa (38)</button>
+          </div>
+          <div style="font-size:12px;color:var(--text-muted);">
+            EMK fonları <strong style="color:var(--amber-bright);">salt inceleme</strong> modundadır
+          </div>
+        </div>
+
+        <div class="active-filters" id="activeFiltersBar">
+          <span id="activeFiltersText"></span>
+          <button type="button" class="preview-btn" onclick="resetFilters()">Filtreleri Temizle</button>
+        </div>
+
+        <!-- MASAÜSTÜ AKILLI TABLO -->
+        <div class="desktop-table-wrap" id="desktopTableWrap">
+          <table class="smart-table">
+            <thead>
+              <tr>
+                <th class="sortable" data-sort="symbol">Fon <span class="sort-ind"></span></th>
+                <th>Tip · Tür</th>
+                <th class="num sortable" data-sort="price">Fiyat (₺) <span class="sort-ind"></span></th>
+                <th class="num sortable" data-sort="daily">Günlük <span class="sort-ind"></span></th>
+                <th class="num sortable" data-sort="r1m">1A <span class="sort-ind"></span></th>
+                <th class="num sortable" data-sort="r3m">3A <span class="sort-ind"></span></th>
+                <th class="num sortable" data-sort="r6m">6A <span class="sort-ind"></span></th>
+                <th class="num sortable" data-sort="rytd">YBB <span class="sort-ind"></span></th>
+                <th class="num sortable sorted" data-sort="r1y" aria-sort="descending">1Y <span class="sort-ind">▼</span></th>
+                <th class="num sortable" data-sort="r3y">3Y <span class="sort-ind"></span></th>
+                <th class="num sortable" data-sort="r5y">5Y <span class="sort-ind"></span></th>
+                <th>Risk</th>
+                <th class="num">İşlem</th>
+              </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+          </table>
+        </div>
+
+        <!-- MOBİL 2 SÜTUNLU KOMPAKT FON KARTLARI -->
+        <div class="mobile-cards-wrap" id="mobileCardsWrap">
+          <div class="mob-sort-bar">
+            <span style="font-size:12px;color:var(--text-secondary);">Sırala:</span>
+            <select id="mobSortSelect" class="term-select" aria-label="Mobil sıralama" onchange="changeMobSort(this.value)">
+              <option value="r1y">1 Yıllık Getiri (Yüksekten)</option>
+              <option value="rytd">YBB Getiri (Yüksekten)</option>
+              <option value="r6m">6 Aylık Getiri</option>
+              <option value="r3m">3 Aylık Getiri</option>
+              <option value="r1m">1 Aylık Getiri</option>
+              <option value="daily">Günlük Değişim</option>
+            </select>
+          </div>
+          <div class="mob-cards-grid" id="mobileCardsGrid"></div>
+        </div>
+
+        <div id="emptyState" class="empty-state">
+          <h3 style="margin:0 0 6px;color:var(--text-primary);">Eşleşen fon bulunamadı</h3>
+          <p style="margin:0 0 12px;">Seçili kategori veya arama kriterini gevşeterek tekrar deneyin.</p>
+          <button type="button" class="preview-btn active" onclick="resetFilters()">Tüm Fonları Göster</button>
+        </div>
+
+        <div class="pager" id="pagerBar">
+          <span id="pagerInfo">Gösterilen: 1–14 / 1.427 fon</span>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="page-btn" disabled>‹ Önceki</button>
+            <button type="button" class="page-btn active">1</button>
+            <button type="button" class="page-btn">2</button>
+            <button type="button" class="page-btn">3</button>
+            <button type="button" class="page-btn">Sonraki ›</button>
+          </div>
+        </div>
+      </main>
+
+      <nav class="mobile-bottom-nav" aria-label="Mobil alt menü">
+        <button class="mob-nav-item"><span>🏆</span><span>Arena</span></button>
+        <button class="mob-nav-item"><span>💼</span><span>Portföy</span></button>
+        <button class="mob-nav-item"><span>⇄</span><span>Al/Sat</span></button>
+        <button class="mob-nav-item active" aria-current="page"><span>🌐</span><span>Piyasalar</span></button>
+        <button class="mob-nav-item"><span>🏦</span><span>Faiz</span></button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- DETAY MODALI -->
+  <div class="modal-backdrop" id="detailModal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px;">
+        <div>
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
+            <strong class="mono" id="modalCode" style="font-size:16px;"></strong>
+            <span class="pill" id="modalTypeBadge"></span>
+            <span class="pill pill-neutral" id="modalRiskBadge"></span>
+          </div>
+          <div id="modalTitle" style="font-size:13px;color:var(--text-secondary);"></div>
+        </div>
+        <button type="button" class="mini-btn mini-btn-detail" onclick="closeModal()">✕</button>
+      </div>
+      <div style="display:flex;justify-content:space-between;padding:10px 12px;background:var(--bg-surface);border-radius:8px;border:1px solid var(--border-subtle);">
+        <div><div class="muted" style="font-size:11px;">Güncel Fiyat</div><div class="mono" id="modalPrice" style="font-size:19px;font-weight:700;"></div></div>
+        <div style="text-align:right;"><div class="muted" style="font-size:11px;">Büyüklük · Yatırımcı</div><div class="mono" id="modalMeta" style="font-size:12px;color:var(--text-secondary);"></div></div>
+      </div>
+      <div class="ret-grid" id="modalReturns"></div>
+      <div id="modalEmkNote" style="display:none;padding:9px 11px;border-radius:8px;background:var(--amber-bg);border:1px solid var(--amber-border);color:var(--amber-bright);font-size:12px;margin-bottom:10px;">
+        ℹ️ Emeklilik Yatırım Fonları (EMK) yalnızca BES kapsamında alınır. Bu ekranda salt inceleme ve izleme amaçlıdır.
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button type="button" class="preview-btn" onclick="closeModal()">Kapat</button>
+        <button type="button" class="mini-btn mini-btn-buy" id="modalBuyBtn" style="min-height:36px;padding:0 14px;" onclick="simulateBuy()">PAPER AL (Sanal)</button>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const FUNDS = [
+      { symbol: 'AFT', title: 'AK PORTFÖY YENİ TEKNOLOJİLER YABANCI HİSSE SENEDİ FONU', type: 'YAT', cat: 'Hisse Senedi', tefas: true, price: 0.7842, daily: 1.42, r1m: 6.85, r3m: 14.20, r6m: 28.40, rytd: 44.10, r1y: 62.35, r3y: 312.4, r5y: 894.2, risk: 7, aum: 14820, inv: 112400, watched: true, held: 1250 },
+      { symbol: 'MAC', title: 'MARMARA CAPİTAL PORTFÖY HİSSE SENEDİ (TL) FONU', type: 'YAT', cat: 'Hisse Senedi', tefas: true, price: 0.4125, daily: 0.88, r1m: 4.12, r3m: 9.75, r6m: 19.60, rytd: 36.20, r1y: 54.80, r3y: 428.5, r5y: 1245.0, risk: 6, aum: 9450, inv: 86200, watched: true, held: 0 },
+      { symbol: 'YAY', title: 'YAPI KREDİ PORTFÖY YABANCI TEKNOLOJİ SEKTÖRÜ HİSSE FONU', type: 'YAT', cat: 'Hisse Senedi', tefas: true, price: 1124.60, daily: 1.15, r1m: 5.90, r3m: 13.80, r6m: 26.10, rytd: 41.90, r1y: 59.10, r3y: 298.0, r5y: 842.6, risk: 7, aum: 11200, inv: 94100, watched: false, held: 0 },
+      { symbol: 'KZL', title: 'KUVEYT TÜRK PORTFÖY ALTIN KATILIM FONU', type: 'YAT', cat: 'Kıymetli Maden', tefas: true, price: 14.8920, daily: 0.64, r1m: 3.45, r3m: 11.90, r6m: 24.80, rytd: 49.30, r1y: 68.40, r3y: 342.1, r5y: 780.5, risk: 6, aum: 18600, inv: 142300, watched: true, held: 420 },
+      { symbol: 'TLY', title: 'TERA PORTFÖY BİRİNCİ HİSSE SENEDİ SERBEST FONU', type: 'YAT', cat: 'Hisse Senedi', tefas: true, price: 6.2410, daily: -0.92, r1m: 8.40, r3m: 21.60, r6m: 38.90, rytd: 64.20, r1y: 94.75, r3y: null, r5y: null, risk: 7, aum: 4120, inv: 28900, watched: false, held: 0 },
+      { symbol: 'OJT', title: 'QNB PORTFÖY TEKNOLOJİ FON SEPETİ FONU', type: 'YAT', cat: 'Fon Sepeti', tefas: true, price: 1.9430, daily: 0.95, r1m: 5.10, r3m: 12.30, r6m: 22.70, rytd: 38.40, r1y: 53.20, r3y: 274.8, r5y: null, risk: 6, aum: 5340, inv: 41200, watched: false, held: 0 },
+      { symbol: 'AJA', title: 'AK PORTFÖY ALTERNATİF ENERJİ YABANCI HİSSE FONU', type: 'YAT', cat: 'Hisse Senedi', tefas: true, price: 0.1684, daily: -1.34, r1m: -3.20, r3m: -5.80, r6m: 4.10, rytd: 11.40, r1y: 16.90, r3y: 88.2, r5y: null, risk: 7, aum: 2890, inv: 34500, watched: false, held: 0 },
+      { symbol: 'AAL', title: 'ATA PORTFÖY PARA PİYASASI (TL) FONU', type: 'YAT', cat: 'Para Piyasası', tefas: true, price: 3.8331, daily: 0.14, r1m: 4.18, r3m: 13.05, r6m: 27.40, rytd: 47.80, r1y: 52.10, r3y: 174.2, r5y: 289.4, risk: 1, aum: 11004, inv: 39650, watched: false, held: 0 },
+      { symbol: 'GLDTR', title: 'QNB PORTFÖY ALTIN BORSA YATIRIM FONU', type: 'BYF', cat: 'Kıymetli Maden', tefas: true, price: 298.40, daily: 0.72, r1m: 3.60, r3m: 12.15, r6m: 25.10, rytd: 50.20, r1y: 69.80, r3y: 348.0, r5y: 795.1, risk: 6, aum: 22400, inv: 185000, watched: true, held: 15 },
+      { symbol: 'ZGOLD', title: 'ZİRAAT PORTFÖY ALTIN KATILIM BORSA YATIRIM FONU', type: 'BYF', cat: 'Kıymetli Maden', tefas: true, price: 301.15, daily: 0.69, r1m: 3.52, r3m: 12.02, r6m: 24.95, rytd: 49.85, r1y: 69.10, r3y: 344.5, r5y: null, risk: 6, aum: 16900, inv: 121000, watched: false, held: 0 },
+      { symbol: 'AHE', title: 'ANADOLU HAYAT EMEKLİLİK ALTIN EMEKLİLİK YATIRIM FONU', type: 'EMK', cat: 'Kıymetli Maden', tefas: true, price: 0.5420, daily: 0.61, r1m: 3.38, r3m: 11.70, r6m: 24.30, rytd: 48.60, r1y: 67.20, r3y: 336.4, r5y: 762.8, risk: 6, aum: 42100, inv: 412000, watched: false, held: 0 },
+      { symbol: 'AVR', title: 'AGESA HAYAT EMEKLİLİK TEKNOLOJİ SEKTÖRÜ DEĞİŞKEN EYF', type: 'EMK', cat: 'Değişken', tefas: true, price: 0.2190, daily: 1.08, r1m: 5.40, r3m: 12.90, r6m: 23.80, rytd: 39.50, r1y: 56.40, r3y: 284.1, r5y: null, risk: 6, aum: 12450, inv: 138000, watched: false, held: 0 },
+      { symbol: 'GEH', title: 'GARANTİ EMEKLİLİK HİSSE SENEDİ EMEKLİLİK YATIRIM FONU', type: 'EMK', cat: 'Hisse Senedi', tefas: true, price: 0.6815, daily: -0.35, r1m: 2.15, r3m: 7.40, r6m: 15.20, rytd: 29.80, r1y: 44.30, r3y: 365.0, r5y: 980.2, risk: 6, aum: 19300, inv: 215000, watched: false, held: 0 },
+      { symbol: 'PNS', title: 'PARDUS PORTFÖY ÖZEL SERBEST (TL) FONU (TEFAS DIŞI)', type: 'YAT', cat: 'Serbest', tefas: false, price: 12.4500, daily: 0.32, r1m: 4.95, r3m: 15.10, r6m: 31.40, rytd: 58.20, r1y: 76.40, r3y: null, r5y: null, risk: 7, aum: 1420, inv: 420, watched: false, held: 0 }
+    ];
+
+    const PERIOD_LABELS = { r1m: '1A', r3m: '3A', r6m: '6A', rytd: 'YBB', r1y: '1Y', r3y: '3Y', r5y: '5Y', daily: 'Günlük' };
+    let state = { q: '', type: 'ALL', cat: 'ALL', includeNonTefas: false, sortBy: 'r1y', sortDir: 'desc', viewState: 'normal', selectedFund: null };
+
+    const normTr = (s) => (s || '').toLocaleLowerCase('tr-TR').replace(/ı/g,'i').replace(/ş/g,'s').replace(/ğ/g,'g').replace(/ü/g,'u').replace(/ö/g,'o').replace(/ç/g,'c');
+    const fmtPct = (v) => v === null || v === undefined ? '<span class="muted">—</span>' : `<span class="${v >= 0 ? 'pos' : 'neg'}">${v >= 0 ? '+' : ''}${v.toFixed(2).replace('.', ',')}%</span>`;
+    const fmtPrice = (v) => v < 10 ? v.toFixed(4).replace('.', ',') + ' ₺' : v.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₺';
+    const fmtAum = (m) => m >= 1000 ? (m / 1000).toFixed(1).replace('.', ',') + ' Mr ₺' : m + ' Mn ₺';
+    const typeBadge = (t) => t === 'YAT' ? '<span class="pill pill-teal">YAT</span>' : t === 'BYF' ? '<span class="pill pill-sky">BYF</span>' : '<span class="pill pill-amber">EMK</span>';
+
+    function riskMeterHtml(r) {
+      const cls = r <= 2 ? 'on-low' : r <= 4 ? 'on-mid' : 'on-high';
+      const bars = Array.from({ length: 7 }).map((_, i) => `<span class="${i < r ? cls : ''}"></span>`).join('');
+      return `<div class="risk-meter" title="Risk ${r}/7"><div class="risk-bars" aria-hidden="true">${bars}</div><span>${r}</span></div>`;
+    }
+
+    function render() {
+      const tbody = document.getElementById('tableBody');
+      const cardsGrid = document.getElementById('mobileCardsGrid');
+      const dWrap = document.getElementById('desktopTableWrap');
+      const mWrap = document.getElementById('mobileCardsWrap');
+      const emptyEl = document.getElementById('emptyState');
+      const pagerBar = document.getElementById('pagerBar');
+      const staleBanner = document.getElementById('staleBanner');
+
+      staleBanner.style.display = state.viewState === 'stale' ? 'flex' : 'none';
+      document.getElementById('totalCatalogBadge').textContent = state.includeNonTefas ? '2.480' : '1.427';
+
+      // Active filter bar
+      const activeParts = [];
+      if (state.cat !== 'ALL') activeParts.push(`Kategori: ${state.cat}`);
+      if (state.type !== 'ALL') activeParts.push(`Tip: ${state.type}`);
+      if (state.includeNonTefas) activeParts.push('TEFAS Dışı Dahil');
+      const afBar = document.getElementById('activeFiltersBar');
+      if (activeParts.length > 0) {
+        afBar.style.display = 'flex';
+        document.getElementById('activeFiltersText').textContent = 'Etkin süzgeçler: ' + activeParts.join(' · ');
+      } else {
+        afBar.style.display = 'none';
+      }
+
+      if (state.viewState === 'loading') {
+        dWrap.style.display = ''; mWrap.style.display = ''; emptyEl.style.display = 'none'; pagerBar.style.display = 'none';
+        tbody.innerHTML = Array.from({ length: 6 }).map(() => `
+          <tr><td colspan="13"><div class="skel-bar" style="width:100%;height:18px;"></div></td></tr>
+        `).join('');
+        cardsGrid.innerHTML = Array.from({ length: 4 }).map(() => `
+          <div class="fund-card"><div class="skel-bar" style="width:55%"></div><div class="skel-bar" style="width:90%;height:26px;"></div><div class="skel-bar" style="width:100%;height:30px;"></div></div>
+        `).join('');
+        return;
+      }
+
+      if (state.viewState === 'empty') {
+        dWrap.style.display = 'none'; mWrap.style.display = 'none'; emptyEl.style.display = 'block'; pagerBar.style.display = 'none';
+        return;
+      }
+
+      const qn = normTr(state.q.trim());
+      let rows = FUNDS.filter(f => {
+        if (!state.includeNonTefas && !f.tefas) return false;
+        if (state.type !== 'ALL' && f.type !== state.type) return false;
+        if (state.cat !== 'ALL' && f.cat !== state.cat) return false;
+        if (qn && !normTr(f.symbol + ' ' + f.title + ' ' + f.cat).includes(qn)) return false;
+        return true;
+      });
+
+      rows.sort((a, b) => {
+        const va = a[state.sortBy], vb = b[state.sortBy];
+        if (va === null && vb === null) return 0;
+        if (va === null) return 1;
+        if (vb === null) return -1;
+        if (typeof va === 'string') return state.sortDir === 'asc' ? va.localeCompare(vb, 'tr') : vb.localeCompare(va, 'tr');
+        return state.sortDir === 'asc' ? va - vb : vb - va;
+      });
+
+      if (rows.length === 0) {
+        dWrap.style.display = 'none'; mWrap.style.display = 'none'; emptyEl.style.display = 'block'; pagerBar.style.display = 'none';
+        return;
+      }
+
+      dWrap.style.display = ''; mWrap.style.display = ''; emptyEl.style.display = 'none'; pagerBar.style.display = 'flex';
+      document.getElementById('pagerInfo').textContent = `Gösterilen: 1–${rows.length} / ${state.includeNonTefas ? '2.480' : '1.427'} fon`;
+
+      // Render desktop table
+      tbody.innerHTML = rows.map(f => {
+        const isEmk = f.type === 'EMK';
+        const tradeBtn = isEmk
+          ? `<button type="button" class="mini-btn mini-btn-readonly" disabled>Sadece İnceleme</button>`
+          : `<button type="button" class="mini-btn mini-btn-buy" onclick="openModal('${f.symbol}', true)">AL</button>`;
+        return `
+          <tr>
+            <td>
+              <div class="fund-title-block">
+                <div class="fund-top-line">
+                  <strong class="mono">${f.symbol}</strong>
+                  ${!f.tefas ? '<span class="pill pill-neutral" style="font-size:10px;">TEFAS Dışı</span>' : ''}
+                  ${f.held > 0 ? '<span class="pill pill-indigo" style="font-size:10px;">Portföyde</span>' : ''}
+                </div>
+                <span class="fund-sub-line" title="${f.title}">${f.title}</span>
+              </div>
+            </td>
+            <td>
+              <div style="display:flex;flex-direction:column;gap:3px;align-items:flex-start;">
+                ${typeBadge(f.type)}
+                <span class="muted" style="font-size:11px;">${f.cat}</span>
+              </div>
+            </td>
+            <td class="num mono">${fmtPrice(f.price)}</td>
+            <td class="num mono">${fmtPct(f.daily)}</td>
+            <td class="num mono">${fmtPct(f.r1m)}</td>
+            <td class="num mono">${fmtPct(f.r3m)}</td>
+            <td class="num mono">${fmtPct(f.r6m)}</td>
+            <td class="num mono">${fmtPct(f.rytd)}</td>
+            <td class="num mono" style="font-weight:700;">${fmtPct(f.r1y)}</td>
+            <td class="num mono">${fmtPct(f.r3y)}</td>
+            <td class="num mono">${fmtPct(f.r5y)}</td>
+            <td>${riskMeterHtml(f.risk)}</td>
+            <td class="num">
+              <div class="act-row">
+                <button type="button" class="mini-btn mini-btn-detail" aria-label="${f.symbol} detay" onclick="openModal('${f.symbol}', false)">ℹ</button>
+                <button type="button" class="mini-btn mini-btn-watch ${f.watched ? 'watched' : ''}" aria-pressed="${f.watched}" onclick="toggleWatch('${f.symbol}')">${f.watched ? '✓' : '+'}</button>
+                ${tradeBtn}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      // Render mobile 2-column compact cards
+      const heroKey = PERIOD_LABELS[state.sortBy] ? state.sortBy : 'r1y';
+      const heroLbl = PERIOD_LABELS[heroKey] || '1Y';
+      cardsGrid.innerHTML = rows.map(f => {
+        const isEmk = f.type === 'EMK';
+        return `
+          <article class="fund-card">
+            <div>
+              <div class="fc-head">
+                <span class="fc-code">${f.symbol}</span>
+                ${typeBadge(f.type)}
+              </div>
+              <div class="fc-name">${f.title}</div>
+            </div>
+            <div class="fc-hero-ret">
+              <span class="muted" style="font-size:10.5px;">${heroLbl}</span>
+              <span class="mono" style="font-size:13.5px;font-weight:700;">${fmtPct(f[heroKey])}</span>
+            </div>
+            <div class="fc-mini-rets mono">
+              <div class="fc-mini-cell"><div class="muted" style="font-size:9px;">1A</div>${fmtPct(f.r1m)}</div>
+              <div class="fc-mini-cell"><div class="muted" style="font-size:9px;">3A</div>${fmtPct(f.r3m)}</div>
+              <div class="fc-mini-cell"><div class="muted" style="font-size:9px;">YBB</div>${fmtPct(f.rytd)}</div>
+            </div>
+            <div class="fc-price-row mono">
+              <span>${fmtPrice(f.price)}</span>
+              <span>R:${f.risk}/7</span>
+            </div>
+            <div class="fc-actions">
+              <button type="button" class="mini-btn mini-btn-detail" aria-label="${f.symbol} detay" onclick="openModal('${f.symbol}', false)">ℹ</button>
+              <button type="button" class="mini-btn mini-btn-watch ${f.watched ? 'watched' : ''}" onclick="toggleWatch('${f.symbol}')">${f.watched ? '✓' : '+'}</button>
+              ${isEmk
+                ? `<button type="button" class="mini-btn mini-btn-readonly btn-grow" disabled>İnceleme</button>`
+                : `<button type="button" class="mini-btn mini-btn-buy btn-grow" onclick="openModal('${f.symbol}', true)">AL</button>`}
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function toggleCategoryCard(cat) {
+      state.cat = state.cat === cat ? 'ALL' : cat;
+      document.getElementById('categorySelect').value = state.cat;
+      document.querySelectorAll('.cat-card').forEach(c => c.setAttribute('aria-pressed', c.dataset.catCard === state.cat ? 'true' : 'false'));
+      render();
+    }
+
+    function changeMobSort(val) { state.sortBy = val; state.sortDir = 'desc'; render(); }
+    function toggleWatch(sym) {
+      const f = FUNDS.find(x => x.symbol === sym);
+      if (!f) return;
+      f.watched = !f.watched;
+      render();
+      showToast(f.watched ? `${sym} izleme listesine eklendi` : `${sym} izleme listesinden çıkarıldı`);
+    }
+    function openModal(sym) {
+      const f = FUNDS.find(x => x.symbol === sym);
+      if (!f) return;
+      state.selectedFund = f;
+      document.getElementById('modalCode').textContent = f.symbol;
+      document.getElementById('modalTitle').textContent = f.title;
+      const tb = document.getElementById('modalTypeBadge');
+      tb.className = 'pill ' + (f.type === 'YAT' ? 'pill-teal' : f.type === 'BYF' ? 'pill-sky' : 'pill-amber');
+      tb.textContent = f.type + (f.tefas ? ' · TEFAS' : ' · TEFAS Dışı');
+      document.getElementById('modalRiskBadge').textContent = `Risk ${f.risk}/7`;
+      document.getElementById('modalPrice').innerHTML = `${fmtPrice(f.price)} <span style="font-size:13px">${fmtPct(f.daily)}</span>`;
+      document.getElementById('modalMeta').textContent = `${fmtAum(f.aum)} · ${f.inv.toLocaleString('tr-TR')} yatırımcı`;
+      const periods = [['1A', f.r1m], ['3A', f.r3m], ['6A', f.r6m], ['YBB', f.rytd], ['1Y', f.r1y], ['3Y', f.r3y], ['5Y', f.r5y]];
+      document.getElementById('modalReturns').innerHTML = periods.map(([l, v]) => `
+        <div class="ret-box"><div class="muted" style="font-size:11px;">${l}</div><div class="mono" style="font-size:13px;font-weight:700;">${fmtPct(v)}</div></div>
+      `).join('');
+      const isEmk = f.type === 'EMK';
+      document.getElementById('modalEmkNote').style.display = isEmk ? 'block' : 'none';
+      document.getElementById('modalBuyBtn').style.display = isEmk ? 'none' : 'inline-flex';
+      document.getElementById('detailModal').classList.add('open');
+    }
+    function closeModal() { document.getElementById('detailModal').classList.remove('open'); }
+    function simulateBuy() {
+      if (state.selectedFund) showToast(`${state.selectedFund.symbol} için SpotOrderModal açılır`);
+      closeModal();
+    }
+    let toastTimer;
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg; t.classList.add('show');
+      clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2500);
+    }
+    function resetFilters() {
+      state.q = ''; state.type = 'ALL'; state.cat = 'ALL'; state.includeNonTefas = false; state.viewState = 'normal';
+      document.getElementById('searchInput').value = '';
+      document.getElementById('categorySelect').value = 'ALL';
+      document.getElementById('nonTefasToggle').checked = false;
+      document.getElementById('nonTefasWrap').classList.remove('checked');
+      document.querySelectorAll('.cat-card').forEach(c => c.setAttribute('aria-pressed', 'false'));
+      document.querySelectorAll('.chip[data-type]').forEach(b => b.setAttribute('aria-pressed', b.dataset.type === 'ALL' ? 'true' : 'false'));
+      document.querySelectorAll('.preview-btn[data-state]').forEach(b => b.classList.toggle('active', b.dataset.state === 'normal'));
+      render();
+    }
+    function setViewport(mode) {
+      document.body.classList.toggle('mobile-preview', mode === 'mobile');
+      document.getElementById('btnDesktop').classList.toggle('active', mode === 'desktop');
+      document.getElementById('btnMobile').classList.toggle('active', mode === 'mobile');
+    }
+    function setViewState(st) {
+      state.viewState = st;
+      document.querySelectorAll('.preview-btn[data-state]').forEach(b => b.classList.toggle('active', b.dataset.state === st));
+      render();
+    }
+
+    document.getElementById('searchInput').addEventListener('input', (e) => { state.q = e.target.value; state.viewState = 'normal'; render(); });
+    document.getElementById('categorySelect').addEventListener('change', (e) => {
+      state.cat = e.target.value;
+      document.querySelectorAll('.cat-card').forEach(c => c.setAttribute('aria-pressed', c.dataset.catCard === state.cat ? 'true' : 'false'));
+      render();
+    });
+    document.getElementById('nonTefasToggle').addEventListener('change', (e) => {
+      state.includeNonTefas = e.target.checked;
+      document.getElementById('nonTefasWrap').classList.toggle('checked', e.target.checked);
+      render();
+    });
+    document.querySelectorAll('.chip[data-type]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.type = btn.dataset.type;
+        document.querySelectorAll('.chip[data-type]').forEach(b => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'));
+        render();
+      });
+    });
+    document.querySelectorAll('th.sortable').forEach(th => {
+      th.addEventListener('click', () => {
+        const key = th.dataset.sort;
+        if (state.sortBy === key) state.sortDir = state.sortDir === 'desc' ? 'asc' : 'desc';
+        else { state.sortBy = key; state.sortDir = 'desc'; }
+        document.querySelectorAll('th.sortable').forEach(x => { x.classList.remove('sorted'); x.querySelector('.sort-ind').textContent = ''; });
+        th.classList.add('sorted');
+        th.querySelector('.sort-ind').textContent = state.sortDir === 'desc' ? '▼' : '▲';
+        render();
+      });
+    });
+    document.getElementById('detailModal').addEventListener('click', (e) => { if (e.target.id === 'detailModal') closeModal(); });
+    render();
+  </script>
+</body>
+</html>

@@ -6097,3 +6097,820 @@ th.num, td.num {
     display: none;
   }
 }
+
+/* =========================================================
+   TEFAS FON TARAMA (SEÇENEK B + MASAÜSTÜ STICKY İLK SÜTUN)
+   ========================================================= */
+
+.spot-subtab-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.spot-subtabs {
+  display: inline-flex;
+  gap: 6px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  padding: 4px;
+  border-radius: 10px;
+}
+
+.spot-subtab-btn {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.spot-subtab-btn:hover {
+  color: var(--text-primary);
+}
+
+.spot-subtab-btn[aria-selected="true"] {
+  background: rgba(20, 184, 166, 0.16);
+  color: #5eead4;
+  border-color: rgba(20, 184, 166, 0.42);
+}
+
+.spot-subtab-count {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+}
+
+.tefas-shortcut-chip {
+  background: rgba(20, 184, 166, 0.14);
+  color: #5eead4;
+  border-color: rgba(20, 184, 166, 0.42);
+}
+
+.tefas-shortcut-chip:hover {
+  background: rgba(20, 184, 166, 0.24);
+  color: #99f6e4;
+}
+
+.asset-detail-readonly-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.asset-detail-cta.is-disabled {
+  background: rgba(148, 163, 184, 0.12);
+  color: var(--text-muted);
+  border: 1px dashed var(--border);
+  cursor: not-allowed;
+  opacity: 0.85;
+}
+
+.asset-detail-readonly-badge {
+  align-self: flex-start;
+}
+
+.tefas-screener-root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tefas-meta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tefas-meta-left,
+.tefas-meta-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tefas-meta-summary {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.tefas-refresh-btn {
+  min-height: 32px;
+  font-size: 12px;
+  padding: 0 11px;
+}
+
+/* Kategori Lideri Kartları (Seçenek B) */
+.tefas-cat-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.tefas-cat-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  transition: border-color 0.15s ease, background 0.15s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tefas-cat-card:hover {
+  background: var(--bg-surface-2);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.tefas-cat-card[aria-pressed="true"] {
+  background: linear-gradient(135deg, rgba(20, 184, 166, 0.14), var(--bg-surface) 65%);
+  border-color: rgba(20, 184, 166, 0.45);
+  box-shadow: 0 0 0 1px rgba(20, 184, 166, 0.35);
+}
+
+.tefas-cat-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tefas-cat-card-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.tefas-cat-card-cnt {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.tefas-cat-card-leader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.tefas-cat-leader-code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.tefas-cat-leader-ret {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* Stale Uyarı Bandı */
+.tefas-status-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  flex-wrap: wrap;
+  background: var(--amber-bg);
+  border: 1px solid var(--amber-border);
+  color: var(--amber-bright);
+}
+
+.tefas-banner-btn {
+  min-height: 28px;
+  font-size: 11.5px;
+  padding: 0 10px;
+}
+
+/* Filtre Çubuğu */
+.tefas-filter-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.tefas-search-box {
+  position: relative;
+  flex: 1 1 250px;
+  max-width: 400px;
+}
+
+.tefas-search-box input {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 12px 0 34px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+}
+
+.tefas-search-icon {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.tefas-right-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tefas-select {
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  max-width: 220px;
+}
+
+.tefas-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface-2);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.tefas-toggle-label input {
+  accent-color: var(--amber-bright);
+  margin: 0;
+}
+
+.tefas-toggle-label.checked {
+  background: var(--amber-bg);
+  border-color: var(--amber-border);
+  color: var(--amber-bright);
+}
+
+.tefas-filter-row-2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tefas-emk-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.tefas-emk-hint strong {
+  color: var(--amber-bright);
+}
+
+.tefas-active-filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.tefas-clear-btn {
+  min-height: 28px;
+  font-size: 11.5px;
+  padding: 0 10px;
+}
+
+/* Masaüstü Akıllı Tablo + Sticky İlk Sütun */
+.tefas-desktop-table-wrap {
+  position: relative;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+table.tefas-smart-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12.5px;
+  min-width: 1160px;
+}
+
+.tefas-smart-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-surface-2);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 10px 9px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  text-align: left;
+}
+
+.tefas-smart-table th.num,
+.tefas-smart-table td.num {
+  text-align: right;
+}
+
+.tefas-smart-table th.tefas-sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.tefas-smart-table th.tefas-sortable:hover {
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+}
+
+.tefas-smart-table th.sorted {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.1);
+}
+
+.tefas-sort-ind {
+  margin-left: 3px;
+  font-size: 10px;
+}
+
+.tefas-smart-table th.tefas-col-sticky,
+.tefas-smart-table td.tefas-col-sticky {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border);
+  box-shadow: 6px 0 12px rgba(0, 0, 0, 0.35);
+  min-width: 245px;
+  max-width: 275px;
+}
+
+.tefas-smart-table th.tefas-col-sticky {
+  z-index: 4;
+  background: var(--bg-surface-2);
+}
+
+.tefas-smart-table td {
+  padding: 9px 9px;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.tefas-smart-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.tefas-smart-table tbody tr:hover td {
+  background: rgba(255, 255, 255, 0.028);
+}
+
+.tefas-smart-table tbody tr:hover td.tefas-col-sticky {
+  background: #141d2c;
+}
+
+.tefas-col-1y {
+  font-weight: 700;
+}
+
+.tefas-fund-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tefas-fund-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.tefas-fund-code-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  color: var(--text-primary);
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tefas-fund-code-btn:hover {
+  color: var(--sky);
+  text-decoration: underline;
+}
+
+.tefas-fund-name {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 245px;
+}
+
+.tefas-fund-cat {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 245px;
+}
+
+/* Risk Metre (1-7) */
+.tefas-risk-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+}
+
+.tefas-risk-bars {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.tefas-risk-bars span {
+  width: 3px;
+  height: 11px;
+  border-radius: 1px;
+  background: var(--bg-elevated);
+}
+
+.tefas-risk-bars span.on-low {
+  background: var(--emerald-bright);
+}
+
+.tefas-risk-bars span.on-mid {
+  background: var(--amber-bright);
+}
+
+.tefas-risk-bars span.on-high {
+  background: var(--rose-bright);
+}
+
+.tefas-aum-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  font-size: 12px;
+}
+
+.tefas-inv-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+/* Satır Aksiyonları */
+.tefas-act-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tefas-btn-watch {
+  background: var(--bg-surface-2);
+  color: #cbd5e1;
+  border: 1px solid var(--border);
+}
+
+.tefas-btn-watch:hover {
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+}
+
+.tefas-btn-watched {
+  background: rgba(20, 184, 166, 0.16);
+  color: #5eead4;
+  border: 1px solid rgba(20, 184, 166, 0.42);
+  cursor: default;
+}
+
+.tefas-btn-readonly {
+  background: rgba(148, 163, 184, 0.08);
+  color: var(--text-muted);
+  border: 1px dashed var(--border);
+  cursor: not-allowed;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* Mobil 2 Sütunlu Kompakt Fon Kartları (Seçenek B) */
+.tefas-mobile-cards-wrap {
+  display: none;
+}
+
+.tefas-mob-sort-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.tefas-mob-sort-lbl {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.tefas-mob-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tefas-fund-card {
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 7px;
+}
+
+.tefas-fc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.tefas-fc-name {
+  font-size: 11px;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 30px;
+  line-height: 1.35;
+}
+
+.tefas-fc-hero-ret {
+  background: rgba(8, 13, 20, 0.55);
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  padding: 6px 8px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.tefas-fc-mini-rets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  text-align: center;
+  font-size: 10.5px;
+}
+
+.tefas-fc-mini-cell {
+  background: rgba(15, 22, 34, 0.7);
+  border-radius: 5px;
+  padding: 3px 2px;
+}
+
+.tefas-fc-price-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.tefas-fc-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.tefas-fc-actions .mini-btn {
+  min-height: 34px;
+  font-size: 11px;
+  padding: 0 6px;
+}
+
+.tefas-btn-grow {
+  flex: 1;
+}
+
+/* İskelet, Boş, Hata ve Sayfalama */
+.tefas-skeleton-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 0;
+}
+
+.tefas-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--bg-surface-2);
+}
+
+.tefas-skel-bar {
+  height: 14px;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    var(--bg-surface) 25%,
+    var(--bg-elevated) 50%,
+    var(--bg-surface) 75%
+  );
+  background-size: 200% 100%;
+  animation: tefas-shimmer 1.4s infinite;
+}
+
+@keyframes tefas-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.tefas-empty-state,
+.tefas-error-state {
+  text-align: center;
+  padding: 32px 16px;
+  color: var(--text-secondary);
+}
+
+.tefas-empty-state h3 {
+  margin: 0 0 6px;
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+.tefas-empty-state p,
+.tefas-error-state p {
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
+.tefas-error-state {
+  color: var(--rose-bright);
+}
+
+.tefas-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.tefas-pager-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tefas-pagesize-select {
+  min-height: 32px;
+}
+
+.tefas-page-btn {
+  min-height: 32px;
+  min-width: 32px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface-2);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tefas-page-btn:hover:not(:disabled) {
+  background: var(--bg-elevated);
+}
+
+.tefas-page-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 768px) {
+  .spot-subtabs {
+    width: 100%;
+  }
+
+  .spot-subtab-btn {
+    flex: 1;
+    justify-content: center;
+    min-height: 42px;
+    font-size: 12px;
+    padding: 0 8px;
+  }
+
+  .tefas-cat-strip {
+    display: flex;
+    overflow-x: auto;
+    gap: 8px;
+    padding-bottom: 4px;
+  }
+
+  .tefas-cat-card {
+    min-width: 162px;
+    flex-shrink: 0;
+    padding: 10px;
+  }
+
+  .tefas-search-box {
+    max-width: 100%;
+    flex-basis: 100%;
+  }
+
+  .tefas-right-controls {
+    width: 100%;
+  }
+
+  .tefas-select,
+  .tefas-toggle-label {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .tefas-desktop-table-wrap {
+    display: none;
+  }
+
+  .tefas-mobile-cards-wrap {
+    display: block;
+  }
+}

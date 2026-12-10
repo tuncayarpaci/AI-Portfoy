@@ -925,6 +925,15 @@ class FundamentalsService:
         )
         if row and row.get("asset_type"):
             return str(row["asset_type"])
+        try:
+            cat_row = await self.db.fetchone(
+                "SELECT 1 AS ok FROM tefas_fund_catalog WHERE symbol = ?",
+                (sym,),
+            )
+            if cat_row is not None:
+                return "TEFAS_FUND"
+        except Exception:
+            pass
         if sym.endswith(".IS"):
             return "BIST_STOCK"
         if is_valid_tefas_code(sym) and len(sym) == 3:
@@ -1278,8 +1287,18 @@ class FundamentalsService:
         if self.tefas_feed is None:
             return None
         try:
+            fund_type: str | None = None
+            try:
+                cat_row = await self.db.fetchone(
+                    "SELECT fund_type FROM tefas_fund_catalog WHERE symbol = ?",
+                    (symbol.upper().strip(),),
+                )
+                if cat_row and cat_row.get("fund_type"):
+                    fund_type = str(cat_row["fund_type"]).upper().strip()
+            except Exception:
+                fund_type = None
             async with self._http_sem:
-                detail = await self.tefas_feed.fetch_fund_detail(symbol)
+                detail = await self.tefas_feed.fetch_fund_detail(symbol, fund_type=fund_type)
             if not detail:
                 return None
             return {

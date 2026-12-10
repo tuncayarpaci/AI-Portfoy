@@ -262,16 +262,50 @@ class SpotService:
             "SELECT asset_type, data_source FROM watchlist_symbols WHERE symbol = ?",
             (sym,),
         )
-        if wl_row and (wl_row.get("data_source") == "TEFAS" or wl_row.get("asset_type") == "TEFAS_FUND"):
-            if self.tefas is None:
-                raise MarketUnavailableError(f"{sym} TEFAS veri servisi hazır değil")
-            tquote = await self.tefas.get_quote(sym, allow_network=True)
-            if tquote is None or tquote.price_local <= 0:
+        cat_row: dict[str, Any] | None = None
+        try:
+            cat_row = await self.db.fetchone(
+                "SELECT fund_type, title, price_try, prev_price_try, tefas_traded FROM tefas_fund_catalog WHERE symbol = ?",
+                (sym,),
+            )
+        except Exception:
+            cat_row = None
+
+        if cat_row and str(cat_row.get("fund_type") or "").upper() == "EMK":
+            raise AppError(
+                "Emeklilik fonları (EMK) yalnızca inceleme amaçlıdır; sanal al/sat yapılamaz.",
+                status_code=400,
+                code="EMK_TRADE_NOT_ALLOWED",
+            )
+
+        is_wl_tefas = bool(
+            wl_row and (wl_row.get("data_source") == "TEFAS" or wl_row.get("asset_type") == "TEFAS_FUND")
+        )
+        is_cat_tradable = bool(
+            cat_row and str(cat_row.get("fund_type") or "").upper() in ("YAT", "BYF")
+        )
+        if is_wl_tefas or is_cat_tradable:
+            fund_type = str(cat_row["fund_type"]).upper() if cat_row and cat_row.get("fund_type") else None
+            tquote = None
+            if self.tefas is not None:
+                tquote = await self.tefas.get_quote(sym, allow_network=True, fund_type=fund_type)
+            price_local = (
+                tquote.price_local
+                if (tquote is not None and tquote.price_local > 0)
+                else (
+                    float(cat_row["price_try"])
+                    if (cat_row and cat_row.get("price_try") and float(cat_row["price_try"]) > 0)
+                    else 0.0
+                )
+            )
+            if price_local <= 0:
+                if self.tefas is None and not is_cat_tradable:
+                    raise MarketUnavailableError(f"{sym} TEFAS veri servisi hazır değil")
                 raise MarketUnavailableError(f"{sym} için TEFAS fon fiyatı alınamadı")
             fx = self.store.usd_try_rate
             if fx <= 0:
                 raise MarketUnavailableError("TEFAS/TRY işlemi için canlı USDTTRY kuru hazır değil")
-            return sym, "TEFAS_FUND", "TRY", tquote.price_local, fx, False
+            return sym, "TEFAS_FUND", "TRY", price_local, fx, False
 
         quote = await self.yahoo.get_quote(sym, allow_network=True)
         if quote is None or quote.price_local <= 0:
@@ -567,15 +601,35 @@ class SpotService:
             data_source = "TEFAS"
             asset_type = "TEFAS_FUND"
             currency = "TRY"
+            cat_row: dict[str, Any] | None = None
+            try:
+                cat_row = await self.db.fetchone(
+                    "SELECT fund_type, title, price_try, prev_price_try FROM tefas_fund_catalog WHERE symbol = ?",
+                    (sym,),
+                )
+            except Exception:
+                cat_row = None
+            fund_type = str(cat_row["fund_type"]).upper() if cat_row and cat_row.get("fund_type") else None
+
             tquote = None
             if self.tefas is not None:
                 tquote = self.tefas.get_cached(sym)
                 if tquote is None:
-                    tquote = await self.tefas.fetch_fund(sym, display_name=display_name, persist_to_db=False)
+                    tquote = await self.tefas.fetch_fund(
+                        sym,
+                        display_name=display_name,
+                        persist_to_db=False,
+                        fund_type=fund_type,
+                    )
             if tquote is not None:
                 price_local = tquote.price_local
                 prev_close = tquote.prev_close
                 name = display_name or tquote.display_name
+            elif cat_row is not None:
+                if cat_row.get("price_try") and float(cat_row["price_try"]) > 0:
+                    price_local = float(cat_row["price_try"])
+                    prev_close = float(cat_row.get("prev_price_try") or price_local)
+                name = display_name or str(cat_row.get("title") or sym)
             elif self.yahoo.settings.enable_live_feeds:
                 raise AppError(f"TEFAS fonu doğrulanamadı: {sym}", status_code=400, code="SYMBOL_NOT_FOUND")
         else:

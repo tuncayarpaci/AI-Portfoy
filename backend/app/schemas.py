@@ -60,7 +60,7 @@ class SpotOrderRequest(BaseModel):
 
 class WatchlistAddRequest(BaseModel):
     symbol: str = Field(..., min_length=1, max_length=20)
-    display_name: str | None = Field(default=None, max_length=80)
+    display_name: str | None = Field(default=None, max_length=160)
     market_hint: Literal["AUTO", "BIST", "TEFAS", "US"] = "AUTO"
 
     @field_validator("symbol")
