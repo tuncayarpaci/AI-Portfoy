@@ -18,6 +18,7 @@ from app.db.database import Database
 from app.errors import AppError
 from app.market.binance_ws import BinanceMarketClient
 from app.market.fundamentals_feed import FundamentalsService
+from app.market.history_service import MarketHistoryService
 from app.market.store import MarketStore
 from app.market.technical_feed import TechnicalFeedService
 from app.market.tefas_feed import TefasFeedClient
@@ -65,6 +66,12 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             market_store=market_store,
         )
         technical_service = TechnicalFeedService(settings, db)
+        history_service = MarketHistoryService(
+            settings,
+            db,
+            market_store,
+            tefas_feed=tefas_feed,
+        )
         alert_service = AlertService(
             settings,
             db,
@@ -94,6 +101,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         app.state.tefas_feed = tefas_feed
         app.state.fundamentals_service = fundamentals_service
         app.state.technical_service = technical_service
+        app.state.history_service = history_service
         app.state.alert_service = alert_service
         app.state.options_engine = options_engine
         app.state.spot_service = spot_service

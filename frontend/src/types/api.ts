@@ -2,6 +2,7 @@ export type TabId = 'arena' | 'portfolio' | 'spot' | 'vault' | 'crypto' | 'backt
 export type EquityRange = '1d' | '7d' | '30d' | 'all';
 export type BenchmarkId = 'NONE' | 'GOLD' | 'BIST100' | 'SP500';
 export type TechnicalTimeframe = '15m' | '1h' | '1d' | '1w';
+export type AssetHistoryRange = '1d' | '1w' | '1m' | '3m' | '6m' | '1y' | '5y';
 export type TechnicalSignal = 'STRONG_BUY' | 'BUY' | 'NEUTRAL' | 'SELL' | 'STRONG_SELL';
 export type PortfolioId = 'USER' | 'AI';
 export type ResetScope = 'BOTH' | 'USER' | 'AI';
@@ -117,6 +118,7 @@ export interface PositionItem {
   window_end_ms?: number | null;
   status: 'OPEN' | 'CLOSED' | 'SETTLED';
   is_auto?: boolean;
+  sparkline?: number[];
   opened_at: string;
   closed_at?: string | null;
   close_reason?: string | null;
@@ -549,6 +551,30 @@ export interface KapDisclosureItem {
 export interface TefasAllocationItem {
   label: string;
   pct: number;
+}
+
+export interface AssetHistoryPoint {
+  time: number; // unix seconds
+  value: number;
+  open?: number;
+  high?: number;
+  low?: number;
+  close?: number;
+}
+
+export interface AssetHistoryResponse {
+  symbol: string;
+  range: AssetHistoryRange;
+  currency: 'USD' | 'TRY' | 'EUR' | 'GBP' | string;
+  asset_class: string;
+  source: string;
+  points: AssetHistoryPoint[];
+  change_abs: number | null;
+  change_pct: number | null;
+  period_high: number | null;
+  period_low: number | null;
+  last_price: number | null;
+  note?: string | null;
 }
 
 export interface AssetFundamentalsResponse {

@@ -97,4 +97,31 @@ describe('PortfolioAssistantDrawer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Asistanı kapat' }));
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+
+  it('renders structured markdown headings, lists, bold text and legal disclaimer', async () => {
+    vi.spyOn(apiClient, 'askAssistant').mockResolvedValue({
+      ...mockLlmAnswer,
+      answer_tr: [
+        '### Portföy Değerlendirmesi',
+        '- **THYAO.IS**: +%3,58 getiri ile lider.',
+        '- **NVDA**: -%0,75 geriledi.',
+        '',
+        'Not: Bu analiz yatırım tavsiyesi niteliği taşımaz.',
+      ].join('\n'),
+    });
+
+    render(<PortfolioAssistantDrawer open onClose={vi.fn()} />);
+
+    const input = screen.getByLabelText('Portföy asistanına soru sor');
+    fireEvent.change(input, { target: { value: 'Portföyümü özetle' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gönder' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Portföy Değerlendirmesi' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('THYAO.IS').tagName).toBe('STRONG');
+    expect(screen.getByText('+%3,58')).toHaveClass('assistant-num-pos');
+    expect(screen.getByText('-%0,75')).toHaveClass('assistant-num-neg');
+    expect(screen.getByRole('note')).toHaveClass('assistant-disclaimer');
+  });
 });

@@ -7,6 +7,8 @@ import type {
   AIRiskProfile,
   AlertsListResponse,
   AssetFundamentalsResponse,
+  AssetHistoryRange,
+  AssetHistoryResponse,
   AuthMeResponse,
   BacktestRunRequest,
   BacktestRunResponse,
@@ -241,6 +243,11 @@ export const apiClient = {
   getAssetFundamentals: (symbol: string) =>
     request<AssetFundamentalsResponse>(
       `/api/market/fundamentals/${encodeURIComponent(symbol.trim().toUpperCase())}`,
+    ),
+
+  getAssetHistory: (symbol: string, range: AssetHistoryRange = '1m') =>
+    request<AssetHistoryResponse>(
+      `/api/market/history/${encodeURIComponent(symbol.trim().toUpperCase())}?range=${encodeURIComponent(range)}`,
     ),
 
   getTechnicalSummary: (symbol: string, timeframe: TechnicalTimeframe = '1d') =>

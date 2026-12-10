@@ -7,7 +7,7 @@ import type {
   TechnicalTimeframe,
 } from '../types/api';
 import { formatPct, formatTry, formatUsd } from '../utils/format';
-import { SvgSparkline } from './SvgSparkline';
+import { AssetPriceChart } from './AssetPriceChart';
 
 export interface AssetDetailContext {
   symbol: string;
@@ -413,17 +413,6 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
                     {formatPct(asset.changePct, { signed: true })}
                   </span>
                 )}
-                {Array.isArray(asset.sparkline) && asset.sparkline.length >= 2 && (
-                  <span className="asset-detail-spark">
-                    <SvgSparkline
-                      points={asset.sparkline}
-                      width={72}
-                      height={20}
-                      positive={(asset.changePct ?? 0) >= 0}
-                      strokeWidth={1.8}
-                    />
-                  </span>
-                )}
               </div>
             )}
           </div>
@@ -440,6 +429,12 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
 
         {/* Gövde */}
         <div className="asset-detail-body" aria-busy={loading}>
+          <AssetPriceChart
+            symbol={asset.symbol}
+            currency={asset.currency}
+            decimals={priceDecimals}
+          />
+
           {loading && (
             <div className="asset-detail-skeleton" data-testid="asset-detail-loading">
               <div className="fundamental-grid">

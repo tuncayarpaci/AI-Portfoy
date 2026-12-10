@@ -9,7 +9,7 @@ from typing import Any
 
 from app.config import Settings
 from app.db.database import Database, resolve_portfolio_id, utc_now_iso, utc_today_str
-from app.market.store import MarketStore, current_window_bounds
+from app.market.store import TROY_OUNCE_GRAMS, MarketStore, current_window_bounds
 from app.market.tefas_feed import TefasFeedClient
 from app.market.yahoo_feed import YahooFeedClient
 from app.quant.pricing import evaluate_option_pricing
@@ -71,6 +71,35 @@ class PortfolioSummaryService:
         if pos["currency"] == "TRY":
             return p_local, (qty * p_local) / fx
         return p_local, qty * p_local
+
+    def _cached_sparkline(self, symbol: str, asset_type: str, max_points: int = 24) -> list[float]:
+        """Return recent in-memory sparkline points without triggering any network request."""
+        sym = (symbol or "").upper().strip()
+        at = (asset_type or "").upper().strip()
+        if not sym:
+            return []
+
+        if sym == "XAUUSD":
+            paxg = self.store.get("PAXGUSDT")
+            return list(paxg.sparkline)[-max_points:] if (paxg and paxg.sparkline) else []
+        if sym == "XAUTRY_GR":
+            paxg = self.store.get("PAXGUSDT")
+            fx = self.store.usd_try_rate
+            if paxg and paxg.sparkline and fx > 0:
+                return [
+                    round((p * fx) / TROY_OUNCE_GRAMS, 2)
+                    for p in list(paxg.sparkline)[-max_points:]
+                ]
+            return []
+        if at in ("OPTION", "CRYPTO_SPOT"):
+            st = self.store.get(sym)
+            return list(st.sparkline)[-max_points:] if (st and st.sparkline) else []
+        if at == "TEFAS_FUND":
+            tq = self.tefas.get_cached(sym) if self.tefas else None
+            return list(tq.sparkline)[-max_points:] if (tq and tq.sparkline) else []
+
+        yq = self.yahoo.get_cached(sym)
+        return list(yq.sparkline)[-max_points:] if (yq and yq.sparkline) else []
 
     def _option_mark_bid(self, pos: dict[str, Any], settings_row: dict[str, Any], now_ms: int) -> float:
         sym = str(pos["symbol"])
@@ -457,6 +486,7 @@ class PortfolioSummaryService:
                         "close_reason": r["close_reason"],
                         "opened_at": r["opened_at"],
                         "closed_at": r["closed_at"],
+                        "sparkline": self._cached_sparkline(str(r["symbol"]), "OPTION"),
                     }
                 )
 
@@ -499,6 +529,7 @@ class PortfolioSummaryService:
                         "close_reason": None,
                         "opened_at": r["opened_at"],
                         "closed_at": None,
+                        "sparkline": self._cached_sparkline(str(r["symbol"]), str(r["asset_type"])),
                     }
                 )
 

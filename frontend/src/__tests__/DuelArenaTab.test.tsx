@@ -465,4 +465,91 @@ describe('DuelArenaTab', () => {
       expect(screen.getByTestId('duel-benchmark-legend')).toHaveTextContent('Altın (Ons)');
     });
   });
+
+  it('renders Trend sparkline column in portfolio table and opens AssetDetailDrawer on click', async () => {
+    const userPosWithSpark: PositionItem[] = [
+      {
+        ...mockUserPositions[0],
+        sparkline: [300, 308, 312, 318],
+      },
+    ];
+    vi.spyOn(apiClient, 'getPositions').mockImplementation(async (_status, _asset, portfolioId) => {
+      return portfolioId === 'AI' ? mockAiPositions : userPosWithSpark;
+    });
+    vi.spyOn(apiClient, 'getAssetFundamentals').mockResolvedValue({
+      symbol: 'THYAO.IS',
+      asset_class: 'BIST_STOCK',
+      pe_ratio: 6.4,
+      pb_ratio: 1.2,
+      roe_pct: 22.0,
+      market_cap_try: 400_000_000_000,
+      market_cap_usd: null,
+      return_1m_pct: null,
+      return_3m_pct: null,
+      return_1y_pct: null,
+      allocation: [],
+      kap_disclosures: [],
+      source: 'ISYATIRIM',
+      updated_at: null,
+      stale: false,
+    });
+    vi.spyOn(apiClient, 'getTechnicalSummary').mockResolvedValue({
+      symbol: 'THYAO.IS',
+      timeframe: '1d',
+      overall: { signal: 'NEUTRAL', label_tr: 'Nötr', buy: 0, sell: 0, neutral: 0 },
+      moving_averages: { items: [], summary: { signal: 'NEUTRAL', buy: 0, sell: 0, neutral: 0 } },
+      indicators: { items: [], summary: { signal: 'NEUTRAL', buy: 0, sell: 0, neutral: 0 } },
+      pivots: null,
+      updated_at: null,
+      stale: false,
+      insufficient_data: true,
+    });
+    vi.spyOn(apiClient, 'getAssetHistory').mockResolvedValue({
+      symbol: 'THYAO.IS',
+      range: '1m',
+      currency: 'TRY',
+      asset_class: 'BIST_STOCK',
+      source: 'YAHOO',
+      points: [
+        { time: 1730419200, value: 300 },
+        { time: 1732924800, value: 318 },
+      ],
+      change_abs: 18,
+      change_pct: 6.0,
+      period_high: 320,
+      period_low: 298,
+      last_price: 318,
+    });
+
+    render(
+      <DuelArenaTab
+        onJumpMarkets={vi.fn()}
+        onActionSuccess={vi.fn()}
+        onActionError={vi.fn()}
+      />,
+    );
+
+    const userCard = await screen.findByTestId('duel-card-user');
+    await waitFor(() => {
+      expect(within(userCard).getByText('THYAO.IS')).toBeInTheDocument();
+    });
+
+    // Trend kolonu başlığı ve col-sparkline sınıfı
+    const trendHeader = within(userCard).getByRole('columnheader', { name: 'Trend' });
+    expect(trendHeader).toHaveClass('col-sparkline');
+
+    // THYAO.IS satırında SVG sparkline butonu, Faiz satırında "—" olmalı
+    const sparkBtn = within(userCard).getByRole('button', { name: 'THYAO.IS fiyat grafiği' });
+    expect(sparkBtn.querySelector('svg polyline')).not.toBeNull();
+
+    const interestRow = within(userCard).getByText('TRY Faiz %40').closest('tr')!;
+    expect(interestRow.querySelector('.duel-sparkline-empty')).toHaveTextContent('—');
+
+    // Sparkline'a tıklayınca AssetDetailDrawer açılmalı
+    fireEvent.click(sparkBtn);
+    await waitFor(() => {
+      expect(screen.getByTestId('asset-detail-drawer')).toBeInTheDocument();
+    });
+    expect(within(screen.getByTestId('asset-detail-drawer')).getByText('THYAO.IS')).toBeInTheDocument();
+  });
 });

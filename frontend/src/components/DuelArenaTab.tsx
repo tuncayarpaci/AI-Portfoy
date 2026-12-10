@@ -19,6 +19,7 @@ import { AssetDetailDrawer, type AssetDetailContext } from './AssetDetailDrawer'
 import { AssetTooltip } from './AssetTooltip';
 import { DuelEquityChart } from './DuelEquityChart';
 import { EconomicCalendarCard } from './EconomicCalendarCard';
+import { SvgSparkline } from './SvgSparkline';
 
 interface DuelArenaTabProps {
   refreshKey?: number;
@@ -134,6 +135,7 @@ interface HoldingRow {
   weightPct: number;
   pnlUsd?: number;
   pnlPct?: number;
+  sparkline?: number[];
   localText?: string;
 }
 
@@ -200,6 +202,7 @@ function buildHoldingRows(
       weightPct,
       pnlUsd: pos.pnl_usd ?? 0,
       pnlPct: pos.pnl_pct ?? 0,
+      sparkline: Array.isArray(pos.sparkline) ? pos.sparkline : undefined,
     });
   }
 
@@ -392,6 +395,9 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
         apiClient.getInterestAccounts('AI'),
       ]);
 
+      let overviewUserSparkBySym: Map<string, number[]> | null = null;
+      let overviewAiSparkBySym: Map<string, number[]> | null = null;
+
       if (results[0].status === 'fulfilled') {
         const ov = results[0].value;
         setOverview(ov);
@@ -400,9 +406,19 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
         }
         if (Array.isArray(ov.user?.positions)) {
           setUserPositions(ov.user.positions);
+          overviewUserSparkBySym = new Map(
+            ov.user.positions
+              .filter((p) => Array.isArray(p.sparkline) && p.sparkline.length >= 2)
+              .map((p) => [p.symbol, p.sparkline as number[]]),
+          );
         }
         if (Array.isArray(ov.ai?.positions)) {
           setAiPositions(ov.ai.positions);
+          overviewAiSparkBySym = new Map(
+            ov.ai.positions
+              .filter((p) => Array.isArray(p.sparkline) && p.sparkline.length >= 2)
+              .map((p) => [p.symbol, p.sparkline as number[]]),
+          );
         }
       }
       if (results[1].status === 'fulfilled') {
@@ -412,10 +428,24 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
         setDecisions(results[2].value);
       }
       if (results[3].status === 'fulfilled') {
-        setUserPositions(results[3].value);
+        const mergedUser = results[3].value.map((p) =>
+          Array.isArray(p.sparkline) && p.sparkline.length >= 2
+            ? p
+            : overviewUserSparkBySym?.has(p.symbol)
+              ? { ...p, sparkline: overviewUserSparkBySym.get(p.symbol) }
+              : p,
+        );
+        setUserPositions(mergedUser);
       }
       if (results[4].status === 'fulfilled') {
-        setAiPositions(results[4].value);
+        const mergedAi = results[4].value.map((p) =>
+          Array.isArray(p.sparkline) && p.sparkline.length >= 2
+            ? p
+            : overviewAiSparkBySym?.has(p.symbol)
+              ? { ...p, sparkline: overviewAiSparkBySym.get(p.symbol) }
+              : p,
+        );
+        setAiPositions(mergedAi);
       }
       if (results[5].status === 'fulfilled') {
         setUserInterest(results[5].value?.accounts ?? []);
@@ -646,6 +676,7 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
               <thead>
                 <tr>
                   <th>Varlık</th>
+                  <th className="col-sparkline">Trend</th>
                   <th className="num">Değer</th>
                   <th className="num">Ağırlık</th>
                   <th className="num">K/Z • Tutar</th>
@@ -655,33 +686,72 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
                 {visibleRows.map((row) => {
                   const pnl = row.pnlUsd ?? 0;
                   const pnlPct = row.pnlPct ?? 0;
+                  const isPosition = row.kind === 'position';
+                  const hasSparkline =
+                    isPosition && Array.isArray(row.sparkline) && row.sparkline.length >= 2;
+                  const openRowDetail = () => {
+                    if (!isPosition) return;
+                    setDetailAsset({
+                      symbol: row.symbol,
+                      assetType: row.assetType,
+                      currency: row.currency,
+                      priceLocal: row.priceLocal,
+                      sparkline: row.sparkline,
+                    });
+                  };
                   return (
-                    <tr key={`${portfolioId}-${row.key}`}>
+                    <tr
+                      key={`${portfolioId}-${row.key}`}
+                      className={isPosition ? 'duel-holding-row-clickable' : undefined}
+                      onClick={isPosition ? openRowDetail : undefined}
+                    >
                       <td>
                         <div className="duel-holding-symbol-cell">
                           <AssetTooltip symbol={row.tooltipSymbol} assetType={row.assetType}>
                             <strong className="mono">{row.symbol}</strong>
                           </AssetTooltip>
                           <span className={`duel-type-badge ${row.badgeCls}`}>{row.badge}</span>
-                          {row.kind === 'position' && (
+                          {isPosition && (
                             <button
                               type="button"
                               className="duel-detail-btn"
                               title={`${row.symbol} temel analiz detayı`}
                               aria-label={`${row.symbol} temel analiz detayı`}
-                              onClick={() =>
-                                setDetailAsset({
-                                  symbol: row.symbol,
-                                  assetType: row.assetType,
-                                  currency: row.currency,
-                                  priceLocal: row.priceLocal,
-                                })
-                              }
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openRowDetail();
+                              }}
                             >
                               ℹ
                             </button>
                           )}
                         </div>
+                      </td>
+                      <td className="col-sparkline">
+                        {hasSparkline ? (
+                          <button
+                            type="button"
+                            className="duel-sparkline-btn"
+                            title={`${row.symbol} fiyat grafiği ve analiz`}
+                            aria-label={`${row.symbol} fiyat grafiği`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openRowDetail();
+                            }}
+                          >
+                            <SvgSparkline
+                              points={row.sparkline as number[]}
+                              width={68}
+                              height={22}
+                              positive={pnlPct >= 0}
+                              strokeWidth={1.6}
+                            />
+                          </button>
+                        ) : (
+                          <span className="duel-sparkline-empty" aria-hidden="true">
+                            —
+                          </span>
+                        )}
                       </td>
                       <td className="num mono">{formatUsd(row.valueUsd)}</td>
                       <td className="num mono">{formatPct(row.weightPct, { decimals: 1 })}</td>
