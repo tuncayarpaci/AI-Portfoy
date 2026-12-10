@@ -5,6 +5,7 @@ import type {
   TechnicalSignal,
   TechnicalSummaryResponse,
   TechnicalTimeframe,
+  TefasFundType,
 } from '../types/api';
 import { formatPct, formatTry, formatUsd } from '../utils/format';
 import { AssetPriceChart } from './AssetPriceChart';
@@ -18,6 +19,8 @@ export interface AssetDetailContext {
   priceUsd?: number;
   changePct?: number;
   sparkline?: number[];
+  fundType?: TefasFundType | string;
+  tradable?: boolean;
 }
 
 export interface AssetDetailDrawerProps {
@@ -277,6 +280,9 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
   const isBist = effectiveClass === 'BIST_STOCK' || symbol.toUpperCase().endsWith('.IS');
   const isEquity = isBist || effectiveClass === 'US_STOCK' || effectiveClass === 'WORLD_STOCK';
   const isTefas = effectiveClass === 'TEFAS_FUND';
+  const effectiveFundType = (asset.fundType ?? data?.fund_type ?? '').toUpperCase();
+  const isEmkFund = effectiveFundType === 'EMK';
+  const isTradeDisabled = asset.tradable === false || isEmkFund;
 
   const hasEquityData =
     data !== null &&
@@ -396,6 +402,19 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
                 {asset.symbol}
               </h2>
               <span className={`pill ${badgeMeta.cls}`}>{badgeMeta.label}</span>
+              {effectiveFundType && (effectiveFundType === 'YAT' || effectiveFundType === 'EMK' || effectiveFundType === 'BYF') && (
+                <span
+                  className={`pill ${
+                    effectiveFundType === 'EMK'
+                      ? 'pill-amber'
+                      : effectiveFundType === 'BYF'
+                        ? 'pill-sky'
+                        : 'pill-teal'
+                  }`}
+                >
+                  {effectiveFundType}
+                </span>
+              )}
               {data?.stale && (
                 <span className="pill pill-amber" data-testid="stale-badge">
                   Önbellek verisi
@@ -823,13 +842,34 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
         {(onOpenTrade || onCreateAlert) && (
           <footer className="asset-detail-footer">
             {onOpenTrade && (
-              <button
-                type="button"
-                className="asset-detail-cta"
-                onClick={() => onOpenTrade(asset.symbol)}
-              >
-                Bu Varlıkla Al / Sat Yap
-              </button>
+              isTradeDisabled ? (
+                <div className="asset-detail-readonly-wrap" data-testid="drawer-emk-readonly">
+                  <button
+                    type="button"
+                    className="asset-detail-cta is-disabled"
+                    disabled
+                    aria-disabled="true"
+                    title={
+                      isEmkFund
+                        ? 'Emeklilik fonları (EMK) yalnızca inceleme amaçlıdır; sanal al/sat yapılamaz.'
+                        : 'Bu fon şu an sanal al/sat için uygun değil.'
+                    }
+                  >
+                    {isEmkFund ? 'Sadece İnceleme (EMK)' : 'Al / Sat Devre Dışı'}
+                  </button>
+                  <span className="pill pill-amber asset-detail-readonly-badge">
+                    BES • Yalnızca İnceleme
+                  </span>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="asset-detail-cta"
+                  onClick={() => onOpenTrade(asset.symbol)}
+                >
+                  Bu Varlıkla Al / Sat Yap
+                </button>
+              )
             )}
             {onCreateAlert && (
               <button

@@ -68,14 +68,18 @@ BINANCE_RANGE_PARAMS: dict[str, tuple[str, int]] = {
 TEFAS_RANGE_DAYS: dict[str, int] = {
     "1d": 10,
     "1w": 14,
-    "1m": 35,
+    "1m": 28,
     "3m": 95,
     "6m": 185,
     "1y": 370,
     "5y": 365 * 5,
 }
-TEFAS_CHUNK_DAYS = 90
-TEFAS_MAX_CHUNKS = 12
+TEFAS_CHUNK_DAYS = 28
+TEFAS_MAX_CHUNKS = 13
+TEFAS_CHUNK_DELAY_SEC = 0.25
+TEFAS_RETRY_BASE_DELAY_SEC = 0.6
+TEFAS_MAX_RETRIES = 2
+TEFAS_MAX_SERIES_SEC = 20.0
 
 INTEREST_SYMBOLS: frozenset[str] = frozenset(
     {"VAULT_USD", "VAULT_TRY", "USD_VAULT", "TRY_VAULT", "INTEREST_USD", "INTEREST_TRY"}
@@ -207,6 +211,52 @@ def candles_to_points(candles: list[Any]) -> list[dict[str, Any]]:
     ]
 
 
+def build_tefas_date_windows(
+    total_days: int,
+    now_utc: datetime | None = None,
+    *,
+    chunk_days: int = TEFAS_CHUNK_DAYS,
+    max_chunks: int = TEFAS_MAX_CHUNKS,
+) -> tuple[list[tuple[datetime, datetime]], bool]:
+    """Split a TEFAS history lookback into <= chunk_days windows (newest first).
+
+    TEFAS /api/funds/fonGnlBlgSiraliGetir rejects spans > 1 month, so every window
+    strictly satisfies (end_dt - start_dt).days <= chunk_days.
+    Returns (windows, truncated).
+    """
+    end_ref = now_utc or datetime.now(timezone.utc)
+    safe_chunk = max(1, min(int(chunk_days), 28))
+    safe_max_chunks = max(1, int(max_chunks))
+    windows: list[tuple[datetime, datetime]] = []
+    cursor_end = end_ref
+    remaining = max(0, int(total_days))
+
+    while remaining > 0 and len(windows) < safe_max_chunks:
+        span = min(safe_chunk, remaining)
+        cursor_start = cursor_end - timedelta(days=span)
+        windows.append((cursor_start, cursor_end))
+        cursor_end = cursor_start - timedelta(days=1)
+        remaining -= span + 1
+
+    return windows, remaining > 0
+
+
+def _is_tefas_throttle_payload(payload: Any) -> bool:
+    if not isinstance(payload, dict):
+        return False
+    err_msg = str(payload.get("errorMessage") or payload.get("errorCode") or "").upper()
+    if not err_msg:
+        return False
+    return (
+        "ERR-224" in err_msg
+        or "429" in err_msg
+        or "TOO MANY" in err_msg
+        or "RATE" in err_msg
+        or "ÇOK FAZLA" in err_msg
+        or "COK FAZLA" in err_msg
+    )
+
+
 def parse_tefas_history_points(symbol: str, payload: Any) -> list[dict[str, Any]]:
     """Parse TEFAS fonGnlBlgSiraliGetir response rows into OHLC-compatible point dicts."""
     if not isinstance(payload, dict):
@@ -322,6 +372,10 @@ class MarketHistoryService:
         self._cache: dict[tuple[str, str], tuple[float, float, dict[str, Any]]] = {}
         self._locks: dict[tuple[str, str], asyncio.Lock] = {}
         self._http_sem = asyncio.Semaphore(4)
+        self._tefas_chunk_delay_sec: float = TEFAS_CHUNK_DELAY_SEC
+        self._tefas_retry_base_delay_sec: float = TEFAS_RETRY_BASE_DELAY_SEC
+        self._tefas_max_retries: int = TEFAS_MAX_RETRIES
+        self._tefas_max_series_sec: float = TEFAS_MAX_SERIES_SEC
 
     def _ttl_for_range(self, range_str: str) -> float:
         return SHORT_RANGE_TTL_SEC if range_str in ("1d", "1w") else LONG_RANGE_TTL_SEC
@@ -466,14 +520,33 @@ class MarketHistoryService:
             logger.warning("Binance klines fetch failed for %s (%s): %s", symbol, range_str, exc)
             return []
 
+    async def _resolve_tefas_fund_type(self, symbol: str) -> str:
+        try:
+            row = await self.db.fetchone(
+                "SELECT fund_type FROM tefas_fund_catalog WHERE symbol = ?",
+                (symbol.upper().strip(),),
+            )
+            if row and row.get("fund_type"):
+                ft = str(row["fund_type"]).upper().strip()
+                if ft in ("YAT", "EMK", "BYF"):
+                    return ft
+        except Exception as exc:
+            logger.debug("History TEFAS fund_type lookup skipped for %s: %s", symbol, exc)
+        return "YAT"
+
     async def _fetch_tefas_chunk(
         self,
         symbol: str,
         start_dt: datetime,
         end_dt: datetime,
-    ) -> list[dict[str, Any]]:
+        fund_type: str = "YAT",
+    ) -> tuple[list[dict[str, Any]], bool]:
+        """Fetch a single TEFAS history window (<= 28 days) with short 429/ERR-224 backoff.
+
+        Returns (points, throttled).
+        """
         payload: dict[str, Any] = {
-            "fonTipi": "YAT",
+            "fonTipi": fund_type,
             "fonKodu": symbol,
             "aramaMetni": None,
             "fonTurKod": None,
@@ -493,13 +566,41 @@ class MarketHistoryService:
             "Accept": "application/json",
             "Content-Type": "application/json",
         }
-        try:
-            status, data = await self._http_post_json(TEFAS_API_URL, payload, headers)
+        max_attempts = max(1, int(self._tefas_max_retries) + 1)
+        for attempt in range(max_attempts):
+            try:
+                status, data = await self._http_post_json(TEFAS_API_URL, payload, headers)
+            except Exception as exc:
+                logger.debug(
+                    "TEFAS history chunk failed for %s (%s-%s): %s",
+                    symbol,
+                    payload["basTarih"],
+                    payload["bitTarih"],
+                    exc,
+                )
+                return [], False
+
+            throttled = status == 429 or (status == 200 and _is_tefas_throttle_payload(data))
+            transient_err = status in (500, 502, 503, 504)
+            if throttled or transient_err:
+                if attempt < max_attempts - 1:
+                    delay = max(0.0, self._tefas_retry_base_delay_sec * (2**attempt))
+                    if delay > 0:
+                        await asyncio.sleep(delay)
+                    continue
+                logger.warning(
+                    "TEFAS history chunk throttled/failed for %s (%s-%s, status=%s)",
+                    symbol,
+                    payload["basTarih"],
+                    payload["bitTarih"],
+                    status,
+                )
+                return [], throttled
+
             if status == 200 and data:
-                return parse_tefas_history_points(symbol, data)
-        except Exception as exc:
-            logger.debug("TEFAS history chunk failed for %s (%s-%s): %s", symbol, payload["basTarih"], payload["bitTarih"], exc)
-        return []
+                return parse_tefas_history_points(symbol, data), False
+            return [], False
+        return [], True
 
     async def _fetch_tefas_series(
         self,
@@ -507,30 +608,28 @@ class MarketHistoryService:
         range_str: str,
     ) -> tuple[list[dict[str, Any]], str | None]:
         total_days = TEFAS_RANGE_DAYS[range_str]
-        now_utc = datetime.now(timezone.utc)
-        windows: list[tuple[datetime, datetime]] = []
-        cursor_end = now_utc
-        remaining = total_days
-        truncated = False
+        windows, truncated = build_tefas_date_windows(total_days)
+        fund_type = await self._resolve_tefas_fund_type(symbol)
 
-        while remaining > 0 and len(windows) < TEFAS_MAX_CHUNKS:
-            span = min(TEFAS_CHUNK_DAYS, remaining)
-            cursor_start = cursor_end - timedelta(days=span)
-            windows.append((cursor_start, cursor_end))
-            cursor_end = cursor_start - timedelta(days=1)
-            remaining -= span + 1
-
-        if remaining > 0:
-            truncated = True
-
-        chunk_results = await asyncio.gather(
-            *(self._fetch_tefas_chunk(symbol, start_dt, end_dt) for start_dt, end_dt in windows),
-            return_exceptions=True,
-        )
         all_pts: list[dict[str, Any]] = []
-        for res in chunk_results:
-            if isinstance(res, list):
-                all_pts.extend(res)
+        started_mono = time.monotonic()
+        for idx, (start_dt, end_dt) in enumerate(windows):
+            if idx > 0:
+                if (time.monotonic() - started_mono) >= self._tefas_max_series_sec:
+                    truncated = True
+                    break
+                if self._tefas_chunk_delay_sec > 0:
+                    await asyncio.sleep(self._tefas_chunk_delay_sec)
+
+            pts, throttled = await self._fetch_tefas_chunk(
+                symbol, start_dt, end_dt, fund_type=fund_type
+            )
+            if pts:
+                all_pts.extend(pts)
+            if throttled:
+                if idx < len(windows) - 1:
+                    truncated = True
+                break
 
         norm = normalize_history_points(all_pts, precision=6)
         note: str | None = None
@@ -579,6 +678,13 @@ class MarketHistoryService:
                 if atype == "TEFAS_FUND":
                     return "TEFAS_FUND", "TRY", "TEFAS"
                 return atype, curr, "YAHOO"
+
+            cat_row = await self.db.fetchone(
+                "SELECT 1 AS ok FROM tefas_fund_catalog WHERE symbol = ?",
+                (sym,),
+            )
+            if cat_row is not None:
+                return "TEFAS_FUND", "TRY", "TEFAS"
         except Exception as exc:
             logger.debug("History metadata lookup skipped for %s: %s", sym, exc)
 

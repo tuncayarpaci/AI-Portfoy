@@ -8,6 +8,7 @@ export interface DiscoverPanelProps {
   onAddedSymbol?: (symbol: string, displayName: string) => void;
   onError?: (message: string) => void;
   onOpenDetail?: (item: DiscoverItem) => void;
+  onOpenTefasScreener?: () => void;
 }
 
 const DISCOVER_TABS: Array<{ id: DiscoverCategory; label: string }> = [
@@ -40,6 +41,7 @@ export const DiscoverPanel: React.FC<DiscoverPanelProps> = ({
   onAddedSymbol,
   onError,
   onOpenDetail,
+  onOpenTefasScreener,
 }) => {
   const [open, setOpen] = useState(defaultOpen);
   const [category, setCategory] = useState<DiscoverCategory>('tefas_top');
@@ -176,6 +178,15 @@ export const DiscoverPanel: React.FC<DiscoverPanelProps> = ({
                 {tab.label}
               </button>
             ))}
+            {onOpenTefasScreener && (
+              <button
+                type="button"
+                className="chip tefas-shortcut-chip"
+                onClick={onOpenTefasScreener}
+              >
+                Tüm TEFAS Fonlarını Tara →
+              </button>
+            )}
           </div>
 
           {loading && (

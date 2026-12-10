@@ -63,7 +63,19 @@ class PortfolioSummaryService:
             return p, qty * p
         if pos.get("asset_type") == "TEFAS_FUND":
             tq = await self.tefas.get_quote(sym, allow_network=False) if self.tefas else None
-            p_try = tq.price_local if (tq and tq.price_local > 0) else float(pos["avg_cost_local"])
+            if tq and tq.price_local > 0:
+                p_try = tq.price_local
+            else:
+                p_try = float(pos["avg_cost_local"])
+                try:
+                    cat_row = await self.db.fetchone(
+                        "SELECT price_try FROM tefas_fund_catalog WHERE symbol = ?",
+                        (sym,),
+                    )
+                    if cat_row and cat_row.get("price_try") and float(cat_row["price_try"]) > 0:
+                        p_try = float(cat_row["price_try"])
+                except Exception:
+                    pass
             return p_try, (qty * p_try) / fx
 
         quote = await self.yahoo.get_quote(sym, allow_network=False)

@@ -21,6 +21,7 @@ from app.market.fundamentals_feed import FundamentalsService
 from app.market.history_service import MarketHistoryService
 from app.market.store import MarketStore
 from app.market.technical_feed import TechnicalFeedService
+from app.market.tefas_catalog import TefasCatalogService
 from app.market.tefas_feed import TefasFeedClient
 from app.market.yahoo_feed import YahooFeedClient
 from app.portfolio.alerts import AlertService
@@ -58,6 +59,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         binance_client = BinanceMarketClient(settings, market_store)
         yahoo_feed = YahooFeedClient(settings, db)
         tefas_feed = TefasFeedClient(settings, db)
+        tefas_catalog = TefasCatalogService(settings, db)
+        await tefas_catalog.load_from_db()
         fundamentals_service = FundamentalsService(
             settings,
             db,
@@ -99,6 +102,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         app.state.binance_client = binance_client
         app.state.yahoo_feed = yahoo_feed
         app.state.tefas_feed = tefas_feed
+        app.state.tefas_catalog = tefas_catalog
         app.state.fundamentals_service = fundamentals_service
         app.state.technical_service = technical_service
         app.state.history_service = history_service
@@ -114,6 +118,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             binance_client.start()
             yahoo_feed.start()
             tefas_feed.start()
+            if settings.tefas_catalog_enabled:
+                tefas_catalog.start()
             fundamentals_service.start()
             options_engine.start()
             summary_service.start()
@@ -131,6 +137,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
                 await summary_service.stop()
                 await options_engine.stop()
                 await fundamentals_service.stop()
+                await tefas_catalog.stop()
                 await tefas_feed.stop()
                 await yahoo_feed.stop()
                 await binance_client.stop()

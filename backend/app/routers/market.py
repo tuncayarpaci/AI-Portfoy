@@ -9,13 +9,14 @@ from typing import Any, Literal
 import orjson
 from fastapi import APIRouter, Depends, Query, Request, WebSocket, WebSocketDisconnect
 
-from app.auth.deps import AuthUser, get_ws_active_user, is_allowed_origin, require_active_user
+from app.auth.deps import AuthUser, get_ws_active_user, is_allowed_origin, require_active_user, require_admin
 from app.db.database import resolve_portfolio_id
 from app.errors import AppError
 from app.market.calendar_feed import VALID_CALENDAR_SCOPES, get_economic_calendar_response
 from app.market.fundamentals_feed import VALID_DISCOVER_CATEGORIES
 from app.market.store import OPTION_SYMBOLS, current_window_bounds
 from app.market.technical_feed import VALID_TIMEFRAMES
+from app.market.tefas_catalog import SORT_FIELD_MAP
 from app.quant.pricing import build_symbol_market_view
 from app.routers.duel import compute_duel_leader
 
@@ -140,9 +141,11 @@ async def market_fundamentals(
                 SELECT 1 AS ok FROM watchlist_symbols WHERE symbol = ?
                 UNION ALL
                 SELECT 1 AS ok FROM spot_positions WHERE symbol = ? AND quantity > 0
+                UNION ALL
+                SELECT 1 AS ok FROM tefas_fund_catalog WHERE symbol = ?
                 LIMIT 1
                 """,
-                (sym, sym),
+                (sym, sym, sym),
             )
             allow_fetch = tracked is not None
         except Exception as exc:
@@ -175,6 +178,26 @@ async def market_fundamentals(
     yahoo_feed = getattr(request.app.state, "yahoo_feed", None)
     yq = yahoo_feed.get_cached(sym) if yahoo_feed is not None else None
 
+    tefas_catalog = getattr(request.app.state, "tefas_catalog", None)
+    cat_entry = tefas_catalog.get_entry(sym) if tefas_catalog is not None else None
+    if cat_entry is None and db is not None:
+        try:
+            cat_row = await db.fetchone("SELECT * FROM tefas_fund_catalog WHERE symbol = ?", (sym,))
+        except Exception:
+            cat_row = None
+    else:
+        cat_row = None
+
+    def _cat_val(attr: str) -> Any:
+        if cat_entry is not None:
+            return getattr(cat_entry, attr, None)
+        if cat_row is not None:
+            return cat_row.get(attr)
+        return None
+
+    if not asset_class and (cat_entry is not None or cat_row is not None):
+        asset_class = "TEFAS_FUND"
+
     day_low = data.get("day_low") if data.get("day_low") is not None else (yq.day_low if yq else None)
     day_high = data.get("day_high") if data.get("day_high") is not None else (yq.day_high if yq else None)
     week_52_low = (
@@ -184,7 +207,11 @@ async def market_fundamentals(
         data.get("week_52_high") if data.get("week_52_high") is not None else (yq.week_52_high if yq else None)
     )
 
-    return {
+    ret_1m = data.get("return_1m_pct") if data.get("return_1m_pct") is not None else _cat_val("return_1m_pct")
+    ret_3m = data.get("return_3m_pct") if data.get("return_3m_pct") is not None else _cat_val("return_3m_pct")
+    ret_1y = data.get("return_1y_pct") if data.get("return_1y_pct") is not None else _cat_val("return_1y_pct")
+
+    resp: dict[str, Any] = {
         "symbol": sym,
         "asset_class": asset_class,
         "pe_ratio": data.get("pe_ratio"),
@@ -192,9 +219,9 @@ async def market_fundamentals(
         "roe_pct": data.get("roe_pct"),
         "market_cap_try": data.get("market_cap_try"),
         "market_cap_usd": data.get("market_cap_usd"),
-        "return_1m_pct": data.get("return_1m_pct"),
-        "return_3m_pct": data.get("return_3m_pct"),
-        "return_1y_pct": data.get("return_1y_pct"),
+        "return_1m_pct": ret_1m,
+        "return_3m_pct": ret_3m,
+        "return_1y_pct": ret_1y,
         "day_low": day_low,
         "day_high": day_high,
         "week_52_low": week_52_low,
@@ -205,10 +232,26 @@ async def market_fundamentals(
         "analyst_count": data.get("analyst_count"),
         "allocation": data.get("allocation") or [],
         "kap_disclosures": kap_disclosures,
-        "source": data.get("source"),
-        "updated_at": data.get("updated_at"),
+        "source": data.get("source") or ("TEFAS_CATALOG" if (cat_entry or cat_row) else None),
+        "updated_at": data.get("updated_at") or _cat_val("updated_at"),
         "stale": bool(data.get("is_stale", False)),
     }
+    if cat_entry is not None or cat_row is not None:
+        resp.update(
+            {
+                "fund_type": _cat_val("fund_type"),
+                "category": _cat_val("category"),
+                "risk_level": _cat_val("risk_level"),
+                "aum_try": _cat_val("aum_try"),
+                "investor_count": _cat_val("investor_count"),
+                "return_6m_pct": _cat_val("return_6m_pct"),
+                "return_ytd_pct": _cat_val("return_ytd_pct"),
+                "return_3y_pct": _cat_val("return_3y_pct"),
+                "return_5y_pct": _cat_val("return_5y_pct"),
+                "tefas_traded": bool(_cat_val("tefas_traded")),
+            }
+        )
+    return resp
 
 
 @router.get("/api/market/technical/{symbol}")
@@ -243,9 +286,11 @@ async def market_technical(
                 SELECT 1 AS ok FROM watchlist_symbols WHERE symbol = ?
                 UNION ALL
                 SELECT 1 AS ok FROM spot_positions WHERE symbol = ? AND quantity > 0
+                UNION ALL
+                SELECT 1 AS ok FROM tefas_fund_catalog WHERE symbol = ?
                 LIMIT 1
                 """,
-                (sym, sym),
+                (sym, sym, sym),
             )
             allow_fetch = tracked is not None
         except Exception as exc:
@@ -386,6 +431,145 @@ async def market_calendar(
         scope=norm_scope,
         fundamentals_service=svc,
     )
+
+
+@router.get("/api/market/tefas/screener")
+async def market_tefas_screener(
+    request: Request,
+    q: str | None = Query(default=None, max_length=100),
+    fund_type: Literal["YAT", "EMK", "BYF", "ALL"] = Query(default="YAT"),
+    category: str | None = Query(default=None, max_length=120),
+    include_non_tefas: bool = Query(default=False),
+    min_risk: int | None = Query(default=None, ge=1, le=7),
+    max_risk: int | None = Query(default=None, ge=1, le=7),
+    sort_by: str = Query(default="return_1y"),
+    sort_dir: Literal["asc", "desc"] = Query(default="desc"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=100),
+    user: AuthUser = Depends(require_active_user),
+) -> dict[str, Any]:
+    if min_risk is not None and max_risk is not None and min_risk > max_risk:
+        raise AppError(
+            "min_risk değeri max_risk değerinden büyük olamaz.",
+            status_code=400,
+            code="INVALID_RISK_RANGE",
+        )
+
+    norm_sort = (sort_by or "return_1y").strip().lower()
+    if norm_sort not in SORT_FIELD_MAP:
+        raise AppError(
+            f"Geçersiz sıralama alanı: {sort_by}",
+            status_code=400,
+            code="INVALID_SORT_BY",
+        )
+
+    catalog = getattr(request.app.state, "tefas_catalog", None)
+    if catalog is None:
+        return {
+            "items": [],
+            "total": 0,
+            "total_count": 0,
+            "page": page,
+            "page_size": page_size,
+            "total_pages": 1,
+            "categories": [],
+            "type_counts": {"YAT": 0, "EMK": 0, "BYF": 0},
+            "counts_by_type": {"YAT": 0, "EMK": 0, "BYF": 0},
+            "category_leaders": [],
+            "updated_at": None,
+            "stale": True,
+            "refreshing": False,
+            "meta": {
+                "updated_at": None,
+                "is_stale": True,
+                "refreshing": False,
+                "tefas_traded_count": 0,
+                "non_tefas_count": 0,
+                "total_catalog_count": 0,
+            },
+        }
+
+    if catalog.count == 0:
+        await catalog.load_from_db()
+
+    if catalog.is_expired():
+        catalog.trigger_background_refresh(force=False)
+
+    db = getattr(request.app.state, "db", None)
+    wl_syms: set[str] = set()
+    held_map: dict[str, float] = {}
+    if db is not None:
+        try:
+            wl_rows = await db.fetchall(
+                "SELECT symbol FROM watchlist_symbols WHERE data_source = 'TEFAS' OR asset_type = 'TEFAS_FUND'"
+            )
+            wl_syms = {str(r["symbol"]).upper() for r in wl_rows}
+            user_pid = resolve_portfolio_id(user.id, "USER")
+            pos_rows = await db.fetchall(
+                "SELECT symbol, quantity FROM spot_positions WHERE portfolio_id = ? AND quantity > 0",
+                (user_pid,),
+            )
+            held_map = {str(r["symbol"]).upper(): float(r["quantity"]) for r in pos_rows}
+        except Exception as exc:
+            logger.debug("TEFAS screener user context enrichment failed: %s", exc)
+
+    return catalog.query(
+        q=q,
+        fund_type=fund_type,
+        category=category,
+        include_non_tefas=include_non_tefas,
+        min_risk=min_risk,
+        max_risk=max_risk,
+        sort_by=norm_sort,
+        sort_dir=sort_dir,
+        page=page,
+        page_size=page_size,
+        watchlist_symbols=wl_syms,
+        held_quantities=held_map,
+    )
+
+
+async def _handle_tefas_catalog_refresh(request: Request) -> dict[str, Any]:
+    catalog = getattr(request.app.state, "tefas_catalog", None)
+    if catalog is None:
+        raise AppError(
+            "TEFAS katalog servisi başlatılmadı.",
+            status_code=503,
+            code="TEFAS_CATALOG_UNAVAILABLE",
+        )
+    if catalog.is_refreshing:
+        return {
+            "status": "already_refreshing",
+            "refreshing": True,
+            "count": catalog.count,
+            "updated_at": catalog.updated_at,
+            "is_stale": catalog.is_stale,
+        }
+    remaining = catalog.check_manual_refresh_cooldown()
+    if remaining > 0:
+        raise AppError(
+            f"Katalog yenileme bekleme süresinde ({int(remaining) + 1} sn sonra tekrar deneyin).",
+            status_code=429,
+            code="REFRESH_COOLDOWN",
+        )
+    catalog.mark_manual_refresh()
+    return await catalog.refresh_now(force=True)
+
+
+@router.post("/api/market/tefas/screener/refresh")
+async def market_tefas_screener_refresh(
+    request: Request,
+    _admin: AuthUser = Depends(require_admin),
+) -> dict[str, Any]:
+    return await _handle_tefas_catalog_refresh(request)
+
+
+@router.post("/api/market/tefas/refresh")
+async def market_tefas_refresh_alias(
+    request: Request,
+    _admin: AuthUser = Depends(require_admin),
+) -> dict[str, Any]:
+    return await _handle_tefas_catalog_refresh(request)
 
 
 @router.websocket("/ws/market")

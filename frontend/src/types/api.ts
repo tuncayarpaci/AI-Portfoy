@@ -601,6 +601,16 @@ export interface AssetFundamentalsResponse {
   source: string | null;
   updated_at: string | null;
   stale: boolean;
+  fund_type?: TefasFundType | string | null;
+  category?: string | null;
+  risk_level?: number | null;
+  aum_try?: number | null;
+  investor_count?: number | null;
+  return_6m_pct?: number | null;
+  return_ytd_pct?: number | null;
+  return_3y_pct?: number | null;
+  return_5y_pct?: number | null;
+  tefas_traded?: boolean;
 }
 
 export interface TechnicalSummaryCounts {
@@ -816,4 +826,118 @@ export interface AdminUserActionResponse {
   ok: boolean;
   user: AdminUserItem;
   portfolios?: { user: string; ai: string };
+}
+
+export type TefasFundType = 'YAT' | 'EMK' | 'BYF';
+export type TefasFundTypeFilter = TefasFundType | 'ALL';
+export type TefasScreenerSortBy =
+  | 'return_1m'
+  | 'return_3m'
+  | 'return_6m'
+  | 'return_ytd'
+  | 'return_1y'
+  | 'return_3y'
+  | 'return_5y'
+  | 'daily_change'
+  | 'price'
+  | 'aum'
+  | 'investors'
+  | 'risk'
+  | 'symbol';
+export type TefasSortDir = 'asc' | 'desc';
+
+export interface TefasScreenerQuery {
+  q?: string;
+  fund_type?: TefasFundTypeFilter;
+  category?: string;
+  include_non_tefas?: boolean;
+  min_risk?: number;
+  max_risk?: number;
+  sort_by?: TefasScreenerSortBy;
+  sort_dir?: TefasSortDir;
+  page?: number;
+  page_size?: number;
+}
+
+export interface TefasScreenerItem {
+  symbol: string;
+  code?: string;
+  fund_type: TefasFundType | string;
+  title: string;
+  category: string | null;
+  tefas_traded: boolean;
+  risk_level: number | null;
+  risk_value?: number | null;
+  price_try: number | null;
+  prev_price_try: number | null;
+  daily_change_pct: number | null;
+  change_1d_pct?: number | null;
+  price_date: string | null;
+  aum_try: number | null;
+  fund_size_try?: number | null;
+  investor_count: number | null;
+  return_1m_pct: number | null;
+  return_3m_pct: number | null;
+  return_6m_pct: number | null;
+  return_ytd_pct: number | null;
+  return_1y_pct: number | null;
+  return_3y_pct: number | null;
+  return_5y_pct: number | null;
+  in_watchlist: boolean;
+  held_quantity: number;
+  tradable: boolean;
+  updated_at: string | null;
+}
+
+export interface TefasScreenerCategory {
+  name: string;
+  count: number;
+}
+
+export interface TefasCategoryLeader {
+  short_label: string;
+  category: string;
+  symbol: string;
+  code?: string;
+  title: string;
+  fund_type: TefasFundType | string;
+  price_try: number | null;
+  daily_change_pct: number | null;
+  return_1m_pct: number | null;
+  return_1y_pct: number | null;
+  risk_level: number | null;
+}
+
+export interface TefasScreenerMeta {
+  updated_at: string | null;
+  is_stale: boolean;
+  refreshing: boolean;
+  tefas_traded_count: number;
+  non_tefas_count: number;
+  total_catalog_count: number;
+}
+
+export interface TefasScreenerResponse {
+  items: TefasScreenerItem[];
+  total: number;
+  total_count: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  categories: TefasScreenerCategory[];
+  type_counts: Record<string, number>;
+  counts_by_type: Record<string, number>;
+  category_leaders: TefasCategoryLeader[];
+  updated_at: string | null;
+  stale: boolean;
+  refreshing: boolean;
+  meta: TefasScreenerMeta;
+}
+
+export interface TefasRefreshResponse {
+  status: string;
+  refreshing?: boolean;
+  count: number;
+  updated_at: string | null;
+  is_stale: boolean;
 }

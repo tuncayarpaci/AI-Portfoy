@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiClient } from '../api/client';
 import { SpotMarketTab } from '../components/SpotMarketTab';
-import type { SpotWatchlistResponse } from '../types/api';
+import type { SpotWatchlistResponse, TefasScreenerResponse } from '../types/api';
 
 const mockWatchlist: SpotWatchlistResponse = {
   usd_try_rate: 35.6,
@@ -140,4 +140,181 @@ describe('SpotMarketTab', () => {
       expect(addSpy).toHaveBeenCalledWith('MAC', 'TEFAS');
     });
   });
+
+  it('switches to TEFAS Fon Tarama sub-tab, opens drawer for non-watchlist YAT/EMK funds, and enforces EMK read-only', async () => {
+    const screenerRes: TefasScreenerResponse = {
+      items: [
+        {
+          symbol: 'TLY',
+          fund_type: 'YAT',
+          title: 'TERA PORTFÖY HİSSE FONU',
+          category: 'Hisse Senedi Şemsiye Fonu',
+          tefas_traded: true,
+          risk_level: 7,
+          price_try: 6.241,
+          prev_price_try: 6.18,
+          daily_change_pct: 0.99,
+          price_date: '2026-12-10',
+          aum_try: 4_120_000_000,
+          investor_count: 28_900,
+          return_1m_pct: 8.4,
+          return_3m_pct: 21.6,
+          return_6m_pct: 38.9,
+          return_ytd_pct: 64.2,
+          return_1y_pct: 94.75,
+          return_3y_pct: null,
+          return_5y_pct: null,
+          in_watchlist: false,
+          held_quantity: 0,
+          tradable: true,
+          updated_at: '2026-12-10T10:15:00Z',
+        },
+        {
+          symbol: 'AHE',
+          fund_type: 'EMK',
+          title: 'ANADOLU HAYAT EMEKLİLİK ALTIN EYF',
+          category: 'Kıymetli Madenler Şemsiye Fonu',
+          tefas_traded: true,
+          risk_level: 6,
+          price_try: 0.542,
+          prev_price_try: 0.539,
+          daily_change_pct: 0.56,
+          price_date: '2026-12-10',
+          aum_try: 42_100_000_000,
+          investor_count: 412_000,
+          return_1m_pct: 3.38,
+          return_3m_pct: 11.7,
+          return_6m_pct: 24.3,
+          return_ytd_pct: 48.6,
+          return_1y_pct: 67.2,
+          return_3y_pct: 336.4,
+          return_5y_pct: 762.8,
+          in_watchlist: false,
+          held_quantity: 0,
+          tradable: false,
+          updated_at: '2026-12-10T10:15:00Z',
+        },
+      ],
+      total: 2,
+      total_count: 2,
+      page: 1,
+      page_size: 50,
+      total_pages: 1,
+      categories: [{ name: 'Hisse Senedi Şemsiye Fonu', count: 1 }],
+      type_counts: { YAT: 1, EMK: 1, BYF: 0 },
+      counts_by_type: { YAT: 1, EMK: 1, BYF: 0 },
+      category_leaders: [],
+      updated_at: '2026-12-10T10:15:00Z',
+      stale: false,
+      refreshing: false,
+      meta: {
+        updated_at: '2026-12-10T10:15:00Z',
+        is_stale: false,
+        refreshing: false,
+        tefas_traded_count: 2,
+        non_tefas_count: 0,
+        total_catalog_count: 2,
+      },
+    };
+
+    vi.spyOn(apiClient, 'getSpotWatchlist').mockResolvedValue(mockWatchlist);
+    vi.spyOn(apiClient, 'getTefasScreener').mockResolvedValue(screenerRes);
+    vi.spyOn(apiClient, 'getAssetFundamentals').mockResolvedValue({
+      symbol: 'TLY',
+      asset_class: 'TEFAS_FUND',
+      pe_ratio: null,
+      pb_ratio: null,
+      roe_pct: null,
+      market_cap_try: null,
+      market_cap_usd: null,
+      return_1m_pct: 8.4,
+      return_3m_pct: 21.6,
+      return_1y_pct: 94.75,
+      allocation: [{ label: 'Hisse Senedi', pct: 88.5 }],
+      kap_disclosures: [],
+      source: 'TEFAS',
+      updated_at: '2026-12-10T10:15:00Z',
+      stale: false,
+    });
+    vi.spyOn(apiClient, 'getTechnicalSummary').mockResolvedValue({
+      symbol: 'TLY',
+      timeframe: '1d',
+      overall: { signal: 'NEUTRAL', label_tr: 'Nötr', buy: 0, sell: 0, neutral: 0 },
+      moving_averages: {
+        items: [],
+        summary: { signal: 'NEUTRAL', buy: 0, sell: 0, neutral: 0 },
+      },
+      indicators: {
+        items: [],
+        summary: { signal: 'NEUTRAL', buy: 0, sell: 0, neutral: 0 },
+      },
+      pivots: null,
+      updated_at: null,
+      stale: false,
+      insufficient_data: true,
+    });
+    vi.spyOn(apiClient, 'getAssetHistory').mockResolvedValue({
+      symbol: 'TLY',
+      range: '1m',
+      currency: 'TRY',
+      asset_class: 'TEFAS_FUND',
+      source: 'TEFAS',
+      points: [],
+      change_abs: null,
+      change_pct: null,
+      period_high: null,
+      period_low: null,
+      last_price: null,
+    });
+
+    render(
+      <SpotMarketTab
+        tick={null}
+        openPositions={[]}
+        cashUsd={1000}
+        spotFeePct={0.1}
+        onTradeSuccess={vi.fn()}
+        onTradeError={vi.fn()}
+      />,
+    );
+
+    // TEFAS Fon Tarama alt-sekmesine geç
+    fireEvent.click(screen.getByRole('tab', { name: /TEFAS Fon Tarama/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('tefas-row-TLY')).toBeInTheDocument();
+      expect(screen.getByTestId('tefas-row-AHE')).toBeInTheDocument();
+    });
+
+    // EMK fonu detay çekmecesinde al/sat devre dışı + BES rozeti görünür
+    const emkRow = screen.getByTestId('tefas-row-AHE');
+    fireEvent.click(within(emkRow).getByRole('button', { name: /AHE detay/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('asset-detail-drawer')).toBeInTheDocument();
+      expect(screen.getByTestId('drawer-emk-readonly')).toBeInTheDocument();
+      expect(screen.getByText(/BES • Yalnızca İnceleme/i)).toBeInTheDocument();
+    });
+
+    // Drawer'ı kapat
+    fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
+
+    // İzleme listesi dışı YAT fonu (TLY) detay çekmecesinden SpotOrderModal açılır
+    const tlyRow = screen.getByTestId('tefas-row-TLY');
+    fireEvent.click(within(tlyRow).getByRole('button', { name: /TLY detay/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Bu Varlıkla Al \/ Sat Yap/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Bu Varlıkla Al \/ Sat Yap/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Spot Emir: TLY/i)).toBeInTheDocument();
+    });
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });

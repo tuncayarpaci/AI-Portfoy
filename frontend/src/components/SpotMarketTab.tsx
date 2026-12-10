@@ -6,6 +6,7 @@ import type {
   PositionItem,
   SpotStockItem,
   SpotWatchlistResponse,
+  TefasScreenerItem,
 } from '../types/api';
 import { formatPct, formatTry, formatUsd } from '../utils/format';
 import { AssetDetailDrawer, type AssetDetailContext } from './AssetDetailDrawer';
@@ -13,6 +14,7 @@ import { AssetTooltip } from './AssetTooltip';
 import { DiscoverPanel } from './DiscoverPanel';
 import { SpotOrderModal, type SpotOrderTarget } from './SpotOrderModal';
 import { SvgSparkline } from './SvgSparkline';
+import { TefasScreenerView } from './TefasScreenerView';
 
 interface SpotMarketTabProps {
   tick: MarketTick | null;
@@ -88,6 +90,8 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
   onTradeError,
   onCreateAlert,
 }) => {
+  const [activeSubTab, setActiveSubTab] = useState<'watchlist' | 'tefas_screener'>('watchlist');
+  const [screenerRefreshKey, setScreenerRefreshKey] = useState(0);
   const [watchlist, setWatchlist] = useState<SpotWatchlistResponse | null>(null);
   const [marketFilter, setMarketFilter] = useState<MarketFilter>('all');
   const [newSymbol, setNewSymbol] = useState('');
@@ -196,7 +200,15 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
   };
 
   const handleOpenTradeFromDrawer = (symbol: string) => {
+    const currentDetail = detailAsset;
     setDetailAsset(null);
+    if (
+      currentDetail &&
+      (currentDetail.tradable === false ||
+        (currentDetail.fundType ?? '').toUpperCase() === 'EMK')
+    ) {
+      return;
+    }
     if (symbol === 'XAUTRY_GR') {
       setOrderTarget({
         symbol: 'XAUTRY_GR',
@@ -228,24 +240,137 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
       return;
     }
     const found = stocks.find((s) => s.symbol === symbol);
-    if (!found) return;
+    if (found) {
+      setOrderTarget({
+        symbol: found.symbol,
+        displayName: found.display_name,
+        currency: found.currency,
+        priceLocal: found.price_local,
+        priceUsd: found.price_usd,
+        fxRate: usdTry,
+        marketOpen: found.market_open,
+        stale: found.stale,
+        heldQuantity: getHeldQty(found.symbol),
+        initialAction: 'BUY',
+      });
+      return;
+    }
+    if (currentDetail && currentDetail.symbol === symbol) {
+      const currency: 'USD' | 'TRY' = currentDetail.currency === 'USD' ? 'USD' : 'TRY';
+      const priceLocal =
+        typeof currentDetail.priceLocal === 'number' && currentDetail.priceLocal > 0
+          ? currentDetail.priceLocal
+          : typeof currentDetail.priceUsd === 'number' && currentDetail.priceUsd > 0
+            ? currency === 'TRY'
+              ? currentDetail.priceUsd * usdTry
+              : currentDetail.priceUsd
+            : 0;
+      const priceUsd =
+        typeof currentDetail.priceUsd === 'number' && currentDetail.priceUsd > 0
+          ? currentDetail.priceUsd
+          : currency === 'TRY' && usdTry > 0
+            ? priceLocal / usdTry
+            : priceLocal;
+      if (priceLocal <= 0 && priceUsd <= 0) return;
+      setOrderTarget({
+        symbol: currentDetail.symbol,
+        displayName: currentDetail.displayName ?? currentDetail.symbol,
+        currency,
+        priceLocal,
+        priceUsd,
+        fxRate: currency === 'TRY' ? usdTry : 1,
+        marketOpen: true,
+        stale: false,
+        heldQuantity: getHeldQty(currentDetail.symbol),
+        initialAction: 'BUY',
+      });
+    }
+  };
+
+  const handleOpenDetailFromScreener = (item: TefasScreenerItem) => {
+    const priceLocal =
+      typeof item.price_try === 'number' && item.price_try > 0 ? item.price_try : undefined;
+    const priceUsd =
+      priceLocal !== undefined && usdTry > 0 ? priceLocal / usdTry : undefined;
+    setDetailAsset({
+      symbol: item.symbol,
+      displayName: item.title,
+      assetType: 'TEFAS_FUND',
+      currency: 'TRY',
+      priceLocal,
+      priceUsd,
+      changePct: typeof item.daily_change_pct === 'number' ? item.daily_change_pct : undefined,
+      fundType: item.fund_type,
+      tradable: item.tradable && item.fund_type.toUpperCase() !== 'EMK',
+    });
+  };
+
+  const handleOpenTradeFromScreener = (
+    item: TefasScreenerItem,
+    initialAction: 'BUY' | 'SELL' = 'BUY',
+  ) => {
+    if (item.fund_type.toUpperCase() === 'EMK' || !item.tradable) return;
+    const priceLocal = typeof item.price_try === 'number' ? item.price_try : 0;
+    if (priceLocal <= 0) return;
+    const priceUsd = usdTry > 0 ? priceLocal / usdTry : priceLocal;
     setOrderTarget({
-      symbol: found.symbol,
-      displayName: found.display_name,
-      currency: found.currency,
-      priceLocal: found.price_local,
-      priceUsd: found.price_usd,
+      symbol: item.symbol,
+      displayName: item.title,
+      currency: 'TRY',
+      priceLocal,
+      priceUsd,
       fxRate: usdTry,
-      marketOpen: found.market_open,
-      stale: found.stale,
-      heldQuantity: getHeldQty(found.symbol),
-      initialAction: 'BUY',
+      marketOpen: true,
+      stale: false,
+      heldQuantity: item.held_quantity > 0 ? item.held_quantity : getHeldQty(item.symbol),
+      initialAction,
     });
   };
 
   return (
     <section role="tabpanel" id="panel-spot" aria-label="Çoklu Varlık Piyasaları">
-      {showGoldCards && (
+      {/* Alt-Sekme Geçiş Çubuğu: İzleme Listem | TEFAS Fon Tarama */}
+      <div className="spot-subtab-row">
+        <div className="spot-subtabs" role="tablist" aria-label="Piyasalar alt görünümü">
+          <button
+            type="button"
+            role="tab"
+            className="spot-subtab-btn"
+            aria-selected={activeSubTab === 'watchlist'}
+            onClick={() => setActiveSubTab('watchlist')}
+          >
+            <span>⭐ İzleme Listem</span>
+            <span className="spot-subtab-count mono">{stocks.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className="spot-subtab-btn"
+            aria-selected={activeSubTab === 'tefas_screener'}
+            onClick={() => setActiveSubTab('tefas_screener')}
+          >
+            <span>📊 TEFAS Fon Tarama</span>
+          </button>
+        </div>
+      </div>
+
+      {activeSubTab === 'tefas_screener' ? (
+        <TefasScreenerView
+          usdTry={usdTry}
+          isAdmin={isAdmin}
+          refreshKey={screenerRefreshKey}
+          onOpenDetail={handleOpenDetailFromScreener}
+          onOpenTrade={handleOpenTradeFromScreener}
+          onWatchlistAdded={(symbol, displayName) => {
+            onTradeSuccess(`${symbol} (${displayName}) izleme listesine eklendi`);
+            void loadWatchlist();
+          }}
+          onNotifySuccess={onTradeSuccess}
+          onNotifyError={onTradeError}
+        />
+      ) : (
+        <>
+          {showGoldCards && (
         <div className="spot-top-grid">
         {/* Gram Altın */}
         <article className="gold-card">
@@ -459,6 +584,7 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
           void loadWatchlist();
         }}
         onError={onTradeError}
+        onOpenTefasScreener={() => setActiveSubTab('tefas_screener')}
         onOpenDetail={(item) =>
           setDetailAsset({
             symbol: item.symbol,
@@ -533,6 +659,15 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
               >
                 Altın &amp; Emtia ({commodityCount + 2})
               </button>
+              {marketFilter === 'TEFAS_FUND' && (
+                <button
+                  type="button"
+                  className="chip tefas-shortcut-chip"
+                  onClick={() => setActiveSubTab('tefas_screener')}
+                >
+                  Tüm TEFAS Fonlarını Tara →
+                </button>
+              )}
             </div>
 
             <form onSubmit={handleAddSymbol} style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -747,6 +882,8 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
           </table>
         </div>
       </div>
+        </>
+      )}
 
       <SpotOrderModal
         target={orderTarget}
@@ -756,6 +893,7 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
         onSuccess={(msg) => {
           onTradeSuccess(msg);
           void loadWatchlist();
+          setScreenerRefreshKey((k) => k + 1);
         }}
         onError={onTradeError}
       />
