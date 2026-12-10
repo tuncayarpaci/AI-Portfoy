@@ -1,8 +1,12 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiClient, ApiError } from '../api/client';
 import { AssetDetailDrawer } from '../components/AssetDetailDrawer';
-import type { AssetFundamentalsResponse, TechnicalSummaryResponse } from '../types/api';
+import type {
+  AssetFundamentalsResponse,
+  AssetHistoryResponse,
+  TechnicalSummaryResponse,
+} from '../types/api';
 
 const mockEmptyTechnical: TechnicalSummaryResponse = {
   symbol: 'THYAO.IS',
@@ -134,10 +138,45 @@ const mockCryptoResponse: AssetFundamentalsResponse = {
   stale: false,
 };
 
+const mockHistory1m: AssetHistoryResponse = {
+  symbol: 'THYAO.IS',
+  range: '1m',
+  currency: 'TRY',
+  asset_class: 'BIST_STOCK',
+  source: 'YAHOO',
+  points: [
+    { time: 1730419200, value: 300.0 },
+    { time: 1731628800, value: 310.5 },
+    { time: 1732924800, value: 318.5 },
+  ],
+  change_abs: 18.5,
+  change_pct: 6.17,
+  period_high: 322.0,
+  period_low: 295.0,
+  last_price: 318.5,
+  note: null,
+};
+
+const mockHistory1y: AssetHistoryResponse = {
+  ...mockHistory1m,
+  range: '1y',
+  points: [
+    { time: 1701388800, value: 330.0 },
+    { time: 1732924800, value: 318.5 },
+  ],
+  change_abs: -11.5,
+  change_pct: -3.48,
+  period_high: 345.0,
+  period_low: 260.0,
+  last_price: 318.5,
+  note: 'Yahoo Finance günlük kapanış serisi',
+};
+
 describe('AssetDetailDrawer', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.spyOn(apiClient, 'getTechnicalSummary').mockResolvedValue(mockEmptyTechnical);
+    vi.spyOn(apiClient, 'getAssetHistory').mockResolvedValue(mockHistory1m);
   });
 
   it('renders BIST ratios, KAP disclosures with safe links, stale badge and triggers trade CTA', async () => {
@@ -348,5 +387,96 @@ describe('AssetDetailDrawer', () => {
       expect(screen.getByTestId('tech-overall-badge')).toHaveTextContent('Al');
     });
     expect(screen.getByTestId('tech-pivot-grid')).toHaveTextContent('312.00');
+  });
+
+  it('loads 1A price history chart by default and switches range to 1Y via getAssetHistory', async () => {
+    vi.spyOn(apiClient, 'getAssetFundamentals').mockResolvedValue(mockBistResponse);
+    const historySpy = vi
+      .spyOn(apiClient, 'getAssetHistory')
+      .mockImplementation(async (_sym, range = '1m') =>
+        range === '1y' ? mockHistory1y : mockHistory1m,
+      );
+
+    render(
+      <AssetDetailDrawer
+        asset={{
+          symbol: 'THYAO.IS',
+          displayName: 'Türk Hava Yolları',
+          assetType: 'BIST_STOCK',
+          currency: 'TRY',
+          priceLocal: 318.5,
+          priceUsd: 8.95,
+          changePct: 2.18,
+        }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const chartSection = screen.getByTestId('asset-price-chart');
+    await waitFor(() => {
+      expect(historySpy).toHaveBeenCalledWith('THYAO.IS', '1m');
+      expect(within(chartSection).getByTestId('asset-chart-return')).toHaveTextContent('+%6,17');
+    });
+
+    expect(within(chartSection).getByTestId('asset-chart-return')).toHaveClass('pos');
+    expect(within(chartSection).getByTestId('asset-chart-summary')).toHaveTextContent('₺295.00');
+    expect(within(chartSection).getByTestId('asset-chart-summary')).toHaveTextContent('₺322.00');
+
+    // 1Y butonuna tıkla
+    const rangeGroup = within(chartSection).getByRole('group', {
+      name: 'Fiyat grafiği zaman aralığı',
+    });
+    fireEvent.click(within(rangeGroup).getByRole('button', { name: '1Y' }));
+
+    await waitFor(() => {
+      expect(historySpy).toHaveBeenCalledWith('THYAO.IS', '1y');
+      expect(within(chartSection).getByTestId('asset-chart-return')).toHaveTextContent('-%3,48');
+    });
+    expect(within(chartSection).getByTestId('asset-chart-return')).toHaveClass('neg');
+    expect(within(chartSection).getByTestId('asset-price-chart-note')).toHaveTextContent(
+      'Yahoo Finance günlük kapanış serisi',
+    );
+  });
+
+  it('formats EUR currency symbol in AssetPriceChart period low/high summary', async () => {
+    vi.spyOn(apiClient, 'getAssetFundamentals').mockResolvedValue({
+      ...mockCryptoResponse,
+      symbol: 'ASML.AS',
+      asset_class: 'WORLD_STOCK',
+    });
+    vi.spyOn(apiClient, 'getAssetHistory').mockResolvedValue({
+      symbol: 'ASML.AS',
+      range: '1m',
+      currency: 'EUR',
+      asset_class: 'WORLD_STOCK',
+      source: 'YAHOO',
+      points: [
+        { time: 1730419200, value: 680.0 },
+        { time: 1732924800, value: 715.5 },
+      ],
+      change_abs: 35.5,
+      change_pct: 5.22,
+      period_high: 720.0,
+      period_low: 675.25,
+      last_price: 715.5,
+      note: null,
+    });
+
+    render(
+      <AssetDetailDrawer
+        asset={{
+          symbol: 'ASML.AS',
+          displayName: 'ASML Holding',
+          assetType: 'WORLD_STOCK',
+        }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const chartSection = screen.getByTestId('asset-price-chart');
+    await waitFor(() => {
+      expect(within(chartSection).getByTestId('asset-chart-summary')).toHaveTextContent('€675.25');
+    });
+    expect(within(chartSection).getByTestId('asset-chart-summary')).toHaveTextContent('€720.00');
   });
 });

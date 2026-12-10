@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient, ApiError } from '../api/client';
 import type { AIAskResponse } from '../types/api';
+import { AssistantMarkdown } from './AssistantMarkdown';
 
 export interface PortfolioAssistantDrawerProps {
   open: boolean;
@@ -160,10 +161,6 @@ export const PortfolioAssistantDrawer: React.FC<PortfolioAssistantDrawerProps> =
 
           {turns.map((turn) => {
             const { response } = turn;
-            const paragraphs = response.answer_tr
-              .split(/\n+/)
-              .map((line) => line.trim())
-              .filter(Boolean);
             const engineLabel =
               response.engine_mode === 'LLM' && response.model_name
                 ? `LLM · ${response.model_name}`
@@ -175,11 +172,7 @@ export const PortfolioAssistantDrawer: React.FC<PortfolioAssistantDrawerProps> =
                 <div className="assistant-msg assistant-msg-user">{turn.question}</div>
                 <div className="assistant-msg assistant-msg-bot">
                   <div className="assistant-answer-body">
-                    {paragraphs.length > 0 ? (
-                      paragraphs.map((p, idx) => <p key={idx}>{p}</p>)
-                    ) : (
-                      <p>{response.answer_tr}</p>
-                    )}
+                    <AssistantMarkdown content={response.answer_tr} />
                   </div>
                   <div className="assistant-meta mono">
                     <span className="assistant-meta-pill">{engineLabel}</span>

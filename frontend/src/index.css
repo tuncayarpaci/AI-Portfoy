@@ -5671,3 +5671,429 @@ th.num, td.num {
     min-height: 44px;
   }
 }
+
+/* =========================================================
+   YZ ASİSTANI MARKDOWN & TİPOGRAFİ İYİLEŞTİRMESİ
+   ========================================================= */
+
+.assistant-msg-bot {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #141e2e 0%, #101927 100%);
+  border: 1px solid #24344d;
+  box-shadow: 0 4px 16px rgba(4, 8, 15, 0.28);
+  line-height: 1.6;
+}
+
+.assistant-md {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+
+.assistant-md-p {
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.assistant-md-heading {
+  margin: 4px 0 0;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #f8fafc;
+  line-height: 1.35;
+}
+
+.assistant-md-heading:first-child {
+  margin-top: 0;
+}
+
+.assistant-md-h1 {
+  font-size: 14.5px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.22);
+}
+
+.assistant-md-h2 {
+  font-size: 13.5px;
+  color: #e2e8f0;
+}
+
+.assistant-md-h3 {
+  font-size: 13px;
+  color: var(--sky);
+}
+
+.assistant-md-ul,
+.assistant-md-ol {
+  margin: 0;
+  padding-left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  list-style: none;
+}
+
+.assistant-md-ul .assistant-md-li {
+  position: relative;
+  padding-left: 16px;
+}
+
+.assistant-md-ul .assistant-md-li::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 0.62em;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--sky);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.16);
+}
+
+.assistant-md-ol {
+  counter-reset: assistant-ol;
+}
+
+.assistant-md-ol .assistant-md-li {
+  position: relative;
+  padding-left: 22px;
+  counter-increment: assistant-ol;
+}
+
+.assistant-md-ol .assistant-md-li::before {
+  content: counter(assistant-ol) '.';
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--sky);
+}
+
+.assistant-md-strong {
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.assistant-md-em {
+  font-style: italic;
+  color: var(--text-secondary);
+}
+
+.assistant-md-code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid #263650;
+  color: #7dd3fc;
+}
+
+.assistant-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 0.94em;
+  padding: 0 4px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.assistant-num-pos {
+  color: var(--emerald-bright);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.assistant-num-neg {
+  color: var(--rose-bright);
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.assistant-md-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #223047;
+  border-radius: 8px;
+  background: rgba(8, 13, 20, 0.55);
+}
+
+.assistant-md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.assistant-md-table th,
+.assistant-md-table td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.assistant-md-table th {
+  background: rgba(20, 30, 46, 0.9);
+  color: var(--text-secondary);
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.assistant-md-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.assistant-disclaimer {
+  margin-top: 2px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  border-left: 2px solid #334155;
+  background: rgba(8, 13, 20, 0.5);
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+/* =========================================================
+   ANALİZ ÇEKMECESİ ETKİLEŞİMLİ FİYAT GRAFİĞİ (1G–5Y)
+   ========================================================= */
+
+.asset-chart-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: #0a1019;
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.asset-chart-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.asset-chart-summary {
+  min-height: 22px;
+  display: flex;
+  align-items: center;
+}
+
+.asset-chart-metrics {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.asset-chart-return {
+  font-weight: 700;
+  font-size: 12.5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.asset-chart-return.pos {
+  color: var(--emerald-bright);
+  background: var(--emerald-bg);
+}
+
+.asset-chart-return.neg {
+  color: var(--rose-bright);
+  background: var(--rose-bg);
+}
+
+.asset-chart-hl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.asset-chart-hl strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.asset-chart-sep {
+  color: var(--text-muted);
+}
+
+.asset-chart-hover-readout {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.asset-chart-hover-price {
+  font-size: 13.5px;
+  color: var(--text-primary);
+}
+
+.asset-chart-hover-date {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.asset-chart-ranges {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.asset-chart-range-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.asset-chart-range-btn:hover {
+  color: var(--text-primary);
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.asset-chart-range-btn.active {
+  color: #f8fafc;
+  background: var(--bg-elevated);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.asset-chart-stage {
+  position: relative;
+  width: 100%;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.asset-chart-canvas {
+  width: 100%;
+}
+
+.asset-chart-skeleton {
+  width: 100%;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    rgba(20, 30, 46, 0.7) 25%,
+    rgba(34, 48, 71, 0.75) 50%,
+    rgba(20, 30, 46, 0.7) 75%
+  );
+  background-size: 200% 100%;
+  animation: asset-chart-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes asset-chart-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.asset-chart-error,
+.asset-chart-empty {
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 12px;
+  background: rgba(15, 22, 34, 0.6);
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+}
+
+.asset-chart-error p {
+  margin: 0;
+  color: var(--rose-bright);
+}
+
+.asset-chart-note,
+.asset-chart-footnote {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.asset-chart-footnote {
+  padding-top: 2px;
+}
+
+/* =========================================================
+   DÜELLO PORTFÖY TABLOSU MİNİ SPARKLINE KOLONU
+   ========================================================= */
+
+.col-sparkline {
+  width: 78px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.duel-sparkline-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background 0.14s ease, transform 0.14s ease;
+}
+
+.duel-sparkline-btn:hover {
+  background: rgba(56, 189, 248, 0.1);
+  transform: scale(1.03);
+}
+
+.duel-sparkline-btn svg {
+  width: 68px;
+  height: 22px;
+  display: block;
+}
+
+.duel-sparkline-empty {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.duel-holding-row-clickable {
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.duel-holding-row-clickable:hover {
+  background: rgba(56, 189, 248, 0.06);
+}
+
+@media (max-width: 767px) {
+  .col-sparkline {
+    display: none;
+  }
+}

@@ -4,7 +4,7 @@ import asyncio
 import logging
 import re
 import time
-from typing import Any
+from typing import Any, Literal
 
 import orjson
 from fastapi import APIRouter, Depends, Query, Request, WebSocket, WebSocketDisconnect
@@ -29,6 +29,7 @@ _active_ws_count = 0
 _ws_user_counts: dict[int, int] = {}
 _VALID_SYMBOL_RE = re.compile(r"^[A-Z0-9]{1,12}([._-][A-Z0-9]{1,4})?$")
 _TECH_SYMBOL_RE = re.compile(r"^[A-Z0-9]{1,12}([.=_-][A-Z0-9]{1,4})?$")
+_HISTORY_SYMBOL_RE = re.compile(r"^\^?[A-Z0-9]{1,12}([.=_-][A-Z0-9]{1,4})?$")
 
 
 async def build_market_tick_payload(app_state: Any, user_id: int = 1) -> dict[str, Any]:
@@ -273,6 +274,41 @@ async def market_technical(
         }
 
     return await tech_svc.get_technical(sym, timeframe=tf, allow_fetch=allow_fetch)
+
+
+@router.get("/api/market/history/{symbol}")
+async def market_history(
+    symbol: str,
+    request: Request,
+    range: Literal["1d", "1w", "1m", "3m", "6m", "1y", "5y"] = Query(default="1m"),
+    _user: AuthUser = Depends(require_active_user),
+) -> dict[str, Any]:
+    sym = (symbol or "").strip().upper()
+    if not sym or not _HISTORY_SYMBOL_RE.match(sym):
+        raise AppError(
+            "Geçersiz sembol formatı",
+            status_code=400,
+            code="INVALID_SYMBOL",
+        )
+
+    history_svc = getattr(request.app.state, "history_service", None)
+    if history_svc is None:
+        return {
+            "symbol": sym,
+            "range": range,
+            "currency": "USD",
+            "asset_class": "UNKNOWN",
+            "source": "none",
+            "points": [],
+            "change_abs": None,
+            "change_pct": None,
+            "period_high": None,
+            "period_low": None,
+            "last_price": None,
+            "note": "Tarihsel fiyat servisi başlatılmadı.",
+        }
+
+    return await history_svc.get_history(sym, range_str=range)
 
 
 @router.get("/api/market/macro")
