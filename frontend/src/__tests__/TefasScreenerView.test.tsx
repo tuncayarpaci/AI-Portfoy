@@ -391,4 +391,53 @@ describe('TefasScreenerView', () => {
     });
     expect(screenerSpy).toHaveBeenCalledTimes(2);
   });
+
+  it('filters by KATILIM chip and displays participation badge on eligible funds', async () => {
+    const sampleKatilim: TefasScreenerItem = {
+      ...sampleYat,
+      symbol: 'KZL',
+      code: 'KZL',
+      title: 'KUVEYT TÜRK PORTFÖY ALTIN KATILIM FONU',
+      is_participation: true,
+    };
+    const responseWithKatilim: TefasScreenerResponse = {
+      ...sampleResponse,
+      items: [sampleKatilim, { ...sampleYat, is_participation: false }],
+      type_counts: { ALL: 1427, YAT: 1078, EMK: 311, BYF: 38, KATILIM: 184 },
+      counts_by_type: { ALL: 1427, YAT: 1078, EMK: 311, BYF: 38, KATILIM: 184 },
+    };
+    const screenerSpy = vi
+      .spyOn(apiClient, 'getTefasScreener')
+      .mockResolvedValue(responseWithKatilim);
+
+    render(
+      <TefasScreenerView
+        usdTry={35.6}
+        isAdmin={false}
+        onOpenDetail={vi.fn()}
+        onOpenTrade={vi.fn()}
+        onWatchlistAdded={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('tefas-row-KZL')).toBeInTheDocument();
+    });
+
+    // Katılım fonunda rozet görünür, diğerinde görünmez
+    expect(screen.getByTestId('tefas-participation-badge-KZL')).toHaveTextContent('Katılım');
+    expect(screen.queryByTestId('tefas-participation-badge-AFT')).not.toBeInTheDocument();
+
+    // Katılım çipine tıklayınca fund_type: 'KATILIM' gönderilir
+    const katilimChip = screen.getByRole('button', { name: /Katılım \(184\)/i });
+    fireEvent.click(katilimChip);
+
+    await waitFor(() => {
+      expect(screenerSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ fund_type: 'KATILIM', page: 1 }),
+      );
+    });
+    expect(katilimChip).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('tefas-active-filters')).toHaveTextContent('Tip: Katılım');
+  });
 });

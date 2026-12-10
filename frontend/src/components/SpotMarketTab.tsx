@@ -94,6 +94,7 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
   const [screenerRefreshKey, setScreenerRefreshKey] = useState(0);
   const [watchlist, setWatchlist] = useState<SpotWatchlistResponse | null>(null);
   const [marketFilter, setMarketFilter] = useState<MarketFilter>('all');
+  const [participationOnly, setParticipationOnly] = useState(false);
   const [newSymbol, setNewSymbol] = useState('');
   const [marketHint, setMarketHint] = useState<MarketHint>('BIST');
   const [adding, setAdding] = useState(false);
@@ -151,10 +152,16 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
   const worldCount = stocks.filter((s) => resolveStockCategory(s) === 'WORLD_STOCK').length;
   const cryptoSpotCount = stocks.filter((s) => resolveStockCategory(s) === 'CRYPTO_SPOT').length;
   const commodityCount = stocks.filter((s) => resolveStockCategory(s) === 'GOLD_COMMODITY').length;
-  const filteredStocks =
+  const participationCount = stocks.filter((s) => s.is_participation === true).length;
+  const marketFilteredStocks =
     marketFilter === 'all'
       ? stocks
       : stocks.filter((s) => resolveStockCategory(s) === marketFilter);
+  const filteredStocks = participationOnly
+    ? marketFilteredStocks.filter((s) => s.is_participation === true)
+    : marketFilteredStocks;
+  const showParticipationToggle =
+    marketFilter === 'all' || marketFilter === 'BIST_STOCK' || marketFilter === 'TEFAS_FUND';
   const showGoldCards = marketFilter === 'all' || marketFilter === 'GOLD_COMMODITY';
 
   const moversSource = filteredStocks.filter(
@@ -302,6 +309,7 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
       changePct: typeof item.daily_change_pct === 'number' ? item.daily_change_pct : undefined,
       fundType: item.fund_type,
       tradable: item.tradable && item.fund_type.toUpperCase() !== 'EMK',
+      isParticipation: item.is_participation,
     });
   };
 
@@ -531,6 +539,8 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
                         priceUsd: st.price_usd,
                         changePct: st.change_pct,
                         sparkline: st.sparkline,
+                        isParticipation: st.is_participation,
+                        participationIndices: st.participation_indices,
                       })
                     }
                   >
@@ -562,6 +572,8 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
                         priceUsd: st.price_usd,
                         changePct: st.change_pct,
                         sparkline: st.sparkline,
+                        isParticipation: st.is_participation,
+                        participationIndices: st.participation_indices,
                       })
                     }
                   >
@@ -593,6 +605,8 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
             currency: item.currency === 'USD' ? 'USD' : 'TRY',
             priceLocal: item.price_local ?? undefined,
             changePct: item.change_pct ?? undefined,
+            isParticipation: item.is_participation,
+            participationIndices: item.participation_indices,
           })
         }
       />
@@ -631,7 +645,10 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
                 type="button"
                 className={`chip ${marketFilter === 'US_STOCK' ? 'active' : ''}`}
                 aria-pressed={marketFilter === 'US_STOCK'}
-                onClick={() => setMarketFilter('US_STOCK')}
+                onClick={() => {
+                  setMarketFilter('US_STOCK');
+                  setParticipationOnly(false);
+                }}
               >
                 ABD ({usCount})
               </button>
@@ -639,7 +656,10 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
                 type="button"
                 className={`chip ${marketFilter === 'WORLD_STOCK' ? 'active' : ''}`}
                 aria-pressed={marketFilter === 'WORLD_STOCK'}
-                onClick={() => setMarketFilter('WORLD_STOCK')}
+                onClick={() => {
+                  setMarketFilter('WORLD_STOCK');
+                  setParticipationOnly(false);
+                }}
               >
                 Dünya Borsaları ({worldCount})
               </button>
@@ -647,7 +667,10 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
                 type="button"
                 className={`chip ${marketFilter === 'CRYPTO_SPOT' ? 'active' : ''}`}
                 aria-pressed={marketFilter === 'CRYPTO_SPOT'}
-                onClick={() => setMarketFilter('CRYPTO_SPOT')}
+                onClick={() => {
+                  setMarketFilter('CRYPTO_SPOT');
+                  setParticipationOnly(false);
+                }}
               >
                 Kripto Spot ({cryptoSpotCount})
               </button>
@@ -655,10 +678,25 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
                 type="button"
                 className={`chip ${marketFilter === 'GOLD_COMMODITY' ? 'active' : ''}`}
                 aria-pressed={marketFilter === 'GOLD_COMMODITY'}
-                onClick={() => setMarketFilter('GOLD_COMMODITY')}
+                onClick={() => {
+                  setMarketFilter('GOLD_COMMODITY');
+                  setParticipationOnly(false);
+                }}
               >
                 Altın &amp; Emtia ({commodityCount + 2})
               </button>
+              {showParticipationToggle && (
+                <button
+                  type="button"
+                  className={`chip chip-participation ${participationOnly ? 'active' : ''}`}
+                  aria-pressed={participationOnly}
+                  data-testid="spot-participation-toggle"
+                  title="Yalnızca BIST Katılım Endeksi (XKTUM) hisseleri ve Katılım TEFAS fonlarını göster"
+                  onClick={() => setParticipationOnly((prev) => !prev)}
+                >
+                  Sadece Katılım{participationCount > 0 ? ` (${participationCount})` : ''}
+                </button>
+              )}
               {marketFilter === 'TEFAS_FUND' && (
                 <button
                   type="button"
@@ -754,6 +792,12 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
                             : 'Yahoo • Güncel';
                   const localDecimals = category === 'TEFAS_FUND' && st.price_local < 10 ? 4 : 2;
                   const usdDecimals = category === 'TEFAS_FUND' && st.price_usd < 10 ? 4 : 2;
+                  const participationTitle =
+                    Array.isArray(st.participation_indices) && st.participation_indices.length > 0
+                      ? `Katılım Endeksi Uygun (${st.participation_indices.join(', ')})`
+                      : category === 'TEFAS_FUND'
+                        ? 'Katılım (Faizsiz) Fon'
+                        : 'Katılım Endeksi Uygun';
                   return (
                     <tr key={st.symbol}>
                       <td>
@@ -767,7 +811,18 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
                         <span style={{ color: 'var(--text-secondary)' }}>{st.display_name}</span>
                       </td>
                       <td>
-                        <span className={`pill ${badge.cls}`}>{badge.label}</span>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span className={`pill ${badge.cls}`}>{badge.label}</span>
+                          {st.is_participation === true && (
+                            <span
+                              className="pill pill-participation"
+                              title={participationTitle}
+                              data-testid={`spot-participation-badge-${st.symbol}`}
+                            >
+                              Katılım
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="num mono">
                         {st.currency === 'TRY'
@@ -815,6 +870,8 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
                                 priceUsd: st.price_usd,
                                 changePct: st.change_pct,
                                 sparkline: st.sparkline,
+                                isParticipation: st.is_participation,
+                                participationIndices: st.participation_indices,
                               })
                             }
                           >

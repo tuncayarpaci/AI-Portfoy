@@ -317,7 +317,9 @@ export const TefasScreenerView: React.FC<TefasScreenerViewProps> = ({
     const yat = raw.YAT ?? 0;
     const emk = raw.EMK ?? 0;
     const byf = raw.BYF ?? 0;
-    return { YAT: yat, EMK: emk, BYF: byf, ALL: yat + emk + byf };
+    const all = typeof raw.ALL === 'number' ? raw.ALL : yat + emk + byf;
+    const katilim = typeof raw.KATILIM === 'number' ? raw.KATILIM : undefined;
+    return { YAT: yat, EMK: emk, BYF: byf, ALL: all, KATILIM: katilim };
   }, [data]);
 
   const items = data?.items ?? [];
@@ -336,7 +338,11 @@ export const TefasScreenerView: React.FC<TefasScreenerViewProps> = ({
     if (selectedCategory) parts.push(`Tür: ${selectedCategory}`);
     if (riskPreset !== 'ALL') parts.push(`Risk: ${RISK_RANGES[riskPreset].label}`);
     if (includeNonTefas) parts.push('TEFAS Dışı Dahil');
-    if (fundType !== 'YAT') parts.push(`Tip: ${fundType === 'ALL' ? 'Tümü' : fundType}`);
+    if (fundType !== 'YAT') {
+      const typeLabel =
+        fundType === 'ALL' ? 'Tümü' : fundType === 'KATILIM' ? 'Katılım' : fundType;
+      parts.push(`Tip: ${typeLabel}`);
+    }
     return parts;
   }, [debouncedQuery, selectedCategory, riskPreset, includeNonTefas, fundType]);
 
@@ -524,13 +530,21 @@ export const TefasScreenerView: React.FC<TefasScreenerViewProps> = ({
                 { id: 'YAT', label: `YAT (${countsByType.YAT.toLocaleString('tr-TR')})` },
                 { id: 'EMK', label: `EMK (${countsByType.EMK.toLocaleString('tr-TR')})` },
                 { id: 'BYF', label: `BYF (${countsByType.BYF.toLocaleString('tr-TR')})` },
+                {
+                  id: 'KATILIM',
+                  label:
+                    typeof countsByType.KATILIM === 'number'
+                      ? `Katılım (${countsByType.KATILIM.toLocaleString('tr-TR')})`
+                      : 'Katılım',
+                },
               ] as const
             ).map((chip) => (
               <button
                 key={chip.id}
                 type="button"
-                className={`chip ${fundType === chip.id ? 'active' : ''}`}
+                className={`chip ${chip.id === 'KATILIM' ? 'chip-participation' : ''} ${fundType === chip.id ? 'active' : ''}`}
                 aria-pressed={fundType === chip.id}
+                title={chip.id === 'KATILIM' ? 'Katılım (faizsiz) fonları' : undefined}
                 onClick={() => {
                   setFundType(chip.id);
                   setSelectedCategory('');
@@ -726,6 +740,15 @@ export const TefasScreenerView: React.FC<TefasScreenerViewProps> = ({
                               <span className={`pill ${getTypePillClass(item.fund_type)}`}>
                                 {item.fund_type}
                               </span>
+                              {item.is_participation === true && (
+                                <span
+                                  className="pill pill-participation"
+                                  title="Katılım (Faizsiz) Fon"
+                                  data-testid={`tefas-participation-badge-${item.symbol}`}
+                                >
+                                  Katılım
+                                </span>
+                              )}
                               {!item.tefas_traded && (
                                 <span className="pill pill-neutral">TEFAS Dışı</span>
                               )}
@@ -876,10 +899,18 @@ export const TefasScreenerView: React.FC<TefasScreenerViewProps> = ({
                         >
                           {item.symbol}
                         </button>
-                        <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                        <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
                           <span className={`pill ${getTypePillClass(item.fund_type)}`}>
                             {item.fund_type}
                           </span>
+                          {item.is_participation === true && (
+                            <span
+                              className="pill pill-participation"
+                              title="Katılım (Faizsiz) Fon"
+                            >
+                              Katılım
+                            </span>
+                          )}
                           {typeof item.risk_level === 'number' && (
                             <span className="pill pill-neutral mono">R{item.risk_level}</span>
                           )}

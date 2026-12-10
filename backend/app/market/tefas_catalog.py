@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -108,12 +109,21 @@ _PRIORITY_LEADER_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 
 
+_PARTICIPATION_RE = re.compile(r"\b(?:katilim|faizsiz)\b")
+
+
 def normalize_tr_search_key(text: str | None) -> str:
     """Turkce karakterleri ASCII karsiliklarina katlayarak kucuk harfli arama anahtari uretir."""
     if not text:
         return ""
     folded = text.translate(_TR_CHAR_TABLE).lower().replace("\u0307", "")
     return " ".join(folded.split())
+
+
+def is_participation_fund(title: str | None, category: str | None = None) -> bool:
+    """Fon unvani veya kategorisinde 'katilim' / 'faizsiz' gecip gecmedigini doner."""
+    key = normalize_tr_search_key(f"{category or ''} {title or ''}")
+    return bool(key and _PARTICIPATION_RE.search(key))
 
 
 def _safe_float(val: Any) -> float | None:
@@ -202,6 +212,7 @@ class TefasCatalogEntry:
     return_3y_pct: float | None
     return_5y_pct: float | None
     updated_at: str
+    is_participation: bool = False
 
     def is_tradable(self) -> bool:
         """YAT ve BYF fonlarinda guncel fiyat > 0 ise al/sat mumkun; EMK daima False."""
@@ -244,6 +255,7 @@ class TefasCatalogEntry:
             "in_watchlist": in_watchlist,
             "held_quantity": round(held_quantity, 8) if held_quantity > 0 else 0.0,
             "tradable": self.is_tradable(),
+            "is_participation": self.is_participation,
             "updated_at": self.updated_at,
         }
 
@@ -305,6 +317,10 @@ class TefasCatalogService:
         entry = self.get_entry(symbol)
         return entry.fund_type if entry is not None else None
 
+    def is_participation(self, symbol: str) -> bool:
+        entry = self.get_entry(symbol)
+        return bool(entry.is_participation) if entry is not None else False
+
     def set_entries_for_test(
         self,
         entries: list[TefasCatalogEntry],
@@ -359,6 +375,7 @@ class TefasCatalogService:
                     return_3y_pct=_safe_float(r.get("return_3y_pct")),
                     return_5y_pct=_safe_float(r.get("return_5y_pct")),
                     updated_at=upd,
+                    is_participation=is_participation_fund(title, cat),
                 )
             )
 
@@ -687,6 +704,7 @@ class TefasCatalogService:
                     return_3y_pct=_safe_float(r.get("getiri3y")),
                     return_5y_pct=_safe_float(r.get("getiri5y")),
                     updated_at=upd,
+                    is_participation=is_participation_fund(title, category),
                 )
 
         return sorted(merged.values(), key=lambda e: e.symbol)
@@ -1027,13 +1045,17 @@ class TefasCatalogService:
             scope_entries = [e for e in self._entries if e.tefas_traded]
 
         # 2. Tip sayimlari (mevcut include_non_tefas kapsaminda)
-        type_counts: dict[str, int] = {"YAT": 0, "EMK": 0, "BYF": 0}
+        type_counts: dict[str, int] = {"YAT": 0, "EMK": 0, "BYF": 0, "KATILIM": 0}
         for e in scope_entries:
-            if e.fund_type in type_counts:
+            if e.fund_type in ("YAT", "EMK", "BYF"):
                 type_counts[e.fund_type] += 1
+            if e.is_participation:
+                type_counts["KATILIM"] += 1
 
         # 3. Fon tipi filtresi
-        if ft != "ALL":
+        if ft == "KATILIM":
+            typed_entries = [e for e in scope_entries if e.is_participation]
+        elif ft != "ALL":
             typed_entries = [e for e in scope_entries if e.fund_type == ft]
         else:
             typed_entries = scope_entries

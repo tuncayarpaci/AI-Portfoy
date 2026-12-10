@@ -17,6 +17,7 @@ from app.config import Settings, load_settings
 from app.db.database import Database
 from app.errors import AppError
 from app.market.binance_ws import BinanceMarketClient
+from app.market.bist_participation import BistParticipationService
 from app.market.fundamentals_feed import FundamentalsService
 from app.market.history_service import MarketHistoryService
 from app.market.store import MarketStore
@@ -61,12 +62,16 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         tefas_feed = TefasFeedClient(settings, db)
         tefas_catalog = TefasCatalogService(settings, db)
         await tefas_catalog.load_from_db()
+        bist_participation = BistParticipationService(settings, db)
+        await bist_participation.load_from_db()
         fundamentals_service = FundamentalsService(
             settings,
             db,
             tefas_feed=tefas_feed,
             yahoo_feed=yahoo_feed,
             market_store=market_store,
+            tefas_catalog=tefas_catalog,
+            bist_participation=bist_participation,
         )
         technical_service = TechnicalFeedService(settings, db)
         history_service = MarketHistoryService(
@@ -84,7 +89,14 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             tefas_feed=tefas_feed,
         )
         options_engine = OptionsEngine(db, market_store)
-        spot_service = SpotService(db, market_store, yahoo_feed, tefas=tefas_feed)
+        spot_service = SpotService(
+            db,
+            market_store,
+            yahoo_feed,
+            tefas=tefas_feed,
+            tefas_catalog=tefas_catalog,
+            bist_participation=bist_participation,
+        )
         interest_service = InterestService(db, market_store)
         summary_service = PortfolioSummaryService(settings, db, market_store, yahoo_feed, tefas=tefas_feed)
         backtest_service = BacktestService(settings, db)
@@ -103,6 +115,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         app.state.yahoo_feed = yahoo_feed
         app.state.tefas_feed = tefas_feed
         app.state.tefas_catalog = tefas_catalog
+        app.state.bist_participation = bist_participation
         app.state.fundamentals_service = fundamentals_service
         app.state.technical_service = technical_service
         app.state.history_service = history_service
@@ -120,6 +133,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             tefas_feed.start()
             if settings.tefas_catalog_enabled:
                 tefas_catalog.start()
+            bist_participation.start()
             fundamentals_service.start()
             options_engine.start()
             summary_service.start()
@@ -137,6 +151,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
                 await summary_service.stop()
                 await options_engine.stop()
                 await fundamentals_service.stop()
+                await bist_participation.stop()
                 await tefas_catalog.stop()
                 await tefas_feed.stop()
                 await yahoo_feed.stop()

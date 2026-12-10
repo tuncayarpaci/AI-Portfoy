@@ -21,6 +21,8 @@ export interface AssetDetailContext {
   sparkline?: number[];
   fundType?: TefasFundType | string;
   tradable?: boolean;
+  isParticipation?: boolean;
+  participationIndices?: string[];
 }
 
 export interface AssetDetailDrawerProps {
@@ -283,6 +285,17 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
   const effectiveFundType = (asset.fundType ?? data?.fund_type ?? '').toUpperCase();
   const isEmkFund = effectiveFundType === 'EMK';
   const isTradeDisabled = asset.tradable === false || isEmkFund;
+  const isParticipation = data?.is_participation ?? asset.isParticipation ?? false;
+  const participationIndices =
+    Array.isArray(data?.participation_indices) && data.participation_indices.length > 0
+      ? data.participation_indices
+      : Array.isArray(asset.participationIndices) && asset.participationIndices.length > 0
+        ? asset.participationIndices
+        : [];
+  const participationBadgeLabel =
+    participationIndices.length > 0
+      ? `Katılım Uygun (${participationIndices.join(' / ')})`
+      : 'Katılım Uygun';
 
   const hasEquityData =
     data !== null &&
@@ -413,6 +426,19 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
                   }`}
                 >
                   {effectiveFundType}
+                </span>
+              )}
+              {isParticipation === true && (
+                <span
+                  className="pill pill-participation"
+                  title={
+                    participationIndices.length > 0
+                      ? `BIST Katılım Endeksi Uygun: ${participationIndices.join(', ')}`
+                      : 'Katılım (Faizsiz) Finans İlkelerine Uygun'
+                  }
+                  data-testid="drawer-participation-badge"
+                >
+                  {participationBadgeLabel}
                 </span>
               )}
               {data?.stale && (
