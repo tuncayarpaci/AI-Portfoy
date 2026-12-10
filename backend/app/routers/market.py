@@ -16,7 +16,7 @@ from app.market.calendar_feed import VALID_CALENDAR_SCOPES, get_economic_calenda
 from app.market.fundamentals_feed import VALID_DISCOVER_CATEGORIES
 from app.market.store import OPTION_SYMBOLS, current_window_bounds
 from app.market.technical_feed import VALID_TIMEFRAMES
-from app.market.tefas_catalog import SORT_FIELD_MAP
+from app.market.tefas_catalog import SORT_FIELD_MAP, is_participation_fund
 from app.quant.pricing import build_symbol_market_view
 from app.routers.duel import compute_duel_leader
 
@@ -211,9 +211,24 @@ async def market_fundamentals(
     ret_3m = data.get("return_3m_pct") if data.get("return_3m_pct") is not None else _cat_val("return_3m_pct")
     ret_1y = data.get("return_1y_pct") if data.get("return_1y_pct") is not None else _cat_val("return_1y_pct")
 
+    bist_participation = getattr(request.app.state, "bist_participation", None)
+    is_part = False
+    part_indices: list[str] = []
+    if asset_class == "BIST_STOCK" or sym.endswith(".IS"):
+        if bist_participation is not None:
+            is_part = bool(bist_participation.is_participation_stock(sym))
+            part_indices = list(bist_participation.get_participation_indices(sym))
+    elif asset_class == "TEFAS_FUND" or cat_entry is not None or cat_row is not None:
+        if cat_entry is not None:
+            is_part = bool(cat_entry.is_participation)
+        elif cat_row is not None:
+            is_part = is_participation_fund(cat_row.get("title"), cat_row.get("category"))
+
     resp: dict[str, Any] = {
         "symbol": sym,
         "asset_class": asset_class,
+        "is_participation": is_part,
+        "participation_indices": part_indices,
         "pe_ratio": data.get("pe_ratio"),
         "pb_ratio": data.get("pb_ratio"),
         "roe_pct": data.get("roe_pct"),
@@ -437,7 +452,7 @@ async def market_calendar(
 async def market_tefas_screener(
     request: Request,
     q: str | None = Query(default=None, max_length=100),
-    fund_type: Literal["YAT", "EMK", "BYF", "ALL"] = Query(default="YAT"),
+    fund_type: Literal["YAT", "EMK", "BYF", "KATILIM", "ALL"] = Query(default="YAT"),
     category: str | None = Query(default=None, max_length=120),
     include_non_tefas: bool = Query(default=False),
     min_risk: int | None = Query(default=None, ge=1, le=7),
@@ -473,8 +488,8 @@ async def market_tefas_screener(
             "page_size": page_size,
             "total_pages": 1,
             "categories": [],
-            "type_counts": {"YAT": 0, "EMK": 0, "BYF": 0},
-            "counts_by_type": {"YAT": 0, "EMK": 0, "BYF": 0},
+            "type_counts": {"YAT": 0, "EMK": 0, "BYF": 0, "KATILIM": 0},
+            "counts_by_type": {"YAT": 0, "EMK": 0, "BYF": 0, "KATILIM": 0},
             "category_leaders": [],
             "updated_at": None,
             "stale": True,

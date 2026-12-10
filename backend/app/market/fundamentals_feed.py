@@ -26,6 +26,7 @@ import orjson
 
 from app.config import Settings
 from app.db.database import Database, utc_now_iso
+from app.market.tefas_catalog import is_participation_fund
 from app.market.tefas_feed import TefasFeedClient, is_valid_tefas_code
 
 try:
@@ -797,12 +798,16 @@ class FundamentalsService:
         tefas_feed: TefasFeedClient | None = None,
         yahoo_feed: Any = None,
         market_store: Any = None,
+        tefas_catalog: Any = None,
+        bist_participation: Any = None,
     ) -> None:
         self.settings = settings
         self.db = db
         self.tefas_feed = tefas_feed
         self.yahoo_feed = yahoo_feed
         self.market_store = market_store
+        self.tefas_catalog = tefas_catalog
+        self.bist_participation = bist_participation
 
         self._fundamentals_mem: dict[str, tuple[float, dict[str, Any]]] = {}
         self._kap_mem: dict[str, tuple[float, list[dict[str, Any]]]] = {}
@@ -2293,6 +2298,32 @@ class FundamentalsService:
             },
         ]
 
+    def _enrich_discover_participation(self, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        enriched: list[dict[str, Any]] = []
+        for it in items:
+            sym = str(it.get("symbol") or "").upper().strip()
+            market_tag = str(it.get("market") or "").upper()
+            is_part = False
+            part_indices: list[str] = []
+            if market_tag == "BIST" or sym.endswith(".IS"):
+                if self.bist_participation is not None:
+                    is_part = bool(self.bist_participation.is_participation_stock(sym))
+                    part_indices = list(self.bist_participation.get_participation_indices(sym))
+            elif market_tag == "TEFAS":
+                cat_entry = self.tefas_catalog.get_entry(sym) if self.tefas_catalog is not None else None
+                if cat_entry is not None:
+                    is_part = bool(cat_entry.is_participation)
+                else:
+                    is_part = is_participation_fund(it.get("display_name"), None)
+            enriched.append(
+                {
+                    **it,
+                    "is_participation": is_part,
+                    "participation_indices": part_indices,
+                }
+            )
+        return enriched
+
     async def get_discover_list(self, category: str = "all") -> dict[str, Any]:
         """Return smart TEFAS / BIST / Momentum / 52W-Low discover items with strategy cards."""
         cat = (category or "all").strip().lower()
@@ -2325,6 +2356,8 @@ class FundamentalsService:
             items = tefas_items + bist_items
             cached = tefas_cached and bist_cached
             updated_at = max(tefas_updated, bist_updated)
+
+        items = self._enrich_discover_participation(items)
 
         return {
             "category": cat,

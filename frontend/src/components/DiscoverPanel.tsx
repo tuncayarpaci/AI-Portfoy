@@ -229,6 +229,22 @@ export const DiscoverPanel: React.FC<DiscoverPanelProps> = ({
                         <span className={`pill ${isTefas ? 'pill-teal' : 'pill-amber'}`}>
                           {isTefas ? 'TEFAS' : 'BIST'}
                         </span>
+                        {item.is_participation === true && (
+                          <span
+                            className="pill pill-participation"
+                            title={
+                              Array.isArray(item.participation_indices) &&
+                              item.participation_indices.length > 0
+                                ? `Katılım Endeksi Uygun (${item.participation_indices.join(', ')})`
+                                : isTefas
+                                  ? 'Katılım (Faizsiz) Fon'
+                                  : 'Katılım Endeksi Uygun'
+                            }
+                            data-testid={`discover-participation-badge-${item.symbol}`}
+                          >
+                            Katılım
+                          </span>
+                        )}
                       </div>
                       {formattedPrice && (
                         <div className="discover-price-col mono">

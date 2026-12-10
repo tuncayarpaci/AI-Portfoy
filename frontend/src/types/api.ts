@@ -268,6 +268,8 @@ export interface SpotStockItem {
   stale: boolean;
   fetched_age_sec?: number;
   last_fetched_at?: string | null;
+  is_participation?: boolean;
+  participation_indices?: string[];
 }
 
 export interface SpotWatchlistResponse {
@@ -611,6 +613,8 @@ export interface AssetFundamentalsResponse {
   return_3y_pct?: number | null;
   return_5y_pct?: number | null;
   tefas_traded?: boolean;
+  is_participation?: boolean;
+  participation_indices?: string[];
 }
 
 export interface TechnicalSummaryCounts {
@@ -708,6 +712,8 @@ export interface DiscoverItem {
   return_1y_pct: number | null;
   in_watchlist: boolean;
   reason_tr: string;
+  is_participation?: boolean;
+  participation_indices?: string[];
 }
 
 export interface DiscoverResponse {
@@ -829,7 +835,7 @@ export interface AdminUserActionResponse {
 }
 
 export type TefasFundType = 'YAT' | 'EMK' | 'BYF';
-export type TefasFundTypeFilter = TefasFundType | 'ALL';
+export type TefasFundTypeFilter = TefasFundType | 'ALL' | 'KATILIM';
 export type TefasScreenerSortBy =
   | 'return_1m'
   | 'return_3m'
@@ -886,6 +892,7 @@ export interface TefasScreenerItem {
   in_watchlist: boolean;
   held_quantity: number;
   tradable: boolean;
+  is_participation?: boolean;
   updated_at: string | null;
 }
 
@@ -917,6 +924,15 @@ export interface TefasScreenerMeta {
   total_catalog_count: number;
 }
 
+export interface TefasTypeCounts {
+  ALL?: number;
+  YAT?: number;
+  EMK?: number;
+  BYF?: number;
+  KATILIM?: number;
+  [key: string]: number | undefined;
+}
+
 export interface TefasScreenerResponse {
   items: TefasScreenerItem[];
   total: number;
@@ -925,8 +941,8 @@ export interface TefasScreenerResponse {
   page_size: number;
   total_pages: number;
   categories: TefasScreenerCategory[];
-  type_counts: Record<string, number>;
-  counts_by_type: Record<string, number>;
+  type_counts: TefasTypeCounts;
+  counts_by_type: TefasTypeCounts;
   category_leaders: TefasCategoryLeader[];
   updated_at: string | null;
   stale: boolean;

@@ -11,6 +11,7 @@ from app.errors import (
     NotFoundError,
 )
 from app.market.store import OPTION_SYMBOLS, MarketStore
+from app.market.tefas_catalog import is_participation_fund
 from app.market.tefas_feed import TefasFeedClient, is_valid_tefas_code
 from app.market.yahoo_feed import YahooFeedClient, infer_stock_meta, is_valid_yahoo_symbol
 
@@ -56,11 +57,15 @@ class SpotService:
         store: MarketStore,
         yahoo: YahooFeedClient,
         tefas: TefasFeedClient | None = None,
+        tefas_catalog: Any = None,
+        bist_participation: Any = None,
     ) -> None:
         self.db = db
         self.store = store
         self.yahoo = yahoo
         self.tefas = tefas
+        self.tefas_catalog = tefas_catalog
+        self.bist_participation = bist_participation
 
     async def get_quotes(self) -> dict[str, Any]:
         fx = self.store.usd_try_rate
@@ -100,6 +105,12 @@ class SpotService:
                     fetched_at = row["last_fetched_at"]
 
                 price_usd = round(price_local / fx, 6) if (fx > 0 and price_local > 0) else 0.0
+                cat_entry = self.tefas_catalog.get_entry(sym) if self.tefas_catalog is not None else None
+                tefas_is_part = (
+                    bool(cat_entry.is_participation)
+                    if cat_entry is not None
+                    else is_participation_fund(row["display_name"], None)
+                )
                 item = {
                     "symbol": sym,
                     "asset_type": "TEFAS_FUND",
@@ -118,6 +129,8 @@ class SpotService:
                     "source": "TEFAS",
                     "last_fetched_at": fetched_at,
                     "is_default": bool(row["is_default"]),
+                    "is_participation": tefas_is_part,
+                    "participation_indices": [],
                 }
                 funds.append(item)
                 assets.append(item)
@@ -168,6 +181,8 @@ class SpotService:
                     "source": source,
                     "last_fetched_at": None,
                     "is_default": bool(row["is_default"]),
+                    "is_participation": False,
+                    "participation_indices": [],
                 }
                 assets.append(item)
                 if atype == "CRYPTO_SPOT":
@@ -201,6 +216,13 @@ class SpotService:
             else:
                 price_usd = round(price_local, 4)
 
+            if (atype == "BIST_STOCK" or sym.endswith(".IS")) and self.bist_participation is not None:
+                is_part = bool(self.bist_participation.is_participation_stock(sym))
+                part_indices = list(self.bist_participation.get_participation_indices(sym))
+            else:
+                is_part = False
+                part_indices = []
+
             item = {
                 "symbol": sym,
                 "asset_type": atype,
@@ -219,6 +241,8 @@ class SpotService:
                 "source": "Yahoo Finance",
                 "last_fetched_at": fetched_at,
                 "is_default": bool(row["is_default"]),
+                "is_participation": is_part,
+                "participation_indices": part_indices,
             }
             stocks.append(item)
             assets.append(item)

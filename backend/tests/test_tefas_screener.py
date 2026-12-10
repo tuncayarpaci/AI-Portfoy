@@ -495,7 +495,7 @@ async def test_screener_api_filters_sorting_turkish_search_and_leaders(app_clien
     assert body["total"] == 4
     assert body["total_count"] == 4
     assert [it["symbol"] for it in body["items"]] == ["AFT", "AU1", "TI1", "DBZ"]
-    assert body["type_counts"] == {"YAT": 4, "EMK": 1, "BYF": 1}
+    assert body["type_counts"] == {"YAT": 4, "EMK": 1, "BYF": 1, "KATILIM": 0}
     assert body["meta"]["tefas_traded_count"] == 6
     assert body["meta"]["non_tefas_count"] == 1
     assert len(body["category_leaders"]) == 4

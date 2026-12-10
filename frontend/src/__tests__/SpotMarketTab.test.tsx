@@ -313,6 +313,107 @@ describe('SpotMarketTab', () => {
       expect(screen.getByText(/Spot Emir: TLY/i)).toBeInTheDocument();
     });
   });
+
+  it('displays participation badge with indices on eligible BIST/TEFAS items and filters with Sadece Katılım toggle', async () => {
+    const withParticipation: SpotWatchlistResponse = {
+      ...mockWatchlist,
+      stocks: [
+        {
+          symbol: 'BIMAS.IS',
+          market: 'BIST',
+          asset_type: 'BIST_STOCK',
+          display_name: 'BİM Birleşik Mağazalar',
+          currency: 'TRY',
+          price_local: 542.0,
+          price_usd: 15.22,
+          change_pct: 1.85,
+          sparkline: [530, 536, 542],
+          market_open: true,
+          stale: false,
+          is_participation: true,
+          participation_indices: ['XKTUM', 'XK030'],
+        },
+        {
+          symbol: 'THYAO.IS',
+          market: 'BIST',
+          asset_type: 'BIST_STOCK',
+          display_name: 'Türk Hava Yolları',
+          currency: 'TRY',
+          price_local: 318.5,
+          price_usd: 8.95,
+          change_pct: 2.18,
+          sparkline: [312, 315, 318.5],
+          market_open: true,
+          stale: false,
+          is_participation: false,
+          participation_indices: [],
+        },
+        {
+          symbol: 'KZL',
+          market: 'TEFAS',
+          asset_type: 'TEFAS_FUND',
+          display_name: 'Kuveyt Türk Portföy Altın Katılım Fonu',
+          currency: 'TRY',
+          price_local: 14.89,
+          price_usd: 0.418,
+          change_pct: 0.64,
+          sparkline: [14.7, 14.8, 14.89],
+          market_open: true,
+          stale: false,
+          is_participation: true,
+        },
+      ],
+    };
+    vi.spyOn(apiClient, 'getSpotWatchlist').mockResolvedValue(withParticipation);
+
+    render(
+      <SpotMarketTab
+        tick={null}
+        openPositions={[]}
+        cashUsd={1000}
+        spotFeePct={0.1}
+        onTradeSuccess={vi.fn()}
+        onTradeError={vi.fn()}
+      />,
+    );
+
+    const table = screen.getByRole('table');
+    await waitFor(() => {
+      expect(within(table).getByText('BIMAS.IS')).toBeInTheDocument();
+      expect(within(table).getByText('THYAO.IS')).toBeInTheDocument();
+      expect(within(table).getByText('KZL')).toBeInTheDocument();
+    });
+
+    // Katılım uygun BIST hissesinde rozet ve endeks title görünür
+    const bimasBadge = within(table).getByTestId('spot-participation-badge-BIMAS.IS');
+    expect(bimasBadge).toHaveTextContent('Katılım');
+    expect(bimasBadge).toHaveAttribute('title', 'Katılım Endeksi Uygun (XKTUM, XK030)');
+
+    // Katılım TEFAS fonunda rozet görünür, katılım dışı THYAO'da görünmez
+    expect(within(table).getByTestId('spot-participation-badge-KZL')).toHaveTextContent('Katılım');
+    expect(within(table).queryByTestId('spot-participation-badge-THYAO.IS')).not.toBeInTheDocument();
+
+    // "Sadece Katılım" toggle çipi yalnızca katılım uygun varlıkları süzer
+    const toggleBtn = screen.getByTestId('spot-participation-toggle');
+    expect(toggleBtn).toHaveTextContent('Sadece Katılım (2)');
+    fireEvent.click(toggleBtn);
+
+    expect(toggleBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(within(table).getByText('BIMAS.IS')).toBeInTheDocument();
+    expect(within(table).getByText('KZL')).toBeInTheDocument();
+    expect(within(table).queryByText('THYAO.IS')).not.toBeInTheDocument();
+
+    // BIST filtresi + Sadece Katılım birlikte çalışır
+    fireEvent.click(screen.getByRole('button', { name: /BIST \(2\)/i }));
+    expect(within(table).getByText('BIMAS.IS')).toBeInTheDocument();
+    expect(within(table).queryByText('KZL')).not.toBeInTheDocument();
+    expect(within(table).queryByText('THYAO.IS')).not.toBeInTheDocument();
+
+    // Toggle kapatılınca THYAO.IS geri gelir
+    fireEvent.click(toggleBtn);
+    expect(within(table).getByText('BIMAS.IS')).toBeInTheDocument();
+    expect(within(table).getByText('THYAO.IS')).toBeInTheDocument();
+  });
 });
 
 afterEach(() => {
