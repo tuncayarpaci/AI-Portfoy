@@ -206,7 +206,7 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
     }
   };
 
-  const handleOpenTradeFromDrawer = (symbol: string) => {
+  const handleOpenTradeFromDrawer = (symbol: string, initialAction: 'BUY' | 'SELL' = 'BUY') => {
     const currentDetail = detailAsset;
     setDetailAsset(null);
     if (
@@ -227,7 +227,7 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
         marketOpen: true,
         stale: false,
         heldQuantity: gramHeld,
-        initialAction: 'BUY',
+        initialAction,
       });
       return;
     }
@@ -242,7 +242,7 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
         marketOpen: true,
         stale: false,
         heldQuantity: onsHeld,
-        initialAction: 'BUY',
+        initialAction,
       });
       return;
     }
@@ -258,7 +258,7 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
         marketOpen: found.market_open,
         stale: found.stale,
         heldQuantity: getHeldQty(found.symbol),
-        initialAction: 'BUY',
+        initialAction,
       });
       return;
     }
@@ -289,7 +289,7 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
         marketOpen: true,
         stale: false,
         heldQuantity: getHeldQty(currentDetail.symbol),
-        initialAction: 'BUY',
+        initialAction,
       });
     }
   };
@@ -957,8 +957,10 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
 
       <AssetDetailDrawer
         asset={detailAsset}
+        heldQuantity={detailAsset ? getHeldQty(detailAsset.symbol) : 0}
         onClose={() => setDetailAsset(null)}
-        onOpenTrade={handleOpenTradeFromDrawer}
+        onOpenTrade={(symbol) => handleOpenTradeFromDrawer(symbol, 'BUY')}
+        onSellAll={(symbol) => handleOpenTradeFromDrawer(symbol, 'SELL')}
         onCreateAlert={
           onCreateAlert
             ? (sym) => {

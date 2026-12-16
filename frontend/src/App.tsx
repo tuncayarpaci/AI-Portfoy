@@ -32,6 +32,8 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabId>('arena');
   const [quickTradeOpen, setQuickTradeOpen] = useState(false);
   const [quickTradeSymbol, setQuickTradeSymbol] = useState<string>('BTCUSDT');
+  const [quickTradeAction, setQuickTradeAction] = useState<'BUY' | 'SELL'>('BUY');
+  const [quickTradeSellAll, setQuickTradeSellAll] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsModalTab>('llm');
   const [assistantOpen, setAssistantOpen] = useState(false);
@@ -185,10 +187,15 @@ export const App: React.FC = () => {
     setSettingsOpen(true);
   }, []);
 
-  const handleOpenQuickTrade = useCallback((symbol = 'BTCUSDT') => {
-    setQuickTradeSymbol(symbol);
-    setQuickTradeOpen(true);
-  }, []);
+  const handleOpenQuickTrade = useCallback(
+    (symbol = 'BTCUSDT', options?: { initialAction?: 'BUY' | 'SELL'; sellAll?: boolean }) => {
+      setQuickTradeSymbol(symbol);
+      setQuickTradeAction(options?.initialAction ?? 'BUY');
+      setQuickTradeSellAll(Boolean(options?.sellAll));
+      setQuickTradeOpen(true);
+    },
+    [],
+  );
 
   const refreshTriggeredAlerts = useCallback(async () => {
     try {
@@ -489,6 +496,8 @@ export const App: React.FC = () => {
       <MobileQuickTradeSheet
         open={quickTradeOpen}
         initialSymbol={quickTradeSymbol}
+        initialAction={quickTradeAction}
+        initialSellAll={quickTradeSellAll}
         tick={tick}
         openPositions={userOpenPositions}
         cashUsd={cashUsd}

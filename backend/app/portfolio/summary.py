@@ -45,6 +45,10 @@ class PortfolioSummaryService:
         self._stop_event = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
 
+    @staticmethod
+    def _is_spot_dust(pos: dict[str, Any], mark_val_usd: float) -> bool:
+        return float(pos["quantity"]) <= 1e-8 or mark_val_usd < 0.01
+
     async def _spot_mark_price_usd(self, pos: dict[str, Any]) -> tuple[float, float]:
         """Return (mark_price_local, mark_value_usd) for a spot position."""
         sym = str(pos["symbol"])
@@ -183,8 +187,11 @@ class PortfolioSummaryService:
         stocks_bist_val_usd = 0.0
         stocks_world_val_usd = 0.0
         spot_unrealized = 0.0
+        active_spot_count = 0
         for pos in spot_rows:
             _, val_usd = await self._spot_mark_price_usd(pos)
+            if not self._is_spot_dust(pos, val_usd):
+                active_spot_count += 1
             spot_unrealized += val_usd - float(pos["cost_basis_usd"])
             at = pos["asset_type"]
             if at == "GOLD":
@@ -301,7 +308,7 @@ class PortfolioSummaryService:
                 "wins": wins,
                 "losses": losses,
                 "total_closed": total_closed,
-                "open_count": len(open_options) + len(spot_rows),
+                "open_count": len(open_options) + active_spot_count,
             },
             "allocation": allocation,
             "risk_shield": {
@@ -516,6 +523,8 @@ class PortfolioSummaryService:
                 )
             for r in spot_rows:
                 mark_local, mark_val_usd = await self._spot_mark_price_usd(r)
+                if self._is_spot_dust(r, mark_val_usd):
+                    continue
                 cost_usd = float(r["cost_basis_usd"])
                 pnl_usd = round(mark_val_usd - cost_usd, 2)
                 pnl_pct = round((pnl_usd / cost_usd) * 100.0, 2) if cost_usd > 0 else 0.0

@@ -11,6 +11,8 @@ import { formatTry, formatUsd } from '../utils/format';
 export interface MobileQuickTradeSheetProps {
   open: boolean;
   initialSymbol?: string;
+  initialAction?: 'BUY' | 'SELL';
+  initialSellAll?: boolean;
   tick: MarketTick | null;
   openPositions: PositionItem[];
   cashUsd: number;
@@ -170,6 +172,8 @@ function getQuickTechClass(signal?: string | null): string {
 export const MobileQuickTradeSheet: React.FC<MobileQuickTradeSheetProps> = ({
   open,
   initialSymbol = 'BTCUSDT',
+  initialAction = 'BUY',
+  initialSellAll = false,
   tick,
   openPositions,
   cashUsd,
@@ -180,21 +184,53 @@ export const MobileQuickTradeSheet: React.FC<MobileQuickTradeSheetProps> = ({
 }) => {
   const [watchlist, setWatchlist] = useState<SpotWatchlistResponse | null>(null);
   const [selectedSymbol, setSelectedSymbol] = useState<string>(initialSymbol);
-  const [action, setAction] = useState<'BUY' | 'SELL'>('BUY');
+  const [action, setAction] = useState<'BUY' | 'SELL'>(initialAction);
   const [amountInput, setAmountInput] = useState<string>('100');
   const [sellAll, setSellAll] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [techSummary, setTechSummary] = useState<TechnicalSummaryResponse | null>(null);
 
+  const assetOptions = useMemo(
+    () => buildAssetOptions(watchlist, tick, openPositions),
+    [watchlist, tick, openPositions],
+  );
+
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
     setSelectedSymbol(initialSymbol);
-    setAction('BUY');
-    setAmountInput('100');
-    setSellAll(false);
     setFormError(null);
+
+    const nextAction: 'BUY' | 'SELL' = initialSellAll ? 'SELL' : initialAction;
+    const heldPos = openPositions.find(
+      (p) =>
+        p.symbol === initialSymbol &&
+        p.status === 'OPEN' &&
+        p.asset_type !== 'OPTION' &&
+        p.asset_type !== 'INTEREST',
+    );
+    const initialQty = heldPos?.quantity ?? 0;
+    const matchingAsset = assetOptions.find((item) => item.symbol === initialSymbol);
+    const unitPriceUsd =
+      matchingAsset && matchingAsset.priceUsd > 0
+        ? matchingAsset.priceUsd
+        : initialQty > 0 && heldPos?.market_value_usd && heldPos.market_value_usd > 0
+          ? heldPos.market_value_usd / initialQty
+          : 0;
+    const initialHeldUsd =
+      unitPriceUsd > 0
+        ? initialQty * unitPriceUsd
+        : (heldPos?.market_value_usd ?? heldPos?.cost_basis_usd ?? 0);
+
+    setAction(nextAction);
+    if (initialSellAll && initialQty > 0 && initialHeldUsd >= 0.01) {
+      setSellAll(true);
+      setAmountInput(initialHeldUsd.toFixed(2));
+    } else {
+      setSellAll(false);
+      setAmountInput('100');
+    }
 
     apiClient
       .getSpotWatchlist()
@@ -210,7 +246,7 @@ export const MobileQuickTradeSheet: React.FC<MobileQuickTradeSheetProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [open, initialSymbol]);
+  }, [open, initialSymbol, initialAction, initialSellAll]);
 
   useEffect(() => {
     if (!open) return;
@@ -220,11 +256,6 @@ export const MobileQuickTradeSheet: React.FC<MobileQuickTradeSheetProps> = ({
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [open, onClose]);
-
-  const assetOptions = useMemo(
-    () => buildAssetOptions(watchlist, tick, openPositions),
-    [watchlist, tick, openPositions],
-  );
 
   const selectedAsset = useMemo(() => {
     return (
@@ -416,7 +447,11 @@ export const MobileQuickTradeSheet: React.FC<MobileQuickTradeSheetProps> = ({
             </select>
           </div>
 
-          <div className="mobile-seg-tabs" role="group" aria-label="İşlem Yönü">
+          <div
+            className={`mobile-seg-tabs${heldQuantity > 0 && heldUsd >= 0.01 ? ' has-sell-all' : ''}`}
+            role="group"
+            aria-label="İşlem Yönü"
+          >
             <button
               type="button"
               className="mobile-seg-btn mobile-seg-buy"
@@ -441,6 +476,22 @@ export const MobileQuickTradeSheet: React.FC<MobileQuickTradeSheetProps> = ({
             >
               SAT
             </button>
+            {heldQuantity > 0 && heldUsd >= 0.01 && (
+              <button
+                type="button"
+                className="mobile-seg-btn mobile-seg-sell-all"
+                aria-pressed={action === 'SELL' && sellAll}
+                data-testid="quick-trade-sell-all-btn"
+                onClick={() => {
+                  setAction('SELL');
+                  setSellAll(true);
+                  setAmountInput(heldUsd.toFixed(2));
+                  setFormError(null);
+                }}
+              >
+                Tümünü Sat
+              </button>
+            )}
           </div>
 
           <div className="mobile-amount-box">
@@ -514,9 +565,11 @@ export const MobileQuickTradeSheet: React.FC<MobileQuickTradeSheetProps> = ({
           >
             {submitting
               ? 'İşleniyor...'
-              : validAmount
-                ? `${formatUsd(parsedAmount)} ile ${selectedAsset.symbol} ${action === 'BUY' ? 'Al' : 'Sat'}`
-                : `${selectedAsset.symbol} ${action === 'BUY' ? 'Al' : 'Sat'}`}
+              : action === 'SELL' && sellAll && heldQuantity > 0
+                ? `Tümünü Sat (${selectedAsset.symbol} • ${formatUsd(heldUsd)})`
+                : validAmount
+                  ? `${formatUsd(parsedAmount)} ile ${selectedAsset.symbol} ${action === 'BUY' ? 'Al' : 'Sat'}`
+                  : `${selectedAsset.symbol} ${action === 'BUY' ? 'Al' : 'Sat'}`}
           </button>
         </form>
       </div>

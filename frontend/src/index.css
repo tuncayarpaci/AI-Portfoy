@@ -765,6 +765,10 @@ body {
   gap: 8px;
 }
 
+.trade-actions.trade-actions-triple {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .btn-up, .btn-dn {
   min-height: 44px;
   border-radius: 8px;
@@ -2081,6 +2085,10 @@ th.num, td.num {
   margin-bottom: 12px;
 }
 
+.mobile-seg-tabs.has-sell-all {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .mobile-seg-btn {
   min-height: 44px;
   border: none;
@@ -2101,6 +2109,21 @@ th.num, td.num {
 
 .mobile-seg-sell[aria-pressed="true"] {
   background: #dc2626;
+  color: #ffffff;
+}
+
+.mobile-seg-sell-all {
+  color: var(--rose-bright);
+  border: 1px solid var(--rose-border);
+  background: var(--rose-bg);
+  font-size: 13px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.mobile-seg-sell-all[aria-pressed="true"] {
+  background: #dc2626;
+  border-color: #ef4444;
   color: #ffffff;
 }
 
@@ -4059,12 +4082,21 @@ th.num, td.num {
 .asset-detail-footer {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .asset-detail-footer .asset-detail-cta {
-  flex: 1;
+  flex: 1 1 180px;
   width: auto;
+}
+
+.asset-detail-sell-all-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .asset-detail-alert-btn {

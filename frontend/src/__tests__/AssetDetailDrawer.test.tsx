@@ -479,4 +479,36 @@ describe('AssetDetailDrawer', () => {
     });
     expect(within(chartSection).getByTestId('asset-chart-summary')).toHaveTextContent('€720.00');
   });
+
+  it('shows "Tümünü Sat" button only when heldQuantity > 0 and invokes onSellAll with symbol', async () => {
+    vi.spyOn(apiClient, 'getAssetFundamentals').mockResolvedValue(mockBistResponse);
+    const onSellAll = vi.fn();
+
+    const { rerender } = render(
+      <AssetDetailDrawer
+        asset={{ symbol: 'THYAO.IS', assetType: 'BIST_STOCK' }}
+        heldQuantity={12.5}
+        onClose={vi.fn()}
+        onOpenTrade={vi.fn()}
+        onSellAll={onSellAll}
+      />,
+    );
+
+    const sellAllBtn = await screen.findByRole('button', { name: 'Tümünü Sat' });
+    fireEvent.click(sellAllBtn);
+    expect(onSellAll).toHaveBeenCalledTimes(1);
+    expect(onSellAll).toHaveBeenCalledWith('THYAO.IS');
+
+    rerender(
+      <AssetDetailDrawer
+        asset={{ symbol: 'THYAO.IS', assetType: 'BIST_STOCK' }}
+        heldQuantity={0}
+        onClose={vi.fn()}
+        onOpenTrade={vi.fn()}
+        onSellAll={onSellAll}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Tümünü Sat' })).not.toBeInTheDocument();
+  });
 });
