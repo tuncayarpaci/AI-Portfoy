@@ -175,4 +175,116 @@ describe('MobileQuickTradeSheet', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/Yetersiz nakit/i);
     expect(placeSpy).not.toHaveBeenCalled();
   });
+
+  it('opens pre-filled for sellAll when initialAction="SELL" and initialSellAll={true}, submitting exact quantity', async () => {
+    const placeSpy = vi.spyOn(apiClient, 'placeSpotOrder').mockResolvedValue({
+      trade_id: 99,
+      position_id: 1,
+      symbol: 'BTCUSDT',
+      action: 'SELL',
+      currency: 'USD',
+      quantity: 0.005,
+      exec_price_local: 100000,
+      fx_rate: 1,
+      gross_usd: 500,
+      fee_usd: 0.5,
+      avg_entry_price_local: 98000,
+      realized_pnl_usd: 10,
+      cash_after_usd: 1499.5,
+      market_closed_warning: false,
+    });
+    const onSuccess = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <MobileQuickTradeSheet
+        open={true}
+        initialSymbol="BTCUSDT"
+        initialAction="SELL"
+        initialSellAll={true}
+        tick={MOCK_TICK}
+        openPositions={MOCK_POSITIONS}
+        cashUsd={1000}
+        spotFeePct={0.1}
+        onClose={onClose}
+        onSuccess={onSuccess}
+        onError={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(apiClient.getSpotWatchlist).toHaveBeenCalled();
+    });
+
+    expect(screen.getByRole('button', { name: 'SAT' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('quick-trade-sell-all-btn')).toHaveAttribute('aria-pressed', 'true');
+    const amountInput = screen.getByLabelText('Tutar (USD)') as HTMLInputElement;
+    expect(amountInput.value).toBe('500.00');
+
+    const submitBtn = screen.getByRole('button', { name: /Tümünü Sat \(BTCUSDT • \$500\.00\)/i });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(placeSpy).toHaveBeenCalledWith({
+        symbol: 'BTCUSDT',
+        action: 'SELL',
+        amount_usd: null,
+        quantity: 0.005,
+      });
+    });
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('switches to SELL and sells full quantity when clicking inline "Tümünü Sat" button', async () => {
+    const placeSpy = vi.spyOn(apiClient, 'placeSpotOrder').mockResolvedValue({
+      trade_id: 100,
+      position_id: 1,
+      symbol: 'BTCUSDT',
+      action: 'SELL',
+      currency: 'USD',
+      quantity: 0.005,
+      exec_price_local: 100000,
+      fx_rate: 1,
+      gross_usd: 500,
+      fee_usd: 0.5,
+      avg_entry_price_local: 98000,
+      realized_pnl_usd: 10,
+      cash_after_usd: 1499.5,
+      market_closed_warning: false,
+    });
+
+    render(
+      <MobileQuickTradeSheet
+        open={true}
+        initialSymbol="BTCUSDT"
+        tick={MOCK_TICK}
+        openPositions={MOCK_POSITIONS}
+        cashUsd={1000}
+        spotFeePct={0.1}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        onError={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(apiClient.getSpotWatchlist).toHaveBeenCalled();
+    });
+
+    fireEvent.click(screen.getByTestId('quick-trade-sell-all-btn'));
+    expect(screen.getByRole('button', { name: 'SAT' })).toHaveAttribute('aria-pressed', 'true');
+    expect((screen.getByLabelText('Tutar (USD)') as HTMLInputElement).value).toBe('500.00');
+
+    fireEvent.click(screen.getByRole('button', { name: /Tümünü Sat \(BTCUSDT • \$500\.00\)/i }));
+
+    await waitFor(() => {
+      expect(placeSpy).toHaveBeenCalledWith({
+        symbol: 'BTCUSDT',
+        action: 'SELL',
+        amount_usd: null,
+        quantity: 0.005,
+      });
+    });
+  });
 });

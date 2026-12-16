@@ -552,4 +552,130 @@ describe('DuelArenaTab', () => {
     });
     expect(within(screen.getByTestId('asset-detail-drawer')).getByText('THYAO.IS')).toBeInTheDocument();
   });
+
+  it('hides dust positions (<$0.01) and 0.0% allocation segments, keeps counters consistent, and wires sellAll from drawer', async () => {
+    const dustUserPositions: PositionItem[] = [
+      ...mockUserPositions,
+      {
+        id: 99,
+        portfolio_id: 'USER',
+        asset_type: 'CRYPTO_SPOT',
+        symbol: 'DUSTUSDT',
+        side: 'LONG',
+        currency: 'USD',
+        quantity: 0.00001,
+        entry_price: 10,
+        mark_price: 10,
+        cost_basis_usd: 0.0001,
+        market_value_usd: 0.0001,
+        pnl_usd: 0,
+        pnl_pct: 0,
+        status: 'OPEN',
+        opened_at: '2026-12-06T12:00:00Z',
+      },
+    ];
+
+    const overviewWithDustAndTinyCash: DuelOverviewResponse = {
+      ...mockOverview,
+      user: {
+        ...mockOverview.user,
+        open_positions_count: 2,
+        allocation: [
+          { key: 'stocks_bist', label: 'BIST', value_usd: 999.9, pct: 99.96 },
+          { key: 'cash', label: 'Nakit', value_usd: 0.4, pct: 0.04 },
+        ],
+      },
+    };
+
+    vi.spyOn(apiClient, 'getDuelOverview').mockResolvedValue(overviewWithDustAndTinyCash);
+    vi.spyOn(apiClient, 'getPositions').mockImplementation(async (_status, _assetClass, portfolioId) =>
+      portfolioId === 'AI' ? mockAiPositions : dustUserPositions,
+    );
+    vi.spyOn(apiClient, 'getInterestAccounts').mockResolvedValue({
+      usd_try_rate: 35.0,
+      accounts: [],
+      recent_ledger: [],
+    });
+    vi.spyOn(apiClient, 'getAssetFundamentals').mockResolvedValue({
+      symbol: 'THYAO.IS',
+      asset_class: 'BIST_STOCK',
+      pe_ratio: 6.4,
+      pb_ratio: 1.2,
+      roe_pct: 22.0,
+      market_cap_try: 400_000_000_000,
+      market_cap_usd: null,
+      return_1m_pct: null,
+      return_3m_pct: null,
+      return_1y_pct: null,
+      allocation: [],
+      kap_disclosures: [],
+      source: 'ISYATIRIM',
+      updated_at: '2026-12-08T10:00:00Z',
+      stale: false,
+    });
+    vi.spyOn(apiClient, 'getTechnicalSummary').mockResolvedValue({
+      symbol: 'THYAO.IS',
+      timeframe: '1d',
+      overall: { signal: 'NEUTRAL', label_tr: 'Nötr', buy: 0, sell: 0, neutral: 0 },
+      moving_averages: { items: [], summary: { signal: 'NEUTRAL', buy: 0, sell: 0, neutral: 0 } },
+      indicators: { items: [], summary: { signal: 'NEUTRAL', buy: 0, sell: 0, neutral: 0 } },
+      pivots: null,
+      updated_at: null,
+      stale: false,
+      insufficient_data: true,
+    });
+    vi.spyOn(apiClient, 'getAssetHistory').mockResolvedValue({
+      symbol: 'THYAO.IS',
+      range: '1m',
+      currency: 'TRY',
+      asset_class: 'BIST_STOCK',
+      source: 'YAHOO',
+      points: [
+        { time: 1730419200, value: 300 },
+        { time: 1732924800, value: 318 },
+      ],
+      change_abs: 18,
+      change_pct: 6.0,
+      period_high: 320,
+      period_low: 298,
+      last_price: 318,
+    });
+
+    const onOpenQuickTrade = vi.fn();
+
+    render(
+      <DuelArenaTab
+        onJumpMarkets={vi.fn()}
+        onOpenQuickTrade={onOpenQuickTrade}
+        onActionSuccess={vi.fn()}
+        onActionError={vi.fn()}
+      />,
+    );
+
+    const userCard = await screen.findByTestId('duel-card-user');
+    await waitFor(() => {
+      expect(within(userCard).getByText('THYAO.IS')).toBeInTheDocument();
+    });
+
+    // Toz pozisyon ne kartta ne de yan yana tabloda görünmemeli
+    expect(screen.queryByText('DUSTUSDT')).not.toBeInTheDocument();
+    // %0.04 (<0.05) nakit dağılım etiketi "%0.0" olarak görünmemeli
+    expect(within(userCard).queryByText(/Nakit %0\.0/i)).not.toBeInTheDocument();
+    expect(within(userCard).getByText(/Hisseler %100\.0/i)).toBeInTheDocument();
+    // Sayaçlar sadece aktif 1 pozisyonu göstermeli
+    expect(within(userCard).getByText('1 Pozisyon')).toBeInTheDocument();
+    expect(within(userCard).getByText('1 Kalem')).toBeInTheDocument();
+
+    // Detay çekmecesinden "Tümünü Sat" tıklanınca quick trade sellAll ile açılmalı
+    const detailBtn = within(userCard).getByRole('button', { name: 'THYAO.IS temel analiz detayı' });
+    fireEvent.click(detailBtn);
+    const drawer = await screen.findByTestId('asset-detail-drawer');
+    const sellAllBtn = within(drawer).getByRole('button', { name: 'Tümünü Sat' });
+    fireEvent.click(sellAllBtn);
+
+    expect(onOpenQuickTrade).toHaveBeenCalledWith('THYAO.IS', {
+      initialAction: 'SELL',
+      sellAll: true,
+    });
+  });
 });

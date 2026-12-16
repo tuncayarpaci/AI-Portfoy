@@ -203,7 +203,10 @@ export const SpotOrderModal: React.FC<SpotOrderModalProps> = ({
           </div>
         )}
 
-        <div className="trade-actions" style={{ marginBottom: 12 }}>
+        <div
+          className={`trade-actions${target.heldQuantity > 0 ? ' trade-actions-triple' : ''}`}
+          style={{ marginBottom: 12 }}
+        >
           <button
             type="button"
             className={`btn ${action === 'BUY' ? 'btn-auto' : ''}`}
@@ -229,6 +232,20 @@ export const SpotOrderModal: React.FC<SpotOrderModalProps> = ({
           >
             SAT (SELL)
           </button>
+          {target.heldQuantity > 0 && (
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => {
+                setAction('SELL');
+                setMode('qty');
+                setInputVal(String(Number(target.heldQuantity.toFixed(6))));
+                setFormError(null);
+              }}
+            >
+              Tümünü Sat
+            </button>
+          )}
         </div>
 
         <form onSubmit={handleSubmit}>

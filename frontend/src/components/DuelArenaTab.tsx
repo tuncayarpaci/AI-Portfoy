@@ -27,7 +27,10 @@ interface DuelArenaTabProps {
   isAdmin?: boolean;
   onRunAiTurnExternal?: () => Promise<void>;
   onJumpMarkets: () => void;
-  onOpenQuickTrade?: (symbol: string) => void;
+  onOpenQuickTrade?: (
+    symbol: string,
+    options?: { initialAction?: 'BUY' | 'SELL'; sellAll?: boolean },
+  ) => void;
   onOpenLlmSettings?: () => void;
   onCreateAlert?: (symbol: string) => void;
   onActionSuccess: (message: string) => void;
@@ -139,6 +142,11 @@ interface HoldingRow {
   localText?: string;
 }
 
+function isActivePosition(p: PositionItem): boolean {
+  const valueUsd = p.market_value_usd ?? p.cost_basis_usd ?? 0;
+  return Number.isFinite(valueUsd) && valueUsd >= 0.01;
+}
+
 function buildMiniAllocation(allocation?: AllocationItem[]): MiniAllocSegment[] {
   if (!Array.isArray(allocation) || allocation.length === 0) return [];
   const byKey = new Map<string, number>();
@@ -174,7 +182,7 @@ function buildMiniAllocation(allocation?: AllocationItem[]): MiniAllocSegment[] 
     { id: 'cash', label: 'Nakit', color: '#64748b', pct: cashTotal },
   ];
 
-  return grouped.filter((seg) => seg.pct > 0);
+  return grouped.filter((seg) => seg.pct >= 0.05);
 }
 
 function buildHoldingRows(
@@ -187,6 +195,7 @@ function buildHoldingRows(
 
   for (const pos of positions) {
     const valueUsd = pos.market_value_usd ?? pos.cost_basis_usd ?? 0;
+    if (!Number.isFinite(valueUsd) || valueUsd < 0.01) continue;
     const weightPct = safeEquity > 0 ? (valueUsd / safeEquity) * 100 : 0;
     rows.push({
       key: `pos-${pos.portfolio_id ?? 'P'}-${pos.asset_type}-${pos.id}`,
@@ -569,6 +578,8 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
   };
 
   const isAiRunning = aiRunBusy || localAiBusy;
+  const activeUserPositions = userPositions.filter(isActivePosition);
+  const activeAiPositions = aiPositions.filter(isActivePosition);
 
   const userSnap = overview?.user ?? {
     portfolio_id: 'USER' as const,
@@ -577,7 +588,7 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
     initial_balance_usd: 1000,
     total_return_usd: 0,
     total_return_pct: 0,
-    open_positions_count: userPositions.length,
+    open_positions_count: activeUserPositions.length,
   };
 
   const aiSnap = overview?.ai ?? {
@@ -587,8 +598,22 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
     initial_balance_usd: 1000,
     total_return_usd: 0,
     total_return_pct: 0,
-    open_positions_count: aiPositions.length,
+    open_positions_count: activeAiPositions.length,
   };
+
+  const userPositionsCount =
+    loading && userPositions.length === 0
+      ? (userSnap.open_positions_count ?? 0)
+      : activeUserPositions.length;
+
+  const detailHeldQuantity = detailAsset
+    ? (activeUserPositions.find(
+        (p) =>
+          p.symbol === detailAsset.symbol &&
+          p.asset_type !== 'OPTION' &&
+          p.asset_type !== 'INTEREST',
+      )?.quantity ?? 0)
+    : 0;
 
   const diffUsd = userSnap.equity_usd - aiSnap.equity_usd;
   const absDiffUsd = Math.abs(overview?.spread_usd ?? diffUsd);
@@ -874,7 +899,7 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
               Senin Portföyün
             </h2>
             <span className="pill pill-live mono">
-              {userSnap.open_positions_count ?? userPositions.length} Pozisyon
+              {userPositionsCount} Pozisyon
             </span>
           </div>
 
@@ -920,7 +945,7 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
           {renderHoldingsDetails(
             'USER',
             userSnap.allocation,
-            userPositions,
+            activeUserPositions,
             userInterest,
             userSnap.equity_usd,
             userHoldingsExpanded,
@@ -1013,7 +1038,7 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
           {renderHoldingsDetails(
             'AI',
             aiSnap.allocation,
-            aiPositions,
+            activeAiPositions,
             aiInterest,
             aiSnap.equity_usd,
             aiHoldingsExpanded,
@@ -1342,13 +1367,13 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
       <div className="duel-positions-grid">
         {renderPositionTable(
           'Senin Pozisyonların',
-          userPositions,
+          activeUserPositions,
           'pill-live',
           'Henüz açık pozisyonun yok. Hızlı şablon seç veya Piyasalar sekmesinden alım yap.',
         )}
         {renderPositionTable(
           'Yapay Zekâ Pozisyonları',
-          aiPositions,
+          activeAiPositions,
           'pill-ai',
           'Yapay Zekâ henüz pozisyon açmadı. "YZ Karar Turu Çalıştır" ile ilk hamleyi başlat.',
         )}
@@ -1359,6 +1384,7 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
 
       <AssetDetailDrawer
         asset={detailAsset}
+        heldQuantity={detailHeldQuantity}
         onClose={() => setDetailAsset(null)}
         onOpenTrade={(symbol) => {
           setDetailAsset(null);
@@ -1368,6 +1394,14 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
             onJumpMarkets();
           }
         }}
+        onSellAll={
+          onOpenQuickTrade
+            ? (symbol) => {
+                setDetailAsset(null);
+                onOpenQuickTrade(symbol, { initialAction: 'SELL', sellAll: true });
+              }
+            : undefined
+        }
         onCreateAlert={
           onCreateAlert
             ? (sym) => {

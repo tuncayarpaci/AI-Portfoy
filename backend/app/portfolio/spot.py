@@ -513,17 +513,23 @@ class SpotService:
                 )
 
             sell_qty = min(sell_qty, old_qty)
+            remaining_qty = round(old_qty - sell_qty, 8)
+            remaining_val_usd = (remaining_qty * price_local) / fx_rate if fx_rate > 0 else 0.0
+            close_full = remaining_qty <= 1e-8 or remaining_val_usd < 0.01
+            if close_full:
+                sell_qty = old_qty
+                remaining_qty = 0.0
+
             gross_usd = round((sell_qty * price_local) / fx_rate, 6)
             fee_usd = round(gross_usd * (fee_pct / 100.0), 6)
             net_proceeds_usd = round(max(0.0, gross_usd - fee_usd), 6)
 
             old_cost_usd = float(existing["cost_basis_usd"])
-            cost_portion_usd = round(old_cost_usd * (sell_qty / old_qty), 6)
+            cost_portion_usd = old_cost_usd if close_full else round(old_cost_usd * (sell_qty / old_qty), 6)
             realized_pnl_usd = round(net_proceeds_usd - cost_portion_usd, 6)
 
-            remaining_qty = round(old_qty - sell_qty, 8)
             pos_id = int(existing["id"])
-            if remaining_qty <= 1e-8:
+            if close_full:
                 cur = await conn.execute("DELETE FROM spot_positions WHERE id = ?", (pos_id,))
                 if cur.rowcount != 1:
                     raise ConflictError("Spot pozisyon güncellenemedi")

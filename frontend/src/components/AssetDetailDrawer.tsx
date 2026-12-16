@@ -27,8 +27,10 @@ export interface AssetDetailContext {
 
 export interface AssetDetailDrawerProps {
   asset: AssetDetailContext | null;
+  heldQuantity?: number;
   onClose: () => void;
   onOpenTrade?: (symbol: string) => void;
+  onSellAll?: (symbol: string) => void;
   onCreateAlert?: (symbol: string) => void;
 }
 
@@ -170,8 +172,10 @@ function formatUpdatedAt(iso?: string | null): string {
 
 export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
   asset,
+  heldQuantity,
   onClose,
   onOpenTrade,
+  onSellAll,
   onCreateAlert,
 }) => {
   const [data, setData] = useState<AssetFundamentalsResponse | null>(null);
@@ -865,7 +869,7 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
         </div>
 
         {/* Alt Aksiyon Çubuğu */}
-        {(onOpenTrade || onCreateAlert) && (
+        {(onOpenTrade || (!isTradeDisabled && (heldQuantity ?? 0) > 0 && onSellAll) || onCreateAlert) && (
           <footer className="asset-detail-footer">
             {onOpenTrade && (
               isTradeDisabled ? (
@@ -896,6 +900,16 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
                   Bu Varlıkla Al / Sat Yap
                 </button>
               )
+            )}
+            {!isTradeDisabled && (heldQuantity ?? 0) > 0 && onSellAll && (
+              <button
+                type="button"
+                className="btn btn-danger asset-detail-sell-all-btn"
+                onClick={() => onSellAll(asset.symbol)}
+                data-testid="asset-detail-sell-all-btn"
+              >
+                Tümünü Sat
+              </button>
             )}
             {onCreateAlert && (
               <button

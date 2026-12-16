@@ -113,3 +113,74 @@ async def test_yahoo_payload_parse_and_429_stale_fallback(app_client) -> None:
     assert fallback is not None
     assert fallback.is_stale is True
     assert yahoo.is_rate_limited is True
+
+
+@pytest.mark.asyncio
+async def test_spot_sell_clears_sub_cent_dust_position(app_client) -> None:
+    client, app = app_client
+
+    # Buy $123.45 of XAUUSD (~3110.35 USD/oz) -> 8-decimal quantity with non-zero 7th/8th decimals
+    buy_resp = await client.post(
+        "/api/spot/order",
+        json={"symbol": "XAUUSD", "action": "BUY", "amount_usd": 123.45},
+    )
+    assert buy_resp.status_code == 201
+    old_qty = float(buy_resp.json()["quantity"])
+
+    # Simulate frontend sending 6-decimal truncated quantity (leaves < $0.01 dust)
+    truncated_qty = math.floor(old_qty * 1_000_000) / 1_000_000
+    assert old_qty - truncated_qty > 1e-8
+
+    sell_resp = await client.post(
+        "/api/spot/order",
+        json={"symbol": "XAUUSD", "action": "SELL", "quantity": truncated_qty},
+    )
+    assert sell_resp.status_code == 201
+    sell = sell_resp.json()
+    assert math.isclose(sell["quantity"], old_qty, abs_tol=1e-8)
+
+    # Row must be completely removed from spot_positions
+    row = await app.state.db.fetchone(
+        "SELECT * FROM spot_positions WHERE portfolio_id = 'USER' AND symbol = 'XAUUSD'"
+    )
+    assert row is None
+
+    pos_resp = await client.get("/api/positions", params={"status": "open"})
+    assert pos_resp.status_code == 200
+    assert pos_resp.json()["positions"] == []
+
+    sum_resp = await client.get("/api/portfolio/summary")
+    assert sum_resp.status_code == 200
+    assert sum_resp.json()["win_rate"]["open_count"] == 0
+
+
+@pytest.mark.asyncio
+async def test_existing_dust_spot_position_hidden_from_positions_and_summary(app_client) -> None:
+    client, app = app_client
+
+    # Open one normal spot position
+    buy_resp = await client.post(
+        "/api/spot/order",
+        json={"symbol": "THYAO.IS", "action": "BUY", "amount_usd": 100.0},
+    )
+    assert buy_resp.status_code == 201
+
+    # Inject a legacy sub-cent dust row directly into DB (~$0.0016 at 3110.35 USD/oz)
+    async with app.state.db.transaction() as conn:
+        await conn.execute(
+            """
+            INSERT INTO spot_positions (
+                portfolio_id, symbol, asset_type, currency, quantity, avg_cost_local,
+                avg_cost_usd, cost_basis_usd, entry_fx_rate, opened_at, updated_at
+            ) VALUES ('USER', 'XAUUSD', 'GOLD', 'USD', 0.0000005, 3110.35, 3110.35, 0.0016, 1.0, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')
+            """
+        )
+
+    pos_resp = await client.get("/api/positions", params={"status": "open"})
+    assert pos_resp.status_code == 200
+    symbols = [p["symbol"] for p in pos_resp.json()["positions"]]
+    assert symbols == ["THYAO.IS"]
+
+    sum_resp = await client.get("/api/portfolio/summary")
+    assert sum_resp.status_code == 200
+    assert sum_resp.json()["win_rate"]["open_count"] == 1
