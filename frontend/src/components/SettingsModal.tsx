@@ -122,13 +122,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsModalTab>(initialTab);
 
-  // Risk & Portfolio settings state
+  // Portfolio & trade settings state
   const [form, setForm] = useState<PortfolioSettings>({
     initial_balance_usd: 1000,
-    max_open_positions: 4,
-    max_window_risk_usd: 100,
     min_edge_bps: 250,
-    max_spread_pct: 6,
     tp_pct: 35,
     sl_pct: 40,
     spot_fee_pct: 0.1,
@@ -223,10 +220,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (settings) {
       setForm({
         initial_balance_usd: settings.initial_balance_usd,
-        max_open_positions: settings.max_open_positions,
-        max_window_risk_usd: settings.max_window_risk_usd,
         min_edge_bps: settings.min_edge_bps,
-        max_spread_pct: settings.max_spread_pct,
         tp_pct: settings.tp_pct,
         sl_pct: settings.sl_pct,
         spot_fee_pct: settings.spot_fee_pct,
@@ -467,17 +461,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const validate = (): boolean => {
     const next: Record<string, string> = {};
-    if (form.max_open_positions < 1 || form.max_open_positions > 20) {
-      next.max_open_positions = '1 ile 20 arasında olmalı';
-    }
-    if (form.max_window_risk_usd <= 0 || form.max_window_risk_usd > 100000) {
-      next.max_window_risk_usd = '0 ile 100,000 arasında olmalı';
-    }
     if (form.min_edge_bps < 0 || form.min_edge_bps > 3000) {
       next.min_edge_bps = '0 ile 3000 bps arasında olmalı';
-    }
-    if (form.max_spread_pct < 0.5 || form.max_spread_pct > 50) {
-      next.max_spread_pct = '0.5 ile 50 arasında olmalı';
     }
     if (form.tp_pct < 5 || form.tp_pct > 500) {
       next.tp_pct = '5 ile 500 arasında olmalı';
@@ -504,17 +489,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setSaving(true);
     try {
       await apiClient.updatePortfolioSettings({
-        max_open_positions: form.max_open_positions,
-        max_window_risk_usd: form.max_window_risk_usd,
         min_edge_bps: form.min_edge_bps,
-        max_spread_pct: form.max_spread_pct,
         tp_pct: form.tp_pct,
         sl_pct: form.sl_pct,
         spot_fee_pct: form.spot_fee_pct,
         kelly_fraction: form.kelly_fraction,
         default_trade_usd: form.default_trade_usd,
       });
-      onSaved('Risk kalkanları ve işlem parametreleri güncellendi');
+      onSaved('İşlem ve komisyon ayarları güncellendi');
       onClose();
     } catch (err) {
       onError(err instanceof ApiError ? err.message : 'Ayarlar kaydedilemedi');
@@ -599,7 +581,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             className="modal-tab-btn"
             onClick={() => setActiveTab('risk')}
           >
-            🛡 Risk, Komisyon &amp; Sıfırlama
+            ⚙ İşlem, Komisyon &amp; Sıfırlama
           </button>
         </div>
 
@@ -821,35 +803,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         )}
 
-        {/* SEKME 2: Risk, Komisyon & Sıfırlama */}
+        {/* SEKME 2: İşlem, Komisyon & Sıfırlama */}
         {activeTab === 'risk' && (
           <div role="tabpanel" id="settings-panel-risk" aria-labelledby="settings-tab-risk">
             <form onSubmit={handleSave}>
               <div className="form-row" style={{ marginBottom: 10 }}>
                 <div className="field">
-                  <label htmlFor="setMaxOpen">Maks. Açık Opsiyon (1–20)</label>
+                  <label htmlFor="setSpotFee">Spot Komisyon (%)</label>
                   <input
                     ref={firstInputRef}
-                    id="setMaxOpen"
+                    id="setSpotFee"
                     type="number"
-                    value={form.max_open_positions}
-                    onChange={(e) => updateNum('max_open_positions', e.target.value)}
+                    step="0.01"
+                    value={form.spot_fee_pct}
+                    onChange={(e) => updateNum('spot_fee_pct', e.target.value)}
                   />
-                  {errors.max_open_positions && (
-                    <div className="field-error">{errors.max_open_positions}</div>
-                  )}
+                  {errors.spot_fee_pct && <div className="field-error">{errors.spot_fee_pct}</div>}
                 </div>
                 <div className="field">
-                  <label htmlFor="setWinRisk">Maks. Pencere Riski ($)</label>
+                  <label htmlFor="setDefaultTrade">Varsayılan İşlem Tutarı ($)</label>
                   <input
-                    id="setWinRisk"
+                    id="setDefaultTrade"
                     type="number"
                     step="5"
-                    value={form.max_window_risk_usd}
-                    onChange={(e) => updateNum('max_window_risk_usd', e.target.value)}
+                    value={form.default_trade_usd}
+                    onChange={(e) => updateNum('default_trade_usd', e.target.value)}
                   />
-                  {errors.max_window_risk_usd && (
-                    <div className="field-error">{errors.max_window_risk_usd}</div>
+                  {errors.default_trade_usd && (
+                    <div className="field-error">{errors.default_trade_usd}</div>
                   )}
                 </div>
               </div>
@@ -867,21 +848,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {errors.min_edge_bps && <div className="field-error">{errors.min_edge_bps}</div>}
                 </div>
                 <div className="field">
-                  <label htmlFor="setMaxSpread">Maks. Spread (%)</label>
+                  <label htmlFor="setKelly">Kelly Oranı (0.05–1.0)</label>
                   <input
-                    id="setMaxSpread"
+                    id="setKelly"
                     type="number"
-                    step="0.5"
-                    value={form.max_spread_pct}
-                    onChange={(e) => updateNum('max_spread_pct', e.target.value)}
+                    step="0.05"
+                    value={form.kelly_fraction}
+                    onChange={(e) => updateNum('kelly_fraction', e.target.value)}
                   />
-                  {errors.max_spread_pct && (
-                    <div className="field-error">{errors.max_spread_pct}</div>
+                  {errors.kelly_fraction && (
+                    <div className="field-error">{errors.kelly_fraction}</div>
                   )}
                 </div>
               </div>
 
-              <div className="form-row" style={{ marginBottom: 10 }}>
+              <div className="form-row" style={{ marginBottom: 14 }}>
                 <div className="field">
                   <label htmlFor="setTp">Opsiyon TP (%)</label>
                   <input
@@ -904,47 +885,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   />
                   {errors.sl_pct && <div className="field-error">{errors.sl_pct}</div>}
                 </div>
-              </div>
-
-              <div className="form-row" style={{ marginBottom: 10 }}>
-                <div className="field">
-                  <label htmlFor="setSpotFee">Spot Komisyon (%)</label>
-                  <input
-                    id="setSpotFee"
-                    type="number"
-                    step="0.01"
-                    value={form.spot_fee_pct}
-                    onChange={(e) => updateNum('spot_fee_pct', e.target.value)}
-                  />
-                  {errors.spot_fee_pct && <div className="field-error">{errors.spot_fee_pct}</div>}
-                </div>
-                <div className="field">
-                  <label htmlFor="setKelly">Kelly Oranı (0.05–1.0)</label>
-                  <input
-                    id="setKelly"
-                    type="number"
-                    step="0.05"
-                    value={form.kelly_fraction}
-                    onChange={(e) => updateNum('kelly_fraction', e.target.value)}
-                  />
-                  {errors.kelly_fraction && (
-                    <div className="field-error">{errors.kelly_fraction}</div>
-                  )}
-                </div>
-              </div>
-
-              <div className="field" style={{ marginBottom: 14 }}>
-                <label htmlFor="setDefaultTrade">Varsayılan İşlem Tutarı ($)</label>
-                <input
-                  id="setDefaultTrade"
-                  type="number"
-                  step="5"
-                  value={form.default_trade_usd}
-                  onChange={(e) => updateNum('default_trade_usd', e.target.value)}
-                />
-                {errors.default_trade_usd && (
-                  <div className="field-error">{errors.default_trade_usd}</div>
-                )}
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 18 }}>

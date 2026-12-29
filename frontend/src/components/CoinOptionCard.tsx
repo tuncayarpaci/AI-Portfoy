@@ -102,13 +102,7 @@ export const CoinOptionCard: React.FC<CoinOptionCardProps> = ({
           ) : (
             <span className="pill pill-neutral">SİNYAL YOK</span>
           )}
-          {!data.signal.shield_ok && data.signal.shield_reason ? (
-            <span className="source-tag" title={data.signal.shield_reason}>
-              ⚠ KALKAN: {data.signal.shield_reason}
-            </span>
-          ) : (
-            <span className="source-tag">CANLI BİNANCE + CLOB</span>
-          )}
+          <span className="source-tag">CANLI BİNANCE + CLOB</span>
         </div>
       </div>
 
