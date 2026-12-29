@@ -339,7 +339,7 @@ body {
 /* KPI GRID */
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 12px;
 }
@@ -1953,7 +1953,6 @@ th.num, td.num {
 
 /* RESPONSIVE */
 @media (max-width: 1200px) {
-  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .quant-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bottom-grid { grid-template-columns: 1fr; }
   .vault-grid { grid-template-columns: 1fr; }

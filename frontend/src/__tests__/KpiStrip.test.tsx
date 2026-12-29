@@ -27,9 +27,10 @@ const sampleSummary: PortfolioSummary = {
 };
 
 describe('KpiStrip', () => {
-  it('renders equity, TRY equivalent, negative realized PnL with minus sign, win rate and risk shield', () => {
-    render(<KpiStrip summary={sampleSummary} />);
+  it('renders 3 KPI cards (equity, realized PnL, win rate) without risk shield card', () => {
+    const { container } = render(<KpiStrip summary={sampleSummary} />);
 
+    expect(container.querySelectorAll('.kpi-card').length).toBe(3);
     expect(screen.getByText('$1,084.25')).toBeInTheDocument();
     expect(screen.getByText('Nakit: $412.50')).toBeInTheDocument();
     expect(screen.getByText('≈ ₺38,600')).toBeInTheDocument();
@@ -37,6 +38,13 @@ describe('KpiStrip', () => {
     expect(screen.getByText('+$96.65')).toBeInTheDocument();
     expect(screen.getByText('62.5%')).toBeInTheDocument();
     expect(screen.getByText('24 İŞLEM')).toBeInTheDocument();
-    expect(screen.getByText('MANUEL')).toBeInTheDocument();
+    expect(screen.queryByText(/Risk & Koruma Kalkanı/i)).not.toBeInTheDocument();
+  });
+
+  it('renders 3 skeleton cards when loading without summary', () => {
+    const { container } = render(<KpiStrip summary={null} loading={true} />);
+
+    expect(container.querySelectorAll('.kpi-card').length).toBe(3);
+    expect(container.querySelectorAll('.skeleton').length).toBe(9);
   });
 });

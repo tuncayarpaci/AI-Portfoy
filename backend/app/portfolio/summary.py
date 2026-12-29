@@ -135,7 +135,7 @@ class PortfolioSummaryService:
             min_edge_bps=float(settings_row["min_edge_bps"]),
             bankroll_usd=float(settings_row["cash_usd"]),
             kelly_fraction=float(settings_row["kelly_fraction"]),
-            max_stake_usd=float(settings_row["max_window_risk_usd"]),
+            max_stake_usd=float(settings_row["cash_usd"]),
         )
         return q.clob.up_bid if pos["side"] == "UP" else q.clob.dn_bid
 

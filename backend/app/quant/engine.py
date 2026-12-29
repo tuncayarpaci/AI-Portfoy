@@ -46,7 +46,7 @@ class OptionsEngine:
             min_edge_bps=float(settings_row["min_edge_bps"]),
             bankroll_usd=float(settings_row["cash_usd"]),
             kelly_fraction=float(settings_row["kelly_fraction"]),
-            max_stake_usd=float(settings_row["max_window_risk_usd"]),
+            max_stake_usd=float(settings_row["cash_usd"]),
         )
         return state, q
 
@@ -93,29 +93,6 @@ class OptionsEngine:
 
         try:
             async with self.db.transaction() as conn:
-                if is_auto:
-                    open_cnt_row = await (
-                        await conn.execute(
-                            "SELECT COUNT(*) AS cnt FROM option_positions WHERE portfolio_id = ? AND status = 'OPEN'",
-                            (pid,),
-                        )
-                    ).fetchone()
-                    if int(open_cnt_row["cnt"]) >= int(settings_row["max_open_positions"]):
-                        raise ConflictError("Maksimum açık pozisyon limitine ulaşıldı")
-
-                    risk_row = await (
-                        await conn.execute(
-                            """
-                            SELECT COALESCE(SUM(stake_usd), 0.0) AS risk
-                            FROM option_positions
-                            WHERE portfolio_id = ? AND status = 'OPEN' AND window_end_ms = ?
-                            """,
-                            (pid, state.window_end_ms),
-                        )
-                    ).fetchone()
-                    if float(risk_row["risk"]) + stake > float(settings_row["max_window_risk_usd"]) + 1e-9:
-                        raise ConflictError("Pencere risk limiti aşıldı")
-
                 cash_after = await self.db.debit_cash_in_tx(conn, stake, portfolio_id=pid)
                 cur = await conn.execute(
                     """
@@ -383,24 +360,20 @@ class OptionsEngine:
 
     async def evaluate_auto_trade(self, now_ms: int | None = None) -> list[dict[str, Any]]:
         ts = now_ms if now_ms is not None else int(time.time() * 1000)
-        settings_row = await self.db.get_settings()
+        settings_row = dict(await self.db.get_settings())
         if not int(settings_row["auto_trade_enabled"]):
             return []
 
+        pf_row = await self.db.get_portfolio("USER")
+        cash_avail = float(pf_row["cash_usd"])
         opened: list[dict[str, Any]] = []
-        max_open = int(settings_row["max_open_positions"])
-        max_window_risk = float(settings_row["max_window_risk_usd"])
-        max_spread_pct = float(settings_row["max_spread_pct"])
 
         open_rows = await self.db.fetchall(
             "SELECT symbol, window_end_ms, stake_usd, is_auto FROM option_positions WHERE portfolio_id = 'USER' AND status = 'OPEN'"
         )
-        open_count = len(open_rows)
-        if open_count >= max_open:
-            return []
 
         for sym in OPTION_SYMBOLS:
-            if open_count >= max_open:
+            if cash_avail < 1.0:
                 break
             state = self.store.get(sym)
             if state is None or state.price <= 0:
@@ -418,21 +391,13 @@ class OptionsEngine:
             if already_auto:
                 continue
 
+            settings_row["cash_usd"] = cash_avail
             _, q = self._quote_for_symbol(sym, settings_row, ts)
             if q.signal == "NONE":
                 continue
-            if q.clob.spread_pct > max_spread_pct:
-                continue
-
-            window_risk_used = sum(
-                float(r["stake_usd"]) for r in open_rows if int(r["window_end_ms"]) == state.window_end_ms
-            )
-            remaining_risk = max_window_risk - window_risk_used
-            if remaining_risk < 1.0:
-                continue
 
             stake = q.kelly_stake_usd if q.kelly_stake_usd >= 1.0 else float(settings_row["default_trade_usd"])
-            stake = round(min(stake, remaining_risk, float(settings_row["cash_usd"])), 2)
+            stake = round(min(stake, cash_avail), 2)
             if stake < 1.0:
                 continue
 
@@ -446,7 +411,7 @@ class OptionsEngine:
                     now_ms=ts,
                 )
                 opened.append(res)
-                open_count += 1
+                cash_avail = max(0.0, float(res.get("cash_after_usd", cash_avail - stake)))
                 open_rows.append(
                     {
                         "symbol": sym,

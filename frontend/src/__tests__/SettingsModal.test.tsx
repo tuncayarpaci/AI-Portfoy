@@ -218,8 +218,11 @@ describe('SettingsModal — LLM & API Ayarları', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: /Risk, Komisyon & Sıfırlama/i }));
-    expect(screen.getByLabelText(/Maks. Açık Opsiyon/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /İşlem, Komisyon & Sıfırlama/i }));
+    expect(screen.getByLabelText(/Spot Komisyon/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Maks\. Açık Opsiyon/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Maks\. Pencere Riski/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Maks\. Spread/i)).not.toBeInTheDocument();
 
     // DuelArenaTab motor rozeti ve API/Model kısayolu
     vi.spyOn(apiClient, 'getDuelOverview').mockResolvedValue({

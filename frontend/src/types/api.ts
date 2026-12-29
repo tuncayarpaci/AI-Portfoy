@@ -77,10 +77,10 @@ export interface PortfolioSettings {
   initial_balance_usd: number;
   cash_usd?: number;
   auto_trade_enabled?: boolean;
-  max_open_positions: number;
-  max_window_risk_usd: number;
+  max_open_positions?: number;
+  max_window_risk_usd?: number;
   min_edge_bps: number;
-  max_spread_pct: number;
+  max_spread_pct?: number;
   tp_pct: number;
   sl_pct: number;
   spot_fee_pct: number;

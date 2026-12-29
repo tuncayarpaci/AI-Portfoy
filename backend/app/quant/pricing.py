@@ -220,23 +220,11 @@ def build_symbol_market_view(
         min_edge_bps=float(settings_row["min_edge_bps"]),
         bankroll_usd=float(settings_row["cash_usd"]),
         kelly_fraction=float(settings_row["kelly_fraction"]),
-        max_stake_usd=float(settings_row["max_window_risk_usd"]),
+        max_stake_usd=float(settings_row["cash_usd"]),
     )
 
     shield_ok = True
     shield_reason: str | None = None
-    if tau_sec < 30:
-        shield_ok = False
-        shield_reason = "SON_30SN"
-    elif q.clob.spread_pct > float(settings_row["max_spread_pct"]):
-        shield_ok = False
-        shield_reason = "YUKSEK_SPREAD"
-    elif open_positions_count >= int(settings_row["max_open_positions"]):
-        shield_ok = False
-        shield_reason = "MAX_ACIK_POZISYON"
-    elif window_risk_used_usd >= float(settings_row["max_window_risk_usd"]):
-        shield_ok = False
-        shield_reason = "MAX_PENCERE_RISKI"
 
     return {
         "symbol": symbol_state.symbol,
