@@ -6,6 +6,33 @@ import pytest
 
 
 @pytest.mark.asyncio
+async def test_all_spendable_cash_uses_order_precision(app_client) -> None:
+    client, app = app_client
+    async with app.state.db.transaction() as conn:
+        await conn.execute("UPDATE portfolios SET cash_usd = 2246.659987 WHERE id='USER'")
+    summary = (await client.get("/api/portfolio/summary")).json()
+    assert summary["cash_usd"] == 2246.66
+    assert summary["spot_cash_usd"] == 2246.6599
+    buy = await client.post(
+        "/api/spot/order",
+        json={"symbol": "XAUUSD", "action": "BUY", "amount_usd": summary["spot_cash_usd"]},
+    )
+    assert buy.status_code == 201
+    assert (await client.get("/api/portfolio/summary")).json()["spot_cash_usd"] == 0
+    positions = (await client.get("/api/positions")).json()["positions"]
+    quantity = positions[0]["quantity"]
+    assert quantity == buy.json()["quantity"]
+    assert quantity != round(quantity, 6)
+    sell = await client.post(
+        "/api/spot/order",
+        json={"symbol": "XAUUSD", "action": "SELL", "quantity": quantity},
+    )
+    assert sell.status_code == 201
+    assert sell.json()["quantity"] == quantity
+    assert (await client.get("/api/positions")).json()["positions"] == []
+
+
+@pytest.mark.asyncio
 async def test_gold_gram_calculation_and_spot_buy_sell(app_client) -> None:
     client, _ = app_client
 

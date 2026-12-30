@@ -7,6 +7,7 @@ import type {
   TechnicalSummaryResponse,
 } from '../types/api';
 import { formatTry, formatUsd } from '../utils/format';
+import { CashPresets } from './CashPresets';
 
 export interface MobileQuickTradeSheetProps {
   open: boolean;
@@ -314,21 +315,20 @@ export const MobileQuickTradeSheet: React.FC<MobileQuickTradeSheetProps> = ({
           : parsedAmount / priceUsd
       : 0;
 
-  const applyPreset = (preset: '50' | '100' | '250' | 'HALF' | 'ALL') => {
+  const applySellPreset = (preset: '50' | '100' | '250' | 'HALF' | 'ALL') => {
     setFormError(null);
     if (preset === '50' || preset === '100' || preset === '250') {
       setSellAll(false);
       setAmountInput(preset);
       return;
     }
-    const baseUsd = action === 'BUY' ? cashUsd : heldUsd;
     if (preset === 'HALF') {
       setSellAll(false);
-      setAmountInput(Math.max(0, baseUsd * 0.5).toFixed(2));
+      setAmountInput(Math.max(0, heldUsd * 0.5).toFixed(2));
       return;
     }
-    setSellAll(action === 'SELL' && heldQuantity > 0);
-    setAmountInput(Math.max(0, baseUsd).toFixed(2));
+    setSellAll(heldQuantity > 0);
+    setAmountInput(Math.max(0, heldUsd).toFixed(2));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -457,6 +457,7 @@ export const MobileQuickTradeSheet: React.FC<MobileQuickTradeSheetProps> = ({
               className="mobile-seg-btn mobile-seg-buy"
               aria-pressed={action === 'BUY'}
               onClick={() => {
+                if (action !== 'BUY') setAmountInput('');
                 setAction('BUY');
                 setSellAll(false);
                 setFormError(null);
@@ -469,6 +470,7 @@ export const MobileQuickTradeSheet: React.FC<MobileQuickTradeSheetProps> = ({
               className="mobile-seg-btn mobile-seg-sell"
               aria-pressed={action === 'SELL'}
               onClick={() => {
+                if (action !== 'SELL') setAmountInput('');
                 setAction('SELL');
                 setSellAll(false);
                 setFormError(null);
@@ -515,23 +517,21 @@ export const MobileQuickTradeSheet: React.FC<MobileQuickTradeSheetProps> = ({
             <span className="mobile-amount-unit mono">USD</span>
           </div>
 
-          <div className="mobile-preset-grid" role="group" aria-label="Hızlı Tutar Seçimi">
-            <button type="button" className="mobile-preset-btn" onClick={() => applyPreset('50')}>
-              $50
-            </button>
-            <button type="button" className="mobile-preset-btn" onClick={() => applyPreset('100')}>
-              $100
-            </button>
-            <button type="button" className="mobile-preset-btn" onClick={() => applyPreset('250')}>
-              $250
-            </button>
-            <button type="button" className="mobile-preset-btn" onClick={() => applyPreset('HALF')}>
-              %50
-            </button>
-            <button type="button" className="mobile-preset-btn" onClick={() => applyPreset('ALL')}>
-              Tümü
-            </button>
-          </div>
+          {action === 'BUY' ? (
+            <CashPresets cashUsd={cashUsd} disabled={submitting} onSelect={value => {
+              setAmountInput(value);
+              setSellAll(false);
+              setFormError(null);
+            }} />
+          ) : (
+            <div className="mobile-preset-grid" role="group" aria-label="Hızlı Tutar Seçimi">
+              {(['50', '100', '250', 'HALF', 'ALL'] as const).map(preset => (
+                <button key={preset} type="button" className="mobile-preset-btn" onClick={() => applySellPreset(preset)}>
+                  {preset === 'ALL' ? 'Tümü' : preset === 'HALF' ? '%50' : '$' + preset}
+                </button>
+              ))}
+            </div>
+          )}
 
           {formError && (
             <div className="mobile-sheet-error" role="alert">
@@ -540,14 +540,12 @@ export const MobileQuickTradeSheet: React.FC<MobileQuickTradeSheetProps> = ({
           )}
 
           <div className="mobile-order-meta">
-            <div className="mobile-meta-row">
-              <span>{action === 'BUY' ? 'Kullanılabilir Nakit' : 'Mevcut Pozisyon'}</span>
-              <strong className="mono">
-                {action === 'BUY'
-                  ? formatUsd(cashUsd)
-                  : `${heldQuantity.toFixed(4)} adet (${formatUsd(heldUsd)})`}
-              </strong>
-            </div>
+            {action === 'SELL' && (
+              <div className="mobile-meta-row">
+                <span>Mevcut Pozisyon</span>
+                <strong className="mono">{heldQuantity.toFixed(4)} adet ({formatUsd(heldUsd)})</strong>
+              </div>
+            )}
             <div className="mobile-meta-row">
               <span>Tahmini Miktar</span>
               <strong className="mono">{estQty.toFixed(6)}</strong>
@@ -561,7 +559,7 @@ export const MobileQuickTradeSheet: React.FC<MobileQuickTradeSheetProps> = ({
           <button
             type="submit"
             className={`mobile-sheet-submit ${action === 'SELL' ? 'sell' : 'buy'}`}
-            disabled={submitting}
+            disabled={submitting || (action === 'BUY' && !(cashUsd > 0))}
           >
             {submitting
               ? 'İşleniyor...'

@@ -8,6 +8,7 @@ import logging
 import math
 import time
 from datetime import datetime, timedelta, timezone
+from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
 from app.config import Settings
@@ -356,6 +357,8 @@ class PortfolioSummaryService:
             "equity_usd": round(equity_usd, 2),
             "equity_try": round(equity_try, 2),
             "cash_usd": round(cash_usd, 2),
+            # Spot tutarları 4 haneyle işlenir. Görüntülenen sent yukarı yuvarlanabilir.
+            "spot_cash_usd": float(Decimal(str(cash_usd)).quantize(Decimal("0.0001"), rounding=ROUND_DOWN)),
             "initial_balance_usd": round(initial_balance, 2),
             "options_usd": round(options_val_usd, 2),
             "crypto_spot_usd": round(crypto_spot_val_usd, 2),
@@ -663,7 +666,7 @@ class PortfolioSummaryService:
                         "status": "OPEN",
                         "is_auto": False,
                         "currency": r["currency"],
-                        "quantity": round(float(r["quantity"]), 6),
+                        "quantity": round(float(r["quantity"]), 8),
                         "entry_price": round(float(r["avg_cost_local"]), 4),
                         "mark_price": round(mark_local, 4),
                         "cost_basis_usd": round(cost_usd, 2),

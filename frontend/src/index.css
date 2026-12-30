@@ -2212,6 +2212,30 @@ th.num, td.num {
   margin-bottom: 12px;
 }
 
+.cash-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.cash-presets > div {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.cash-presets strong { color: var(--text-primary); }
+.cash-presets button:enabled:is(:hover, :focus-visible) {
+  color: var(--emerald-bright);
+  border-color: var(--emerald-border);
+}
+.cash-presets button:disabled { opacity: .5; cursor: not-allowed; }
+
 .mobile-preset-btn {
   min-height: 44px;
   border-radius: 6px;

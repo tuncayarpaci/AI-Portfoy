@@ -2,6 +2,15 @@
   min-width: 0;
 }
 
+.equity-period {
+  margin-top: 6px;
+  font-size: 12px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.equity-period span { white-space: nowrap; }
+
 .portfolio-chart-heading {
   display: flex;
   flex-wrap: wrap;

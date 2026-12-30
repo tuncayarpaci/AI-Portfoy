@@ -3,6 +3,7 @@ import { apiClient } from '../api/client';
 import type { EquityPoint, EquityRange } from '../types/api';
 import { formatUsd } from '../utils/format';
 import { EquityCurveChart } from './EquityCurveChart';
+import { EquityPeriod } from './EquityPeriod';
 import './PortfolioChart.css';
 
 const periods = [
@@ -60,8 +61,11 @@ export function PortfolioChart({ refreshKey }: { refreshKey: number }) {
           }}>Tekrar dene</button>
         </div>
       ) : points && points.length > 1 ? (
-        <EquityCurveChart points={points} height={192}
-          ariaLabel={`Portföy değeri, başlangıç ${formatUsd(points[0].value)}, son ${formatUsd(points[points.length - 1].value)}`} />
+        <>
+          <EquityCurveChart points={points} height={192}
+            ariaLabel={`Portföy değeri, başlangıç ${formatUsd(points[0].value)}, son ${formatUsd(points[points.length - 1].value)}`} />
+          <EquityPeriod series={[points]} />
+        </>
       ) : (
         <div className="portfolio-chart-message" role="status">
           {!points ? 'Grafik yükleniyor…' : points.length === 0 ? 'Bu dönemde kayıt yok.' : (

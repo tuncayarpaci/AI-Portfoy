@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { apiClient, ApiError } from '../api/client';
 import type { TechnicalSummaryResponse } from '../types/api';
 import { formatTry, formatUsd } from '../utils/format';
+import { CashPresets } from './CashPresets';
 
 function getOrderTechClass(signal?: string | null): string {
   switch ((signal ?? '').toUpperCase()) {
@@ -88,7 +89,7 @@ export const SpotOrderModal: React.FC<SpotOrderModalProps> = ({
     setMode(target.initialAction === 'SELL' ? 'qty' : 'usd');
     setInputVal(
       target.initialAction === 'SELL' && target.heldQuantity > 0
-        ? String(Number(target.heldQuantity.toFixed(6)))
+        ? String(target.heldQuantity)
         : '100',
     );
     setFormError(null);
@@ -137,7 +138,7 @@ export const SpotOrderModal: React.FC<SpotOrderModalProps> = ({
       setFormError('Geçerli bir pozitif tutar veya adet girin.');
       return;
     }
-    if (action === 'BUY' && mode === 'usd' && numericVal > cashUsd) {
+    if (action === 'BUY' && (mode === 'usd' ? numericVal : estUsd + estFeeUsd) > cashUsd + 1e-9) {
       setFormError(`Yetersiz nakit: mevcut ${formatUsd(cashUsd)}`);
       return;
     }
@@ -227,6 +228,7 @@ export const SpotOrderModal: React.FC<SpotOrderModalProps> = ({
             className={`btn ${action === 'BUY' ? 'btn-auto' : ''}`}
             aria-pressed={action === 'BUY'}
             onClick={() => {
+              if (action !== 'BUY' || mode !== 'usd') setInputVal('');
               setAction('BUY');
               setMode('usd');
               setFormError(null);
@@ -244,7 +246,7 @@ export const SpotOrderModal: React.FC<SpotOrderModalProps> = ({
               setMode('qty');
               setFormError(null);
               if (target.heldQuantity > 0) {
-                setInputVal(String(Number(target.heldQuantity.toFixed(6))));
+                setInputVal(String(target.heldQuantity));
               }
             }}
           >
@@ -257,7 +259,7 @@ export const SpotOrderModal: React.FC<SpotOrderModalProps> = ({
               onClick={() => {
                 setAction('SELL');
                 setMode('qty');
-                setInputVal(String(Number(target.heldQuantity.toFixed(6))));
+                setInputVal(String(target.heldQuantity));
                 setFormError(null);
               }}
             >
@@ -271,14 +273,22 @@ export const SpotOrderModal: React.FC<SpotOrderModalProps> = ({
             <button
               type="button"
               className={`chip ${mode === 'usd' ? 'active' : ''}`}
-              onClick={() => setMode('usd')}
+              onClick={() => {
+                if (mode !== 'usd') setInputVal('');
+                setMode('usd');
+                setFormError(null);
+              }}
             >
               USD Tutar
             </button>
             <button
               type="button"
               className={`chip ${mode === 'qty' ? 'active' : ''}`}
-              onClick={() => setMode('qty')}
+              onClick={() => {
+                if (mode !== 'qty') setInputVal('');
+                setMode('qty');
+                setFormError(null);
+              }}
             >
               Adet / Gram
             </button>
@@ -292,13 +302,24 @@ export const SpotOrderModal: React.FC<SpotOrderModalProps> = ({
               ref={inputRef}
               id="spotOrderInput"
               type="number"
-              step="any"
+              step={mode === 'usd' && action === 'BUY' ? '0.0001' : 'any'}
               min="0"
               value={inputVal}
-              onChange={(e) => setInputVal(e.target.value)}
+              onChange={(e) => {
+                setInputVal(e.target.value);
+                setFormError(null);
+              }}
             />
             {formError && <div className="field-error">{formError}</div>}
           </div>
+
+          {action === 'BUY' && (
+            <CashPresets cashUsd={cashUsd} disabled={submitting} onSelect={value => {
+              setMode('usd');
+              setInputVal(value);
+              setFormError(null);
+            }} />
+          )}
 
           <div
             className="fv-box mono"
@@ -306,7 +327,7 @@ export const SpotOrderModal: React.FC<SpotOrderModalProps> = ({
           >
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span style={{ color: 'var(--text-secondary)' }}>Tahmini Miktar:</span>
-              <strong>{estQty.toFixed(6)}</strong>
+              <strong>{estQty.toFixed(8)}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span style={{ color: 'var(--text-secondary)' }}>USD Karşılığı:</span>
@@ -322,14 +343,12 @@ export const SpotOrderModal: React.FC<SpotOrderModalProps> = ({
               <span style={{ color: 'var(--text-secondary)' }}>Komisyon (%{spotFeePct.toFixed(2)}):</span>
               <strong>{formatUsd(estFeeUsd)}</strong>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: 'var(--text-secondary)' }}>
-                {action === 'BUY' ? 'Mevcut Nakit:' : 'Eldeki Pozisyon:'}
-              </span>
-              <strong>
-                {action === 'BUY' ? formatUsd(cashUsd) : `${target.heldQuantity.toFixed(4)} adet`}
-              </strong>
-            </div>
+            {action === 'SELL' && (
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--text-secondary)' }}>Eldeki Pozisyon:</span>
+                <strong>{target.heldQuantity} adet</strong>
+              </div>
+            )}
           </div>
 
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
@@ -339,7 +358,7 @@ export const SpotOrderModal: React.FC<SpotOrderModalProps> = ({
             <button
               type="submit"
               className={`btn ${action === 'BUY' ? 'btn-auto' : 'btn-danger'}`}
-              disabled={submitting}
+              disabled={submitting || (action === 'BUY' && !(cashUsd > 0))}
             >
               {submitting
                 ? 'İşleniyor...'

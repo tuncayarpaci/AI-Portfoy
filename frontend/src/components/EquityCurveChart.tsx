@@ -8,6 +8,7 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import type { EquityPoint } from '../types/api';
+import { equityTimeOptions } from './EquityPeriod';
 
 interface EquityCurveChartProps {
   points: EquityPoint[];
@@ -43,11 +44,7 @@ export const EquityCurveChart: React.FC<EquityCurveChartProps> = ({
       rightPriceScale: {
         borderColor: '#223047',
       },
-      timeScale: {
-        borderColor: '#223047',
-        timeVisible: true,
-        secondsVisible: false,
-      },
+      ...equityTimeOptions,
     });
 
     const series = chart.addSeries(AreaSeries, {
@@ -66,6 +63,7 @@ export const EquityCurveChart: React.FC<EquityCurveChartProps> = ({
             const rect = entries[0]?.contentRect;
             if (rect && rect.width > 0) {
               chart.applyOptions({ width: Math.floor(rect.width) });
+              chart.timeScale().fitContent();
             }
           })
         : null;
@@ -98,7 +96,7 @@ export const EquityCurveChart: React.FC<EquityCurveChartProps> = ({
     if (sorted.length > 0) {
       chartRef.current.timeScale().fitContent();
     }
-  }, [points]);
+  }, [points, height]);
 
   return (
     <div

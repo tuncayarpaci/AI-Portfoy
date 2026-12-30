@@ -9,6 +9,7 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import type { EquityPoint } from '../types/api';
+import { equityTimeOptions } from './EquityPeriod';
 
 interface DuelEquityChartProps {
   userPoints: EquityPoint[];
@@ -70,11 +71,7 @@ export const DuelEquityChart: React.FC<DuelEquityChartProps> = ({
         rightPriceScale: {
           borderColor: '#223047',
         },
-        timeScale: {
-          borderColor: '#223047',
-          timeVisible: true,
-          secondsVisible: false,
-        },
+        ...equityTimeOptions,
       });
 
       const userSeries = chart.addSeries(LineSeries, {
@@ -112,6 +109,7 @@ export const DuelEquityChart: React.FC<DuelEquityChartProps> = ({
             const rect = entries[0]?.contentRect;
             if (rect && rect.width > 0) {
               activeChart.applyOptions({ width: Math.floor(rect.width) });
+              activeChart.timeScale().fitContent();
             }
           })
         : null;
@@ -146,7 +144,7 @@ export const DuelEquityChart: React.FC<DuelEquityChartProps> = ({
     if (normUser.length > 0 || normAi.length > 0 || normBm.length > 0) {
       chartRef.current.timeScale().fitContent();
     }
-  }, [userPoints, aiPoints, benchmarkPoints, benchmarkLabel]);
+  }, [userPoints, aiPoints, benchmarkPoints, benchmarkLabel, height]);
 
   return (
     <div
