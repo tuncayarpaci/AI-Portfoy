@@ -18,7 +18,13 @@ from app.market.fundamentals_feed import (
     parse_yahoo_quote_summary,
     sanitize_kap_title,
 )
-from app.market.tefas_feed import parse_tefas_allocation, parse_tefas_period_returns
+from app.market.tefas_feed import (
+    TEFAS_ALLOCATION_URL,
+    TEFAS_BIREYSEL_INFO_URL,
+    extract_tefas_allocation_date,
+    parse_tefas_allocation,
+    parse_tefas_period_returns,
+)
 
 
 # --- 1. Security & Sanitization ---
@@ -568,3 +574,158 @@ async def test_get_lock_preserves_active_locked_entries_and_prune_stale_cache(ap
     assert "ORPHAN.IS" not in fund_syms
     assert "THYAO.IS" in kap_syms
     assert "ORPHAN.IS" not in kap_syms
+
+
+def test_parse_tefas_allocation_symbol_filter_and_full_labels() -> None:
+    # 1. Multi-fund dagilimSiraliGetirT payload: symbol="AFT" must NOT leak AAL/AAS rows
+    multi_fund_payload = {
+        "resultList": [
+            {"fonKodu": "AAL", "tarih": "10.12.2026", "tr": 55.0, "fb": 45.0},
+            {"fonKodu": "AAS", "tarih": "10.12.2026", "hs": 70.0, "tr": 30.0},
+            {"fonKodu": "AFT", "tarih": "08.12.2026", "yhs": 80.0, "tr": 20.0},
+            {"fonKodu": "AFT", "tarih": "09.12.2026", "yhs": 84.5, "vint": 15.5},
+        ]
+    }
+    aft_alloc = parse_tefas_allocation(multi_fund_payload, symbol="AFT")
+    assert aft_alloc == [
+        {"label": "Yabancı Hisse", "pct": 84.5},
+        {"label": "Vadeli İşlemler Nakit Teminatı", "pct": 15.5},
+    ]
+    assert extract_tefas_allocation_date(multi_fund_payload, symbol="AFT") == "2026-12-09"
+
+    # Unmatched symbol must return [] and None (never fall back to AAL!)
+    assert parse_tefas_allocation(multi_fund_payload, symbol="MAC") == []
+    assert extract_tefas_allocation_date(multi_fund_payload, symbol="MAC") is None
+
+    # 2. Newly added official TEFAS asset codes + merging duplicate-label keys (vm + vdm)
+    extended_payload = {
+        "resultList": [
+            {
+                "fonKodu": "KZL",
+                "tarih": "2026-12-10",
+                "kmkks": 25.0,
+                "khtl": 15.0,
+                "vint": 10.0,
+                "yyf": 12.0,
+                "eut": 8.0,
+                "gsykb": 6.0,
+                "gykb": 5.0,
+                "kmbyf": 9.0,
+                "vm": 4.25,
+                "vdm": 5.75,
+            }
+        ]
+    }
+    ext_alloc = parse_tefas_allocation(extended_payload, symbol="KZL")
+    by_label = {item["label"]: item["pct"] for item in ext_alloc}
+    # Strict schema check: every item has exact keys {"label", "pct"}
+    assert all(set(item.keys()) == {"label", "pct"} for item in ext_alloc)
+    assert by_label["Kıymetli Maden Kira Sertifikası"] == 25.0
+    assert by_label["Katılma Hesabı (TL)"] == 15.0
+    assert by_label["Yatırım Fonları Katılma Payları"] == 12.0
+    assert by_label["Vadeli İşlemler Nakit Teminatı"] == 10.0
+    assert by_label["Vadeli Mevduat"] == 10.0  # vm (4.25) + vdm (5.75) merged
+    assert by_label["Kıymetli Maden BYF"] == 9.0
+    assert by_label["Eurobond"] == 8.0
+    assert by_label["Girişim Sermayesi YF Katılma Payı"] == 6.0
+    assert by_label["Gayrimenkul YF Katılma Payı"] == 5.0
+
+
+@pytest.mark.asyncio
+async def test_fetch_fund_detail_sends_fonkod_and_market_fundamentals_endpoint(app_client) -> None:
+    client, app = app_client
+    tefas = app.state.tefas_feed
+    svc: FundamentalsService = app.state.fundamentals_service
+
+    captured_payloads: dict[str, dict] = {}
+
+    async def mock_tefas_post(url: str, payload: dict, _headers: dict):
+        captured_payloads[url] = dict(payload)
+        if url == TEFAS_ALLOCATION_URL:
+            # Return AAL alongside AFT to verify fonKod sent AND response filtered to AFT
+            return 200, {
+                "resultList": [
+                    {"fonKodu": "AAL", "tarih": "09.12.2026", "tr": 100.0},
+                    {"fonKodu": "AFT", "tarih": "09.12.2026", "yhs": 78.4, "yyf": 12.6, "vint": 9.0},
+                ]
+            }
+        if url == TEFAS_BIREYSEL_INFO_URL:
+            return 200, {
+                "fonBilgi": [
+                    {
+                        "fonKodu": "AFT",
+                        "tarih": "09.12.2026",
+                        "portBuyukluk": 8_450_000_000.50,
+                        "yatirimciSayi": 142500,
+                    }
+                ]
+            }
+        return 200, {
+            "resultList": [
+                {"fonKodu": "AFT", "tarih": "15.11.2026", "fiyat": 2.50},
+                {"fonKodu": "AFT", "tarih": "09.12.2026", "fiyat": 2.75},
+            ]
+        }
+
+    tefas._http_post_json = mock_tefas_post  # type: ignore[method-assign]
+    svc._fundamentals_mem.clear()
+    svc._neg_cache.clear()
+
+    resp = await client.get("/api/market/fundamentals/AFT")
+    assert resp.status_code == 200
+    body = resp.json()
+
+    # Verify dagilimSiraliGetirT request body includes "fonKod": "AFT" (without trailing 'u')
+    assert TEFAS_ALLOCATION_URL in captured_payloads
+    alloc_req = captured_payloads[TEFAS_ALLOCATION_URL]
+    assert alloc_req["fonKod"] == "AFT"
+    assert alloc_req["fonKodu"] == "AFT"
+
+    # Verify response fields (no AAL leakage, allocation_date & aum_try populated even without catalog row)
+    assert body["symbol"] == "AFT"
+    assert body["asset_class"] == "TEFAS_FUND"
+    assert body["allocation"] == [
+        {"label": "Yabancı Hisse", "pct": 78.4},
+        {"label": "Yatırım Fonları Katılma Payları", "pct": 12.6},
+        {"label": "Vadeli İşlemler Nakit Teminatı", "pct": 9.0},
+    ]
+    assert body["allocation_date"] == "2026-12-09"
+    assert body["aum_try"] == 8_450_000_000.5
+    assert body["investor_count"] == 142500
+
+    # Verify SQLite roundtrip preserves allocation_date & aum_try after RAM clear
+    svc._fundamentals_mem.clear()
+    resp_cached = await client.get("/api/market/fundamentals/AFT")
+    assert resp_cached.status_code == 200
+    cached_body = resp_cached.json()
+    assert cached_body["allocation_date"] == "2026-12-09"
+    assert cached_body["aum_try"] == 8_450_000_000.5
+    assert cached_body["investor_count"] == 142500
+
+    # Verify migration 011 purges only poisoned TEFAS_FUND cache rows while preserving BIST_STOCK rows
+    from pathlib import Path
+
+    async with app.state.db.transaction() as conn:
+        await conn.execute(
+            """
+            INSERT OR REPLACE INTO fundamentals_cache (symbol, asset_class, pe_ratio, allocation_json, source, updated_at)
+            VALUES
+                ('MAC', 'TEFAS_FUND', NULL, '[{"label":"Ters Repo","pct":100.0}]', 'TEFAS', '2026-12-01T00:00:00Z'),
+                ('THYAO.IS', 'BIST_STOCK', 6.5, NULL, 'ISYATIRIM', '2026-12-01T00:00:00Z')
+            """
+        )
+    mig_011 = (
+        Path(__file__).resolve().parent.parent
+        / "app"
+        / "db"
+        / "migrations"
+        / "011_reset_tefas_allocation_cache.sql"
+    )
+    await app.state.db.conn.executescript(mig_011.read_text(encoding="utf-8"))
+    remaining = {
+        r["symbol"]: r["asset_class"]
+        for r in await app.state.db.fetchall("SELECT symbol, asset_class FROM fundamentals_cache")
+    }
+    assert "MAC" not in remaining
+    assert "AFT" not in remaining
+    assert remaining.get("THYAO.IS") == "BIST_STOCK"

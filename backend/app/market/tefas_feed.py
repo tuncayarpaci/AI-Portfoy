@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 
 TEFAS_API_URL = "https://www.tefas.gov.tr/api/funds/fonGnlBlgSiraliGetir"
 TEFAS_ALLOCATION_URL = "https://www.tefas.gov.tr/api/funds/dagilimSiraliGetirT"
+TEFAS_BIREYSEL_INFO_URL = "https://www.tefas.gov.tr/api/funds/fonBilgiGetir"
 TEFAS_CODE_RE = re.compile(r"^[A-Z0-9]{2,5}$")
 TEFAS_CACHE_TTL_SEC = 900.0  # 15 minutes
 TEFAS_MAX_HISTORY_SPAN_DAYS = 28  # TEFAS fonGnlBlgSiraliGetir rejects spans > 1 month
@@ -55,21 +56,90 @@ TEFAS_ALLOCATION_LABELS: dict[str, str] = {
     "vmtl": "Vadeli Mevduat (TL)",
     "fkb": "Fon Katılma Belgesi",
     "d": "Diğer",
+    "bb": "Banka Bonosu",
+    "bpp": "Borsa Para Piyasası",
+    "btaa": "Borçlanma Aracı (Alış)",
+    "btas": "Borçlanma Aracı (Satış)",
+    "dot": "Dövize Endeksli Tahvil",
+    "eut": "Eurobond",
+    "gas": "Gümüş",
+    "gsykb": "Girişim Sermayesi YF Katılma Payı",
+    "gsyy": "Girişim Sermayesi Yatırım Ortaklığı",
+    "gykb": "Gayrimenkul YF Katılma Payı",
+    "gyy": "Gayrimenkul Yatırım Ortaklığı",
+    "hb": "Hazine Bonosu",
+    "kba": "Kamu Borçlanma Aracı",
+    "kh": "Katılım Hesabı",
+    "khau": "Katılma Hesabı (Altın)",
+    "khd": "Katılma Hesabı (Döviz)",
+    "khtl": "Katılma Hesabı (TL)",
+    "kkstl": "Kamu Kira Sertifikası (TL)",
+    "kmbyf": "Kıymetli Maden BYF",
+    "kmkba": "Kıymetli Maden Kamu Borçlanma",
+    "kmkks": "Kıymetli Maden Kira Sertifikası",
+    "kibd": "Kira Sertifikası İhracı",
+    "oksyd": "Özel Sektör Kira Sertifikası (YD)",
+    "osdb": "Özel Sektör Dövize Endeksli Bono",
+    "osks": "Özel Sektör Kira Sertifikası",
+    "t": "Takasbank Para Piyasası",
+    "vdm": "Vadeli Mevduat",
+    "vint": "Vadeli İşlemler Nakit Teminatı",
+    "vmau": "Vadeli Mevduat (Altın)",
+    "ybkb": "Yabancı Kamu Borçlanma",
+    "ybosb": "Yabancı Özel Sektör Borçlanma",
+    "ymk": "Yabancı Menkul Kıymet",
+    "yyf": "Yatırım Fonları Katılma Payları",
 }
 
 
-def parse_tefas_allocation(payload: dict[str, Any]) -> list[dict[str, Any]]:
-    """Parse TEFAS dagilimSiraliGetirT JSON into sorted [{label, pct}] (pct > 0)."""
+def _alloc_row_sort_key(item: dict[str, Any]) -> tuple[int, float, str]:
+    dt = _parse_tefas_date(item.get("tarih") or item.get("TARIH"))
+    if dt is not None:
+        return (1, dt.timestamp(), "")
+    return (0, 0.0, _date_sort_key(item))
+
+
+def _select_latest_allocation_row(
+    payload: dict[str, Any],
+    symbol: str | None = None,
+) -> dict[str, Any] | None:
     rows = payload.get("resultList") or payload.get("data") or []
     if not isinstance(rows, list) or not rows:
-        return []
+        return None
     valid = [r for r in rows if isinstance(r, dict)]
     if not valid:
-        return []
-    valid.sort(key=_date_sort_key)
-    latest = valid[-1]
+        return None
 
-    items: list[dict[str, Any]] = []
+    if symbol is not None:
+        sym = symbol.upper().strip()
+        if sym:
+            has_fund_code = any(
+                bool(str(r.get("fonKodu") or r.get("FONKODU") or "").strip())
+                for r in valid
+            )
+            if has_fund_code:
+                valid = [
+                    r
+                    for r in valid
+                    if str(r.get("fonKodu") or r.get("FONKODU") or "").upper().strip() == sym
+                ]
+                if not valid:
+                    return None
+
+    valid.sort(key=_alloc_row_sort_key)
+    return valid[-1]
+
+
+def parse_tefas_allocation(
+    payload: dict[str, Any],
+    symbol: str | None = None,
+) -> list[dict[str, Any]]:
+    """Parse TEFAS dagilimSiraliGetirT JSON into sorted [{label, pct}] (pct > 0)."""
+    latest = _select_latest_allocation_row(payload, symbol=symbol)
+    if latest is None:
+        return []
+
+    totals: dict[str, float] = {}
     for raw_key, raw_val in latest.items():
         key = str(raw_key).strip().lower()
         label = TEFAS_ALLOCATION_LABELS.get(key)
@@ -77,10 +147,78 @@ def parse_tefas_allocation(payload: dict[str, Any]) -> list[dict[str, Any]]:
             continue
         pct = _parse_tefas_float(raw_val)
         if pct > 0:
-            items.append({"label": label, "pct": round(pct, 2)})
+            totals[label] = totals.get(label, 0.0) + pct
 
+    items: list[dict[str, Any]] = [
+        {"label": label, "pct": round(pct, 2)}
+        for label, pct in totals.items()
+        if round(pct, 2) > 0
+    ]
     items.sort(key=lambda x: x["pct"], reverse=True)
     return items
+
+
+def extract_tefas_allocation_date(
+    payload: dict[str, Any],
+    symbol: str | None = None,
+) -> str | None:
+    """Extract YYYY-MM-DD date string from the selected latest TEFAS allocation row."""
+    latest = _select_latest_allocation_row(payload, symbol=symbol)
+    if latest is None:
+        return None
+    dt = _parse_tefas_date(latest.get("tarih") or latest.get("TARIH"))
+    if dt is None:
+        return None
+    return dt.strftime("%Y-%m-%d")
+
+
+def _parse_tefas_bireysel_info(
+    payload: dict[str, Any],
+    symbol: str,
+) -> tuple[float | None, int | None]:
+    """Extract (aum_try, investor_count) from TEFAS fonBilgiGetir when fonKodu == symbol and portBuyukluk > 0."""
+    sym = symbol.upper().strip()
+    candidates: list[dict[str, Any]] = []
+    for key in ("fonBilgi", "resultList", "data"):
+        sub = payload.get(key)
+        if isinstance(sub, dict):
+            candidates.append(sub)
+        elif isinstance(sub, list):
+            candidates.extend(r for r in sub if isinstance(r, dict))
+    if "fonKodu" in payload or "FONKODU" in payload:
+        candidates.append(payload)
+
+    matching = [
+        r
+        for r in candidates
+        if str(r.get("fonKodu") or r.get("FONKODU") or "").upper().strip() == sym
+    ]
+    if not matching:
+        return None, None
+
+    matching.sort(key=_alloc_row_sort_key)
+    for row in reversed(matching):
+        raw_port = (
+            row.get("portBuyukluk")
+            if row.get("portBuyukluk") is not None
+            else row.get("PORTBUYUKLUK")
+        )
+        port_val = _parse_tefas_float(raw_port)
+        if port_val <= 0:
+            continue
+        inv_count: int | None = None
+        raw_inv = (
+            row.get("yatirimciSayi")
+            if row.get("yatirimciSayi") is not None
+            else row.get("YATIRIMCISAYI")
+        )
+        if raw_inv is not None and not isinstance(raw_inv, bool):
+            inv_val = _parse_tefas_float(raw_inv)
+            if inv_val >= 0:
+                inv_count = int(round(inv_val))
+        return round(port_val, 2), inv_count
+
+    return None, None
 
 
 def parse_tefas_period_returns(
@@ -403,14 +541,27 @@ class TefasFeedClient:
         alloc_payload: dict[str, Any] = {
             "fonTipi": resolved_type,
             "fonKodu": sym,
+            "aramaMetni": None,
+            "fonTurKod": None,
+            "fonGrubu": None,
+            "sfonTurKod": None,
             "basTarih": (now_utc - timedelta(days=14)).strftime("%Y%m%d"),
             "bitTarih": now_utc.strftime("%Y%m%d"),
             "basSira": 1,
-            "bitSira": 10,
+            "bitSira": 30,
+            "fonTurAciklama": None,
             "dil": "TR",
+            "kurucuKod": None,
+            "sFonTurKod": "",
+            "fonKod": sym,
+            "fonGrup": "",
+            "fonUnvanTip": "",
         }
 
         allocation: list[dict[str, Any]] = []
+        allocation_date: str | None = None
+        aum_try: float | None = None
+        investor_count: int | None = None
         returns: dict[str, float | None] = {
             "return_1m_pct": None,
             "return_3m_pct": None,
@@ -421,7 +572,7 @@ class TefasFeedClient:
         # Prefer period returns already synced in tefas_fund_catalog (avoids TEFAS 1-month API limit)
         try:
             cat_row = await self.db.fetchone(
-                "SELECT return_1m_pct, return_3m_pct, return_1y_pct FROM tefas_fund_catalog WHERE symbol = ?",
+                "SELECT return_1m_pct, return_3m_pct, return_1y_pct, aum_try, investor_count FROM tefas_fund_catalog WHERE symbol = ?",
                 (sym,),
             )
             if cat_row:
@@ -430,17 +581,48 @@ class TefasFeedClient:
                     if raw_val is not None:
                         returns[key] = float(raw_val)
                         got_any = True
+                raw_aum = cat_row.get("aum_try")
+                if raw_aum is not None and float(raw_aum) > 0:
+                    aum_try = float(raw_aum)
+                    got_any = True
+                raw_inv = cat_row.get("investor_count")
+                if raw_inv is not None:
+                    investor_count = int(raw_inv)
         except Exception as exc:
             logger.debug("TEFAS catalog returns lookup skipped for %s: %s", sym, exc)
 
         try:
             status, data = await self._http_post_json(TEFAS_ALLOCATION_URL, alloc_payload, headers)
             if status == 200 and data:
-                allocation = parse_tefas_allocation(data)
+                allocation = parse_tefas_allocation(data, symbol=sym)
+                allocation_date = extract_tefas_allocation_date(data, symbol=sym)
                 if allocation:
                     got_any = True
         except Exception as exc:
             logger.debug("TEFAS allocation fetch failed for %s: %s", sym, exc)
+
+        if aum_try is None or aum_try <= 0:
+            info_payload: dict[str, Any] = {
+                "fonTipi": resolved_type,
+                "fonKodu": sym,
+                "fonKod": sym,
+                "basTarih": (now_utc - timedelta(days=14)).strftime("%Y%m%d"),
+                "bitTarih": now_utc.strftime("%Y%m%d"),
+                "dil": "TR",
+            }
+            try:
+                status, info_data = await self._http_post_json(
+                    TEFAS_BIREYSEL_INFO_URL, info_payload, headers
+                )
+                if status == 200 and isinstance(info_data, dict):
+                    parsed_aum, parsed_inv = _parse_tefas_bireysel_info(info_data, sym)
+                    if parsed_aum is not None and parsed_aum > 0:
+                        aum_try = parsed_aum
+                        got_any = True
+                        if investor_count is None and parsed_inv is not None:
+                            investor_count = parsed_inv
+            except Exception as exc:
+                logger.debug("TEFAS bireysel info fetch failed for %s: %s", sym, exc)
 
         # Fallback only when catalog has no period returns: keep span <= 28 days (TEFAS 1-month cap)
         if not any(v is not None for v in returns.values()):
@@ -478,6 +660,9 @@ class TefasFeedClient:
             "return_3m_pct": returns["return_3m_pct"],
             "return_1y_pct": returns["return_1y_pct"],
             "allocation": allocation,
+            "allocation_date": allocation_date,
+            "aum_try": aum_try,
+            "investor_count": investor_count,
             "source": "TEFAS",
         }
 

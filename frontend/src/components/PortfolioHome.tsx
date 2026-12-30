@@ -4,15 +4,18 @@ import { DailyReport, useDailyPerformance } from './DailyReport';
 import { PositionMap } from './PositionMap';
 import { formatPct, formatUsd } from '../utils/format';
 import { PortfolioChart } from './PortfolioChart';
+import { TefasHoldingsBreakdown } from './TefasHoldingsBreakdown';
 
 interface PortfolioHomeProps {
   summary: PortfolioSummary | null;
   loading: boolean;
   refreshKey: number;
   positions: PositionItem[];
+  usdTryRate?: number | null;
   onRetry: () => void;
   onTrade: (symbol?: string, options?: { initialAction: 'BUY' | 'SELL' }) => void;
   onSelectTab: (tab: TabId) => void;
+  onInspectPosition?: (pos: PositionItem) => void;
 }
 
 const allocationColors: Record<string, string> = {
@@ -29,7 +32,15 @@ const allocationColors: Record<string, string> = {
 };
 
 export function PortfolioHome({
-  summary, loading, refreshKey, positions, onRetry, onTrade, onSelectTab,
+  summary,
+  loading,
+  refreshKey,
+  positions,
+  usdTryRate,
+  onRetry,
+  onTrade,
+  onSelectTab,
+  onInspectPosition,
 }: PortfolioHomeProps) {
   const [mapOpen, setMapOpen] = useState(false);
   const daily = useDailyPerformance(refreshKey);
@@ -127,6 +138,12 @@ export function PortfolioHome({
           Yapay zekâ ile karşılaştır <span aria-hidden="true">→</span>
         </button>
       </section>
+
+      <TefasHoldingsBreakdown
+        positions={positions}
+        usdTryRate={usdTryRate ?? summary.usd_try_rate ?? null}
+        onInspectFund={(pos) => onInspectPosition?.(pos)}
+      />
     </div>
   );
 }

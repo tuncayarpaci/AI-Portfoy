@@ -12,6 +12,7 @@ interface PositionsHistoryTableProps {
   trades: TradeItem[];
   onActionSuccess: (message: string) => void;
   onActionError: (message: string) => void;
+  onInspectPosition?: (pos: PositionItem) => void;
 }
 
 type ViewTab = 'open' | 'trades' | 'closed';
@@ -46,6 +47,7 @@ export const PositionsHistoryTable: React.FC<PositionsHistoryTableProps> = ({
   trades,
   onActionSuccess,
   onActionError,
+  onInspectPosition,
 }) => {
   const [view, setView] = useState<ViewTab>('open');
   const [assetFilter, setAssetFilter] = useState<AssetFilter>('all');
@@ -135,12 +137,27 @@ export const PositionsHistoryTable: React.FC<PositionsHistoryTableProps> = ({
       return (
         <tr key={`${pos.asset_type}-${pos.id}`}>
           <td>
-            <AssetTooltip symbol={pos.symbol} assetType={pos.asset_type}>
-              <strong>{pos.symbol}</strong>
-            </AssetTooltip>{' '}
-            <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>
-              ({ASSET_LABELS[pos.asset_type] ?? pos.asset_type})
-            </span>
+            <div className="pos-symbol-cell">
+              <AssetTooltip symbol={pos.symbol} assetType={pos.asset_type}>
+                <strong>{pos.symbol}</strong>
+              </AssetTooltip>{' '}
+              <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>
+                ({ASSET_LABELS[pos.asset_type] ?? pos.asset_type})
+              </span>
+              {onInspectPosition &&
+                pos.asset_type !== 'OPTION' &&
+                pos.asset_type !== 'INTEREST' && (
+                  <button
+                    type="button"
+                    className="mini-btn mini-btn-detail pos-inspect-btn"
+                    aria-label={`${pos.symbol} içerik ve detay`}
+                    title={`${pos.symbol} içerik ve detay`}
+                    onClick={() => onInspectPosition(pos)}
+                  >
+                    {pos.asset_type === 'TEFAS_FUND' ? 'ℹ İçerik' : 'ℹ Detay'}
+                  </button>
+                )}
+            </div>
           </td>
           <td>
             <span

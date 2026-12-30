@@ -225,6 +225,15 @@ async def market_fundamentals(
         elif cat_row is not None:
             is_part = is_participation_fund(cat_row.get("title"), cat_row.get("category"))
 
+    cat_aum = _cat_val("aum_try")
+    resolved_aum = (
+        cat_aum
+        if (cat_aum is not None and float(cat_aum) > 0)
+        else (data.get("aum_try") if data.get("aum_try") is not None else cat_aum)
+    )
+    cat_inv = _cat_val("investor_count")
+    resolved_inv = cat_inv if cat_inv is not None else data.get("investor_count")
+
     resp: dict[str, Any] = {
         "symbol": sym,
         "asset_class": asset_class,
@@ -247,6 +256,7 @@ async def market_fundamentals(
         "analyst_consensus": data.get("analyst_consensus"),
         "analyst_count": data.get("analyst_count"),
         "allocation": data.get("allocation") or [],
+        "allocation_date": data.get("allocation_date") or _cat_val("price_date"),
         "kap_disclosures": kap_disclosures,
         "source": data.get("source") or ("TEFAS_CATALOG" if (cat_entry or cat_row) else None),
         "updated_at": data.get("updated_at") or _cat_val("updated_at"),
@@ -258,13 +268,20 @@ async def market_fundamentals(
                 "fund_type": _cat_val("fund_type"),
                 "category": _cat_val("category"),
                 "risk_level": _cat_val("risk_level"),
-                "aum_try": _cat_val("aum_try"),
-                "investor_count": _cat_val("investor_count"),
+                "aum_try": resolved_aum,
+                "investor_count": resolved_inv,
                 "return_6m_pct": _cat_val("return_6m_pct"),
                 "return_ytd_pct": _cat_val("return_ytd_pct"),
                 "return_3y_pct": _cat_val("return_3y_pct"),
                 "return_5y_pct": _cat_val("return_5y_pct"),
                 "tefas_traded": bool(_cat_val("tefas_traded")),
+            }
+        )
+    elif asset_class == "TEFAS_FUND":
+        resp.update(
+            {
+                "aum_try": resolved_aum,
+                "investor_count": resolved_inv,
             }
         )
     return resp

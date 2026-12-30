@@ -10,6 +10,7 @@ interface BottomDockProps {
   trades: TradeItem[];
   onActionSuccess: (message: string) => void;
   onActionError: (message: string) => void;
+  onInspectPosition?: (pos: PositionItem) => void;
 }
 
 export const BottomDock: React.FC<BottomDockProps> = ({
@@ -20,6 +21,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   trades,
   onActionSuccess,
   onActionError,
+  onInspectPosition,
 }) => {
   return (
     <section className="bottom-grid" aria-label="Pozisyonlar ve İşlem Geçmişi">
@@ -31,6 +33,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         trades={trades}
         onActionSuccess={onActionSuccess}
         onActionError={onActionError}
+        onInspectPosition={onInspectPosition}
       />
     </section>
   );
