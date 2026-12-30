@@ -18,7 +18,7 @@ import { Toast, type ToastMessage } from './components/Toast';
 import { TopBar } from './components/TopBar';
 import { useMarketStream } from './hooks/useMarketStream';
 import { usePortfolio } from './hooks/usePortfolio';
-import type { AuthMeResponse, EquityRange, TabId } from './types/api';
+import type { AuthMeResponse, TabId } from './types/api';
 
 export const App: React.FC = () => {
   const [authState, setAuthState] = useState<AuthMeResponse | null>(null);
@@ -80,6 +80,7 @@ export const App: React.FC = () => {
   const { tick, status: streamStatus, latencyMs } = useMarketStream({ enabled: isTerminalReady });
   const {
     summary,
+    aiSummary,
     settings,
     userOpenPositions,
     dockPortfolio,
@@ -87,11 +88,7 @@ export const App: React.FC = () => {
     openPositions,
     closedPositions,
     trades,
-    equityPoints,
-    equityRange,
-    setEquityRange,
     refreshAll,
-    refreshEquityCurve,
   } = usePortfolio({ enabled: isTerminalReady, isAdmin });
 
   const showToast = useCallback((text: string, variant: 'success' | 'error' = 'success') => {
@@ -129,6 +126,7 @@ export const App: React.FC = () => {
   );
 
   const liveSummary = tick?.portfolio ?? summary;
+  const liveAiSummary = tick?.ai_portfolio ?? aiSummary;
   const autoTradeEnabled = liveSummary?.risk_shield?.auto_trade_enabled ?? false;
   const usdTryRate = tick?.usd_try ?? liveSummary?.usd_try_rate ?? null;
   const cashUsd = liveSummary?.cash_usd ?? 1000;
@@ -174,11 +172,6 @@ export const App: React.FC = () => {
       setAiRunBusy(false);
     }
   }, [handleError, handleSuccess]);
-
-  const handleRangeChange = (nextRange: EquityRange) => {
-    setEquityRange(nextRange);
-    void refreshEquityCurve(nextRange);
-  };
 
   const openSettingsModal = useCallback((tab: SettingsModalTab = 'llm') => {
     setSettingsTab(tab);
@@ -327,7 +320,11 @@ export const App: React.FC = () => {
       />
 
       <div className="portfolio-overview-strip">
-        <AllocationBar allocation={liveSummary?.allocation ?? []} onJumpTab={setActiveTab} />
+        <AllocationBar
+          allocation={liveSummary?.allocation ?? []}
+          aiAllocation={liveAiSummary?.allocation ?? []}
+          onJumpTab={setActiveTab}
+        />
       </div>
 
       <nav className="tab-bar" aria-label="Uygulama Sekmeleri">
@@ -396,9 +393,7 @@ export const App: React.FC = () => {
         {activeTab === 'arena' && (
           <DuelArenaTab
             refreshKey={arenaRefreshKey}
-            aiRunBusy={aiRunBusy}
             isAdmin={isAdmin}
-            onRunAiTurnExternal={handleRunAiTurn}
             onJumpMarkets={() => setActiveTab('spot')}
             onOpenQuickTrade={handleOpenQuickTrade}
             onOpenLlmSettings={isAdmin ? () => openSettingsModal('llm') : undefined}
@@ -450,11 +445,6 @@ export const App: React.FC = () => {
             openPositions={openPositions}
             closedPositions={closedPositions}
             trades={trades}
-            equityPoints={equityPoints}
-            equityRange={equityRange}
-            initialBalanceUsd={liveSummary?.initial_balance_usd ?? 1000}
-            currentEquityUsd={liveSummary?.equity_usd ?? 1000}
-            onChangeRange={handleRangeChange}
             onActionSuccess={handleSuccess}
             onActionError={handleError}
           />

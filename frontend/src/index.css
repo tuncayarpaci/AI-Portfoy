@@ -380,6 +380,13 @@ body {
 }
 
 /* ALLOCATION BAR */
+.alloc-dual-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
 .alloc-strip {
   background: var(--bg-surface);
   border: 1px solid var(--border);
@@ -392,6 +399,11 @@ body {
   flex-wrap: wrap;
 }
 
+.alloc-dual-stack .alloc-strip {
+  margin-bottom: 0;
+  padding: 9px 14px;
+}
+
 .alloc-title {
   font-size: 12px;
   font-weight: 700;
@@ -399,6 +411,20 @@ body {
   letter-spacing: 0.04em;
   color: var(--text-secondary);
   white-space: nowrap;
+}
+
+.alloc-title-badged {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 172px;
+}
+
+.alloc-owner-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
 }
 
 .alloc-bar {
@@ -1037,7 +1063,7 @@ th.num, td.num {
 /* BOTTOM DOCK: POSITIONS + EQUITY CURVE */
 .bottom-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   align-items: start;
 }
@@ -1642,6 +1668,24 @@ th.num, td.num {
   font-weight: 700;
 }
 
+.duel-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 14px;
+  align-items: stretch;
+}
+
+.duel-quick-grid > .panel-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.duel-quick-grid [data-testid="quick-define-ai"] .quick-alloc-btn:hover:not(:disabled) {
+  border-color: var(--ai-purple-border);
+}
+
 .duel-topup-strip {
   background: var(--bg-surface);
   border: 1px solid var(--border);
@@ -1689,7 +1733,7 @@ th.num, td.num {
 
 .duel-main-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   margin-bottom: 14px;
   align-items: start;
@@ -1940,6 +1984,7 @@ th.num, td.num {
   .vault-grid { grid-template-columns: 1fr; }
   .bt-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .duel-scoreboard { grid-template-columns: 1fr; }
+  .duel-quick-grid { grid-template-columns: 1fr; }
   .duel-main-grid { grid-template-columns: 1fr; }
   .duel-positions-grid { grid-template-columns: 1fr; }
 }
@@ -2252,6 +2297,10 @@ th.num, td.num {
     display: none;
   }
 
+  .alloc-title-badged {
+    min-width: 0;
+  }
+
   /* iPhone 5'li sabit alt sekme çubuğu */
   .mobile-bottom-nav {
     position: fixed;
@@ -2387,6 +2436,7 @@ th.num, td.num {
   .vault-grid,
   .bottom-grid,
   .duel-scoreboard,
+  .duel-quick-grid,
   .duel-main-grid,
   .duel-positions-grid,
   .quick-alloc-bar,
@@ -2402,6 +2452,7 @@ th.num, td.num {
   .vault-grid > *,
   .bottom-grid > *,
   .duel-scoreboard > *,
+  .duel-quick-grid > *,
   .duel-main-grid > *,
   .duel-positions-grid > *,
   .quick-alloc-bar > *,

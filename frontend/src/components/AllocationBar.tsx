@@ -4,6 +4,7 @@ import { formatUsd } from '../utils/format';
 
 interface AllocationBarProps {
   allocation: AllocationItem[];
+  aiAllocation?: AllocationItem[];
   onJumpTab: (tab: TabId) => void;
 }
 
@@ -16,7 +17,7 @@ interface GroupedSegment {
   targetTab: TabId;
 }
 
-export const AllocationBar: React.FC<AllocationBarProps> = ({ allocation, onJumpTab }) => {
+function buildGroupedSegments(allocation: AllocationItem[]): GroupedSegment[] {
   const byKey = new Map<string, AllocationItem>();
   for (const item of allocation) {
     byKey.set(item.key, item);
@@ -39,7 +40,7 @@ export const AllocationBar: React.FC<AllocationBarProps> = ({ allocation, onJump
   const stocksVal =
     (stocksUs?.value_usd ?? 0) + (stocksBist?.value_usd ?? 0) + (stocksWorld?.value_usd ?? 0);
 
-  const segments: GroupedSegment[] = [
+  return [
     {
       id: 'cash',
       label: 'Nakit',
@@ -97,12 +98,39 @@ export const AllocationBar: React.FC<AllocationBarProps> = ({ allocation, onJump
       targetTab: 'vault',
     },
   ];
+}
 
+interface AllocationStripRowProps {
+  segments: GroupedSegment[];
+  title: string;
+  ariaLabel: string;
+  dotColor?: string;
+  testId?: string;
+  onJumpTab: (tab: TabId) => void;
+}
+
+const AllocationStripRow: React.FC<AllocationStripRowProps> = ({
+  segments,
+  title,
+  ariaLabel,
+  dotColor,
+  testId,
+  onJumpTab,
+}) => {
   const ariaSummary = segments.map((s) => `${s.label} yüzde ${s.pct.toFixed(1)}`).join(', ');
 
   return (
-    <section className="alloc-strip" aria-label="Çoklu Varlık Dağılımı">
-      <span className="alloc-title">Varlık Dağılımı</span>
+    <section className="alloc-strip" data-testid={testId} aria-label={ariaLabel}>
+      <span className={dotColor ? 'alloc-title alloc-title-badged' : 'alloc-title'}>
+        {dotColor && (
+          <span
+            className="alloc-owner-dot"
+            style={{ background: dotColor }}
+            aria-hidden="true"
+          />
+        )}
+        {title}
+      </span>
       <div className="alloc-bar" role="img" aria-label={ariaSummary}>
         {segments
           .filter((s) => s.pct > 0)
@@ -131,5 +159,47 @@ export const AllocationBar: React.FC<AllocationBarProps> = ({ allocation, onJump
         ))}
       </div>
     </section>
+  );
+};
+
+export const AllocationBar: React.FC<AllocationBarProps> = ({
+  allocation,
+  aiAllocation,
+  onJumpTab,
+}) => {
+  const userSegments = buildGroupedSegments(allocation);
+
+  if (aiAllocation === undefined) {
+    return (
+      <AllocationStripRow
+        segments={userSegments}
+        title="Varlık Dağılımı"
+        ariaLabel="Çoklu Varlık Dağılımı"
+        onJumpTab={onJumpTab}
+      />
+    );
+  }
+
+  const aiSegments = buildGroupedSegments(aiAllocation);
+
+  return (
+    <div className="alloc-dual-stack" aria-label="Sen ve Yapay Zekâ Varlık Dağılımı">
+      <AllocationStripRow
+        segments={userSegments}
+        title="Senin Dağılımın"
+        ariaLabel="Senin Varlık Dağılımın"
+        dotColor="#10b981"
+        testId="alloc-strip-user"
+        onJumpTab={onJumpTab}
+      />
+      <AllocationStripRow
+        segments={aiSegments}
+        title="Yapay Zekâ Dağılımı"
+        ariaLabel="Yapay Zekâ Varlık Dağılımı"
+        dotColor="#8b5cf6"
+        testId="alloc-strip-ai"
+        onJumpTab={onJumpTab}
+      />
+    </div>
   );
 };

@@ -4,7 +4,6 @@ import { apiClient } from '../api/client';
 import { AllocationBar } from '../components/AllocationBar';
 import { DuelArenaTab } from '../components/DuelArenaTab';
 import type {
-  AIConfig,
   AIDecisionLog,
   DuelEquityCurveResponse,
   DuelOverviewResponse,
@@ -198,32 +197,47 @@ describe('DuelArenaTab', () => {
     expect(screen.getAllByText('THYAO.IS').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('NVDA').length).toBeGreaterThanOrEqual(1);
 
-    // HTML etiketi içeren AI metni hem YZ kartında hem günlükte düz metin olarak görünmeli (XSS koruması)
+    // Sağ kolon (Yapay Zekâ Kontrol Paneli & YZ Karar Günlüğü) kaldırılmış olmalı
+    expect(screen.queryByText('Yapay Zekâ Kontrol Paneli')).not.toBeInTheDocument();
+    expect(screen.queryByText('YZ Karar Günlüğü')).not.toBeInTheDocument();
+
+    // HTML etiketi içeren AI metni YZ skor kartındaki Son YZ Kararı alanında düz metin olarak görünmeli (XSS koruması)
     const summaryEls = screen.getAllByText(/Ilımlı risk iştahı sürüyor/i);
-    expect(summaryEls.length).toBeGreaterThanOrEqual(2);
+    expect(summaryEls.length).toBeGreaterThanOrEqual(1);
     for (const el of summaryEls) {
       expect(el.textContent).toContain('<b>NVDA</b>');
       expect(el.querySelector('b')).toBeNull();
     }
   });
 
-  it('triggers quick-allocate, AI config update and manual AI turn', async () => {
+  it('triggers quick-allocate for both User and AI, wires AI market pick, and renders full-width 320px comparison equity chart', async () => {
     const quickSpy = vi.spyOn(apiClient, 'quickAllocateUser').mockResolvedValue({
       preset: 'DEFENSIVE_GOLD_FAIZ',
       budget_usd: 1000,
       executed_count: 4,
       cash_after_usd: 0,
     });
-    const configSpy = vi.spyOn(apiClient, 'updateAiConfig').mockResolvedValue({
-      enabled: true,
+    const quickAiSpy = vi.spyOn(apiClient, 'quickAllocateAi').mockResolvedValue({
+      preset: 'AGGRESSIVE_CRYPTO_TECH',
+      portfolio_id: 'AI',
       risk_profile: 'AGGRESSIVE',
-      interval_minutes: 60,
+      budget_usd: 1000,
+      executed_count: 5,
+      cash_after_usd: 0,
+    });
+    const runAiSpy = vi.spyOn(apiClient, 'runAiTurn').mockResolvedValue({
+      id: 99,
+      created_at: '2026-12-06T18:00:00Z',
       engine_mode: 'LLM_GEMINI',
-    } as AIConfig);
-    const runSpy = vi.spyOn(apiClient, 'runAiTurn').mockResolvedValue(mockDecisions[0]);
+      model_name: 'gemini-2.5-flash',
+      risk_profile: 'AGGRESSIVE',
+      market_regime: 'RISK_ON',
+      summary_tr: 'Yapay Zekâ piyasayı taradı ve portföyü kurdu.',
+      actions: [],
+    });
     const onSuccess = vi.fn();
 
-    render(
+    const { container } = render(
       <DuelArenaTab
         onJumpMarkets={vi.fn()}
         onActionSuccess={onSuccess}
@@ -235,24 +249,44 @@ describe('DuelArenaTab', () => {
       expect(screen.getByTestId('duel-leader-badge')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Defansif Altın \+ Faiz/i }));
+    const scoreboard = container.querySelector('.duel-scoreboard')!;
+    const userQuickCard = screen.getByTestId('quick-define-user');
+    const aiQuickCard = screen.getByTestId('quick-define-ai');
+    const chartHeading = screen.getByText('Karşılaştırmalı Portföy Eğrisi');
+
+    // DOM sırası: duel-scoreboard -> quick-define-user & quick-define-ai -> Karşılaştırmalı Portföy Eğrisi
+    expect(scoreboard.compareDocumentPosition(userQuickCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(scoreboard.compareDocumentPosition(aiQuickCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(userQuickCard.compareDocumentPosition(chartHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(aiQuickCard.compareDocumentPosition(chartHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // Karşılaştırmalı Portföy Eğrisi tek sütun olarak ve 320px yükseklikle yer almalı
+    const mainGrid = container.querySelector('.duel-main-grid');
+    expect(mainGrid).not.toBeNull();
+    expect(mainGrid?.children).toHaveLength(1);
+    const chartBox = screen.getByRole('img', { name: /karşılaştırmalı portföy eğrisi/i });
+    expect(chartBox).toHaveStyle({ height: '320px' });
+
+    // Sol kart: Senin Portföyün hızlı şablonu
+    fireEvent.click(within(userQuickCard).getByRole('button', { name: /Defansif Altın \+ Faiz/i }));
     await waitFor(() => {
       expect(quickSpy).toHaveBeenCalledWith('DEFENSIVE_GOLD_FAIZ');
     });
+    expect(onSuccess).toHaveBeenCalledWith('Portföy şablonu uygulandı (4 emir)');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Agresif' }));
+    // Sağ kart: Yapay Zekâ Portföyü hızlı şablonu
+    fireEvent.click(within(aiQuickCard).getByRole('button', { name: /Agresif Kripto \+ Tech/i }));
     await waitFor(() => {
-      expect(configSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ risk_profile: 'AGGRESSIVE' }),
-      );
+      expect(quickAiSpy).toHaveBeenCalledWith('AGGRESSIVE_CRYPTO_TECH');
     });
+    expect(onSuccess).toHaveBeenCalledWith('Yapay Zekâ portföy şablonu uygulandı (5 emir)');
 
-    fireEvent.click(screen.getByRole('button', { name: 'YZ Karar Turu Çalıştır' }));
+    // Sağ kart: YZ'ye Piyasadan Seçtir butonu
+    fireEvent.click(within(aiQuickCard).getByRole('button', { name: /YZ'ye Piyasadan Seçtir/i }));
     await waitFor(() => {
-      expect(runSpy).toHaveBeenCalledTimes(1);
+      expect(runAiSpy).toHaveBeenCalled();
     });
-
-    expect(onSuccess).toHaveBeenCalled();
+    expect(onSuccess).toHaveBeenCalledWith('YZ karar turu tamamlandı (RISK_ON)');
   });
 
   it('normalizes backend duel equity-curve and ai config payloads in apiClient', async () => {
@@ -426,6 +460,45 @@ describe('DuelArenaTab', () => {
     // gold (12%) + commodities (8%) = 20.0%
     const goldButton = screen.getByRole('button', { name: /Altın & Emtia/i });
     expect(goldButton).toHaveTextContent('20.0%');
+  });
+
+  it('renders separate aligned user and AI allocation strips when aiAllocation is provided', () => {
+    const onJumpTab = vi.fn();
+    render(
+      <AllocationBar
+        allocation={[
+          { key: 'cash', label: 'Nakit', value_usd: 600, pct: 60 },
+          { key: 'crypto_spot', label: 'Kripto Spot', value_usd: 250, pct: 25 },
+          { key: 'stocks_bist', label: 'BIST', value_usd: 150, pct: 15 },
+        ]}
+        aiAllocation={[
+          { key: 'cash', label: 'Nakit', value_usd: 200, pct: 20 },
+          { key: 'gold', label: 'Altın', value_usd: 300, pct: 30 },
+          { key: 'commodities', label: 'Emtia', value_usd: 100, pct: 10 },
+          { key: 'funds', label: 'TEFAS', value_usd: 150, pct: 15 },
+          { key: 'interest', label: 'Faiz', value_usd: 250, pct: 25 },
+        ]}
+        onJumpTab={onJumpTab}
+      />,
+    );
+
+    const userStrip = screen.getByTestId('alloc-strip-user');
+    const aiStrip = screen.getByTestId('alloc-strip-ai');
+
+    expect(within(userStrip).getByText('Senin Dağılımın')).toBeInTheDocument();
+    expect(within(userStrip).getByRole('button', { name: /Nakit/i })).toHaveTextContent('60.0%');
+    expect(within(userStrip).getByRole('button', { name: /Kripto Spot/i })).toHaveTextContent('25.0%');
+    expect(within(userStrip).getByRole('button', { name: /Hisseler/i })).toHaveTextContent('15.0%');
+    expect(within(userStrip).getByRole('button', { name: /Faiz Kasası/i })).toHaveTextContent('0.0%');
+
+    expect(within(aiStrip).getByText('Yapay Zekâ Dağılımı')).toBeInTheDocument();
+    expect(within(aiStrip).getByRole('button', { name: /Nakit/i })).toHaveTextContent('20.0%');
+    expect(within(aiStrip).getByRole('button', { name: /Altın & Emtia/i })).toHaveTextContent('40.0%');
+    expect(within(aiStrip).getByRole('button', { name: /TEFAS Fonları/i })).toHaveTextContent('15.0%');
+    expect(within(aiStrip).getByRole('button', { name: /Faiz Kasası/i })).toHaveTextContent('25.0%');
+
+    fireEvent.click(within(aiStrip).getByRole('button', { name: /Faiz Kasası/i }));
+    expect(onJumpTab).toHaveBeenCalledWith('vault');
   });
 
   it('requests benchmark equity curve when Altın benchmark chip is selected and shows legend', async () => {
