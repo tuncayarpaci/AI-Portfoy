@@ -279,6 +279,12 @@ export interface SpotStockItem {
   last_fetched_at?: string | null;
   is_participation?: boolean;
   participation_indices?: string[];
+  allocation?: TefasAllocationItem[];
+  allocation_date?: string | null;
+  aum_try?: number | null;
+  investor_count?: number | null;
+  risk_level?: number | null;
+  category?: string | null;
 }
 
 export interface SpotWatchlistResponse {

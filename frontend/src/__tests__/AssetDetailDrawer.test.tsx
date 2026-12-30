@@ -2,11 +2,9 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiClient, ApiError } from '../api/client';
 import { AssetDetailDrawer } from '../components/AssetDetailDrawer';
-import { TefasHoldingsBreakdown } from '../components/TefasHoldingsBreakdown';
 import type {
   AssetFundamentalsResponse,
   AssetHistoryResponse,
-  PositionItem,
   TechnicalSummaryResponse,
 } from '../types/api';
 
@@ -573,130 +571,5 @@ describe('AssetDetailDrawer', () => {
     expect(screen.getByText('+28.15%')).toBeInTheDocument();
     expect(screen.getByText('+44.20%')).toBeInTheDocument();
     expect(screen.getByText('+210.50%')).toBeInTheDocument();
-  });
-});
-
-describe('TefasHoldingsBreakdown', () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it('returns null when user has no open TEFAS_FUND positions', () => {
-    const spy = vi.spyOn(apiClient, 'getAssetFundamentals');
-    const nonTefasPos: PositionItem = {
-      id: 1,
-      asset_type: 'BIST_STOCK',
-      symbol: 'THYAO.IS',
-      side: 'LONG',
-      currency: 'TRY',
-      quantity: 10,
-      entry_price: 300,
-      mark_price: 320,
-      cost_basis_usd: 85,
-      status: 'OPEN',
-      opened_at: '2026-12-01T10:00:00Z',
-    };
-
-    const { container } = render(
-      <TefasHoldingsBreakdown
-        positions={[nonTefasPos]}
-        usdTryRate={35.5}
-        onInspectFund={vi.fn()}
-      />,
-    );
-
-    expect(container).toBeEmptyDOMElement();
-    expect(spy).not.toHaveBeenCalled();
-  });
-
-  it('aggregates combined instrument amounts across multiple TEFAS funds and triggers onInspectFund', async () => {
-    const aftPos: PositionItem = {
-      id: 10,
-      asset_type: 'TEFAS_FUND',
-      symbol: 'AFT',
-      side: 'LONG',
-      currency: 'TRY',
-      quantity: 10_000,
-      entry_price: 1.8,
-      mark_price: 2.0, // 20,000 TL
-      cost_basis_usd: 500,
-      status: 'OPEN',
-      opened_at: '2026-12-01T10:00:00Z',
-    };
-    const macPos: PositionItem = {
-      id: 11,
-      asset_type: 'TEFAS_FUND',
-      symbol: 'MAC',
-      side: 'LONG',
-      currency: 'TRY',
-      quantity: 2_000,
-      entry_price: 4.5,
-      mark_price: 5.0, // 10,000 TL
-      cost_basis_usd: 260,
-      status: 'OPEN',
-      opened_at: '2026-12-02T10:00:00Z',
-    };
-
-    vi.spyOn(apiClient, 'getAssetFundamentals').mockImplementation(async (symbol: string) => {
-      if (symbol === 'AFT') {
-        return {
-          ...mockTefasResponse,
-          symbol: 'AFT',
-          allocation: [
-            { label: 'Yabancı Hisse Senedi', pct: 80 }, // 16,000 TL
-            { label: 'Ters Repo', pct: 20 }, // 4,000 TL
-          ],
-        };
-      }
-      return {
-        ...mockTefasResponse,
-        symbol: 'MAC',
-        allocation: [
-          { label: 'Hisse Senedi', pct: 90 }, // 9,000 TL
-          { label: 'Ters Repo', pct: 10 }, // 1,000 TL
-        ],
-      };
-    });
-
-    const onInspectFund = vi.fn();
-
-    render(
-      <TefasHoldingsBreakdown
-        positions={[aftPos, macPos]}
-        usdTryRate={35.5}
-        onInspectFund={onInspectFund}
-      />,
-    );
-
-    const panel = screen.getByTestId('portfolio-tefas-breakdown');
-    expect(panel).toHaveTextContent('₺30,000');
-    expect(panel).toHaveTextContent('2 fon');
-
-    await waitFor(() => {
-      expect(screen.getByTestId('portfolio-tefas-stacked-bar')).toBeInTheDocument();
-    });
-
-    // Birleşik dağılım:
-    // Yabancı Hisse Senedi: 16,000 TL (53.3%)
-    // Hisse Senedi: 9,000 TL (30.0%)
-    // Ters Repo: 4,000 + 1,000 = 5,000 TL (16.7%)
-    expect(within(panel).getByText('Yabancı Hisse Senedi')).toBeInTheDocument();
-    expect(within(panel).getByText('₺16,000')).toBeInTheDocument();
-    expect(within(panel).getByText('53.3%')).toBeInTheDocument();
-
-    expect(within(panel).getByText('Hisse Senedi')).toBeInTheDocument();
-    expect(within(panel).getByText('₺9,000')).toBeInTheDocument();
-    expect(within(panel).getByText('30.0%')).toBeInTheDocument();
-
-    expect(within(panel).getByText('Ters Repo')).toBeInTheDocument();
-    expect(within(panel).getByText('₺5,000')).toBeInTheDocument();
-    expect(within(panel).getByText('16.7%')).toBeInTheDocument();
-
-    // Fon bazlı özet satırları ve İçerik & Detay aksiyonu
-    const macRow = screen.getByTestId('portfolio-tefas-fund-MAC');
-    expect(macRow).toHaveTextContent('Hisse Senedi %90.0 · Ters Repo %10.0');
-    fireEvent.click(within(macRow).getByRole('button', { name: /MAC İçerik & Detay/i }));
-    expect(onInspectFund).toHaveBeenCalledTimes(1);
-    expect(onInspectFund).toHaveBeenCalledWith(macPos);
   });
 });

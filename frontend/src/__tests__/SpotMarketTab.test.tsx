@@ -455,6 +455,216 @@ describe('SpotMarketTab', () => {
     expect(within(table).getByText('BIMAS.IS')).toBeInTheDocument();
     expect(within(table).getByText('THYAO.IS')).toBeInTheDocument();
   });
+
+  it('renders inline TEFAS allocation chips with TRY amounts and expands full breakdown row', async () => {
+    const withTefasAlloc: SpotWatchlistResponse = {
+      ...mockWatchlist,
+      stocks: [
+        {
+          symbol: 'AFT',
+          market: 'TEFAS',
+          asset_type: 'TEFAS_FUND',
+          display_name: 'Ak Portföy Yeni Teknolojiler Yabancı Hisse Senedi Fonu',
+          currency: 'TRY',
+          price_local: 2.0,
+          price_usd: 0.056,
+          change_pct: 1.35,
+          sparkline: [1.95, 1.98, 2.0],
+          market_open: true,
+          stale: false,
+          aum_try: 13_800_000_000,
+          investor_count: 145_200,
+          risk_level: 6,
+          allocation_date: '2026-12-30',
+          category: 'Hisse Senedi Şemsiye Fonu',
+          allocation: [
+            { label: 'Yabancı Hisse', pct: 98.6 },
+            { label: 'Ters Repo', pct: 0.9 },
+            { label: 'Mevduat (TL)', pct: 0.3 },
+            { label: 'Takasbank Para Piyasası', pct: 0.2 },
+          ],
+        },
+        {
+          symbol: 'TCA',
+          market: 'TEFAS',
+          asset_type: 'TEFAS_FUND',
+          display_name: 'Ziraat Portföy Altın Katılım Fonu',
+          currency: 'TRY',
+          price_local: 0.4521,
+          price_usd: 0.0127,
+          change_pct: 0.85,
+          sparkline: [0.44, 0.45, 0.4521],
+          market_open: true,
+          stale: false,
+          is_participation: true,
+          aum_try: 8_500_000_000,
+          investor_count: 64_100,
+          risk_level: 6,
+          allocation: [
+            { label: 'Kıymetli Maden / Altın', pct: 92.0 },
+            { label: 'Katılma Hesabı (TL)', pct: 8.0 },
+          ],
+        },
+      ],
+    };
+
+    vi.spyOn(apiClient, 'getSpotWatchlist').mockResolvedValue(withTefasAlloc);
+
+    render(
+      <SpotMarketTab
+        tick={null}
+        openPositions={[
+          {
+            id: 42,
+            asset_type: 'TEFAS_FUND',
+            symbol: 'AFT',
+            side: 'LONG',
+            currency: 'TRY',
+            quantity: 5000, // 5000 * 2.0 = 10,000 TL
+            entry_price: 1.8,
+            mark_price: 2.0,
+            cost_basis_usd: 250,
+            status: 'OPEN',
+            opened_at: '2026-12-01T10:00:00Z',
+          },
+        ]}
+        cashUsd={1000}
+        spotFeePct={0.1}
+        onTradeSuccess={vi.fn()}
+        onTradeError={vi.fn()}
+      />,
+    );
+
+    const table = screen.getByRole('table');
+    await waitFor(() => {
+      expect(within(table).getByText('AFT')).toBeInTheDocument();
+      expect(within(table).getByText('TCA')).toBeInTheDocument();
+    });
+
+    // TEFAS Fonları filtresine geç
+    fireEvent.click(screen.getByRole('button', { name: /TEFAS Fonları \(2\)/i }));
+
+    // AFT satır içi çipler: Yabancı Hisse %98.6 (₺13.6 Mr), +1 araç, Toplam: ₺13.8 Mr
+    const aftSummary = screen.getByTestId('spot-tefas-summary-AFT');
+    expect(aftSummary).toHaveTextContent('Yabancı Hisse');
+    expect(aftSummary).toHaveTextContent('%98.6');
+    expect(aftSummary).toHaveTextContent('(₺13.6 Mr)');
+    expect(aftSummary).toHaveTextContent('Ters Repo');
+    expect(aftSummary).toHaveTextContent('(₺124.2 Mn)');
+    expect(aftSummary).toHaveTextContent('+1 araç');
+    expect(aftSummary).toHaveTextContent('Toplam: ₺13.8 Mr');
+
+    // TCA satır içi çipler: Kıymetli Maden / Altın %92.0 (₺7.8 Mr)
+    const tcaSummary = screen.getByTestId('spot-tefas-summary-TCA');
+    expect(tcaSummary).toHaveTextContent('Kıymetli Maden / Altın');
+    expect(tcaSummary).toHaveTextContent('%92.0');
+    expect(tcaSummary).toHaveTextContent('(₺7.8 Mr)');
+
+    // AFT için Tüm içerik (4 araç) butonuna tıkla
+    const toggleBtn = screen.getByTestId('spot-tefas-toggle-AFT');
+    expect(toggleBtn).toHaveTextContent('Tüm içerik (4 araç) ▾');
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggleBtn);
+
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(toggleBtn).toHaveTextContent('İçeriği gizle ▴');
+
+    const detailRow = screen.getByTestId('spot-tefas-detail-AFT');
+    expect(detailRow).toHaveTextContent('AFT Fon İçeriği');
+    expect(detailRow).toHaveTextContent('Fon Büyüklüğü: ₺13.8 Mr');
+    expect(detailRow).toHaveTextContent('Yatırımcı: 145.200 kişi');
+    expect(detailRow).toHaveTextContent('Risk: 6/7');
+    expect(detailRow).toHaveTextContent('Dağılım Tarihi: 2026-12-30');
+    expect(detailRow).toHaveTextContent('Takasbank Para Piyasası');
+    expect(detailRow).toHaveTextContent('0.20%');
+    expect(detailRow).toHaveTextContent('₺27.6 Mn');
+    // Kullanıcının payı: 10,000 TL * 98.6% = ₺9,860.00
+    expect(detailRow).toHaveTextContent('Senin payın: ₺9,860.00');
+
+    // Tekrar tıklayınca kapanır
+    fireEvent.click(toggleBtn);
+    expect(screen.queryByTestId('spot-tefas-detail-AFT')).not.toBeInTheDocument();
+  });
+
+  it('fetches fundamentals lazily when clicking Fon içeriğini göster on a TEFAS row without preloaded allocation', async () => {
+    const withoutAlloc: SpotWatchlistResponse = {
+      ...mockWatchlist,
+      stocks: [
+        {
+          symbol: 'MAC',
+          market: 'TEFAS',
+          asset_type: 'TEFAS_FUND',
+          display_name: 'Marmara Capital Portföy Hisse Senedi Fonu',
+          currency: 'TRY',
+          price_local: 4.125,
+          price_usd: 0.1158,
+          change_pct: 2.05,
+          sparkline: [4.0, 4.08, 4.125],
+          market_open: true,
+          stale: false,
+        },
+      ],
+    };
+
+    vi.spyOn(apiClient, 'getSpotWatchlist').mockResolvedValue(withoutAlloc);
+    const fundSpy = vi.spyOn(apiClient, 'getAssetFundamentals').mockResolvedValue({
+      symbol: 'MAC',
+      asset_class: 'TEFAS_FUND',
+      pe_ratio: null,
+      pb_ratio: null,
+      roe_pct: null,
+      market_cap_try: null,
+      market_cap_usd: null,
+      return_1m_pct: 7.2,
+      return_3m_pct: 19.4,
+      return_1y_pct: 68.1,
+      aum_try: 5_000_000_000,
+      investor_count: 38_500,
+      risk_level: 7,
+      allocation_date: '2026-12-30',
+      allocation: [
+        { label: 'Hisse Senedi', pct: 91.5 },
+        { label: 'Ters Repo', pct: 8.5 },
+      ],
+      kap_disclosures: [],
+      source: 'TEFAS',
+      updated_at: '2026-12-30T09:00:00Z',
+      stale: false,
+    });
+
+    render(
+      <SpotMarketTab
+        tick={null}
+        openPositions={[]}
+        cashUsd={1000}
+        spotFeePct={0.1}
+        onTradeSuccess={vi.fn()}
+        onTradeError={vi.fn()}
+      />,
+    );
+
+    const toggleBtn = await screen.findByTestId('spot-tefas-toggle-MAC');
+    expect(toggleBtn).toHaveTextContent('Fon içeriğini göster ▾');
+    expect(fundSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(toggleBtn);
+    expect(fundSpy).toHaveBeenCalledTimes(1);
+    expect(fundSpy).toHaveBeenCalledWith('MAC');
+
+    const detailRow = await screen.findByTestId('spot-tefas-detail-MAC');
+    await waitFor(() => {
+      expect(detailRow).toHaveTextContent('Hisse Senedi');
+      expect(detailRow).toHaveTextContent('91.50%');
+      expect(detailRow).toHaveTextContent('₺4.58 Mr');
+      expect(detailRow).toHaveTextContent('Yatırımcı: 38.500 kişi');
+    });
+
+    // Satır içi çipler de otomatik dolmuş olmalı
+    const summary = screen.getByTestId('spot-tefas-summary-MAC');
+    expect(summary).toHaveTextContent('Hisse Senedi');
+    expect(summary).toHaveTextContent('%91.5');
+    expect(summary).toHaveTextContent('(₺4.6 Mr)');
+  });
 });
 
 afterEach(() => {
