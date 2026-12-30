@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
@@ -21,6 +21,14 @@ async def portfolio_summary(
 ) -> dict[str, Any]:
     pid = resolve_portfolio_id(user.id, portfolio_id)
     return await request.app.state.summary_service.get_summary(portfolio_id=pid)
+
+
+@router.get("/portfolio/daily")
+async def portfolio_daily(
+    request: Request,
+    user: Annotated[AuthUser, Depends(require_active_user)],
+) -> dict[str, Any]:
+    return await request.app.state.summary_service.get_daily(resolve_portfolio_id(user.id))
 
 
 @router.get("/portfolio/settings")

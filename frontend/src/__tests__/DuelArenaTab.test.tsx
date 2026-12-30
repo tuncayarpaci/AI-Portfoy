@@ -197,6 +197,14 @@ describe('DuelArenaTab', () => {
     expect(screen.getAllByText('THYAO.IS').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('NVDA').length).toBeGreaterThanOrEqual(1);
 
+    fireEvent.click(screen.getByText('Açık pozisyonlar ve kâr / zarar'));
+    const positions = within(screen.getByRole('table', { name: 'Senin Pozisyonların' }));
+    expect(positions.getAllByRole('columnheader')).toHaveLength(3);
+    expect(positions.getByText('THYAO.IS').closest('td')).toHaveTextContent('BIST');
+    expect(positions.getByRole('button', { name: 'THYAO.IS temel analiz detayı' })).toBeEnabled();
+    expect(positions.getByText('+5.88%').closest('td')).toHaveTextContent('+$5.00');
+    expect(screen.getByRole('table', { name: 'Yapay Zekâ Pozisyonları' })).toHaveTextContent('NVDA');
+
     // Sağ kolon (Yapay Zekâ Kontrol Paneli & YZ Karar Günlüğü) kaldırılmış olmalı
     expect(screen.queryByText('Yapay Zekâ Kontrol Paneli')).not.toBeInTheDocument();
     expect(screen.queryByText('YZ Karar Günlüğü')).not.toBeInTheDocument();

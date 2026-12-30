@@ -43,6 +43,7 @@ import type {
   PortfolioId,
   PortfolioSettings,
   PortfolioSummary,
+  DailyPerformance,
   PositionItem,
   PriceAlertItem,
   QuickAllocateResponse,
@@ -308,6 +309,8 @@ export const apiClient = {
     request<PriceAlertItem>(`/api/alerts/${id}/ack`, {
       method: 'POST',
     }),
+
+  getDailyPerformance: () => request<DailyPerformance>('/api/portfolio/daily'),
 
   getPortfolioSummary: (portfolioId: PortfolioId = 'USER') =>
     request<PortfolioSummary>(

@@ -3,18 +3,34 @@ from __future__ import annotations
 import asyncio
 import csv
 import io
+import json
 import logging
+import math
 import time
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from app.config import Settings
 from app.db.database import Database, resolve_portfolio_id, utc_now_iso, utc_today_str
+from app.errors import ConflictError, MarketUnavailableError
 from app.market.store import TROY_OUNCE_GRAMS, MarketStore, current_window_bounds
-from app.market.tefas_feed import TefasFeedClient
+from app.market.tefas_feed import TEFAS_CACHE_TTL_SEC, TefasFeedClient
 from app.market.yahoo_feed import YahooFeedClient
 from app.quant.pricing import evaluate_option_pricing
 
 logger = logging.getLogger(__name__)
+
+ISTANBUL = timezone(timedelta(hours=3))
+
+
+def _istanbul_now() -> str:
+    return datetime.now(ISTANBUL).isoformat(timespec="seconds")
+
+
+def _required_price(value: float | None, symbol: str) -> float:
+    if value is None or not math.isfinite(value) or value <= 0:
+        raise MarketUnavailableError(f"Günlük sonuç için {symbol} fiyatının güncellenmesi bekleniyor.")
+    return value
 
 
 _CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
@@ -49,24 +65,60 @@ class PortfolioSummaryService:
     def _is_spot_dust(pos: dict[str, Any], mark_val_usd: float) -> bool:
         return float(pos["quantity"]) <= 1e-8 or mark_val_usd < 0.01
 
-    async def _spot_mark_price_usd(self, pos: dict[str, Any]) -> tuple[float, float]:
+    async def _daily_catalog_price(self, symbol: str) -> float:
+        # İzleme listesi dışındaki fonları yalnız katalog yeniler. Eski bir fiyat
+        # yeni katalog taramasında korunabildiği için iki tarihi de denetle.
+        now = datetime.fromisoformat(_istanbul_now())
+        previous = now.date() - timedelta(days=1)
+        while previous.weekday() >= 5:
+            previous -= timedelta(days=1)
+        row = await self.db.fetchone(
+            """
+            SELECT price_try FROM tefas_fund_catalog
+            WHERE symbol = ? AND date(price_date) BETWEEN ? AND ?
+            AND unixepoch(?) - unixepoch(updated_at) BETWEEN 0 AND ?
+            AND typeof(price_try) IN ('real', 'integer')
+            """,
+            (symbol, previous.isoformat(), now.date().isoformat(), now.isoformat(),
+             self.settings.tefas_catalog_ttl_sec),
+        )
+        return _required_price(row["price_try"] if row else None, symbol)
+
+    async def _spot_mark_price_usd(
+        self, pos: dict[str, Any], *, require_quote: bool = False,
+    ) -> tuple[float, float]:
         """Return (mark_price_local, mark_value_usd) for a spot position."""
         sym = str(pos["symbol"])
         qty = float(pos["quantity"])
-        fx = self.store.usd_try_rate or float(pos["entry_fx_rate"]) or 1.0
+        fx = self.store.usd_try_rate
+        if require_quote and pos["currency"] == "TRY":
+            _required_price(fx, "USD/TRY")
+        fx = fx or float(pos["entry_fx_rate"]) or 1.0
 
         if sym == "XAUUSD":
+            if require_quote:
+                _required_price(self.store.xau_usd, sym)
             p = self.store.xau_usd or float(pos["avg_cost_local"])
             return p, qty * p
         if sym == "XAUTRY_GR":
+            if require_quote:
+                _required_price(self.store.xau_try_gram, sym)
             p_try = self.store.xau_try_gram or float(pos["avg_cost_local"])
             return p_try, (qty * p_try) / fx
         if pos.get("asset_type") == "CRYPTO_SPOT":
             st = self.store.get(sym)
+            if require_quote:
+                _required_price(st.price if st else None, sym)
             p = st.price if (st and st.price > 0) else float(pos["avg_cost_local"])
             return p, qty * p
         if pos.get("asset_type") == "TEFAS_FUND":
             tq = await self.tefas.get_quote(sym, allow_network=False) if self.tefas else None
+            if require_quote:
+                if tq and not tq.is_stale and time.monotonic() - tq.fetched_at_mono < TEFAS_CACHE_TTL_SEC:
+                    p_try = _required_price(tq.price_local, sym)
+                else:
+                    p_try = await self._daily_catalog_price(sym)
+                return p_try, (qty * p_try) / fx
             if tq and tq.price_local > 0:
                 p_try = tq.price_local
             else:
@@ -83,6 +135,8 @@ class PortfolioSummaryService:
             return p_try, (qty * p_try) / fx
 
         quote = await self.yahoo.get_quote(sym, allow_network=False)
+        if require_quote:
+            _required_price(quote.price_local if quote and not quote.is_stale else None, sym)
         p_local = quote.price_local if (quote and quote.price_local > 0) else float(pos["avg_cost_local"])
         if pos["currency"] == "TRY":
             return p_local, (qty * p_local) / fx
@@ -144,6 +198,7 @@ class PortfolioSummaryService:
         portfolio_id: str = "USER",
         *,
         user_id: int | None = None,
+        unrealized_by_symbol: dict[str, float] | None = None,
     ) -> dict[str, Any]:
         raw_pid = portfolio_id.upper()
         if user_id is not None and raw_pid in ("USER", "AI"):
@@ -156,6 +211,8 @@ class PortfolioSummaryService:
         cash_usd = float(portfolio_row["cash_usd"])
         initial_balance = float(portfolio_row["initial_balance_usd"])
         fx = self.store.usd_try_rate
+        # Günlük ölçüm eksikse kaydetme. Normal portföy görünümünün maliyet yedeği değişmez.
+        daily = unrealized_by_symbol is not None
 
         # 1. Open options (mark-to-bid)
         open_options = await self.db.fetchall(
@@ -167,10 +224,16 @@ class PortfolioSummaryService:
         _, cur_win_end_ms, _ = current_window_bounds(now_ms)
         window_risk_used = 0.0
         for pos in open_options:
+            if daily:
+                state = self.store.get(pos["symbol"])
+                _required_price(state.price if state else None, pos["symbol"])
             bid = self._option_mark_bid(pos, settings_row, now_ms)
             val = float(pos["quantity"]) * bid
             options_val_usd += val
             options_unrealized += val - float(pos["stake_usd"])
+            if unrealized_by_symbol is not None:
+                sym = pos["symbol"]
+                unrealized_by_symbol[sym] = unrealized_by_symbol.get(sym, 0.0) + val - float(pos["stake_usd"])
             if int(pos["window_end_ms"]) == cur_win_end_ms:
                 window_risk_used += float(pos["stake_usd"])
 
@@ -189,10 +252,13 @@ class PortfolioSummaryService:
         spot_unrealized = 0.0
         active_spot_count = 0
         for pos in spot_rows:
-            _, val_usd = await self._spot_mark_price_usd(pos)
+            _, val_usd = await self._spot_mark_price_usd(pos, require_quote=daily)
             if not self._is_spot_dust(pos, val_usd):
                 active_spot_count += 1
             spot_unrealized += val_usd - float(pos["cost_basis_usd"])
+            if unrealized_by_symbol is not None:
+                sym = pos["symbol"]
+                unrealized_by_symbol[sym] = unrealized_by_symbol.get(sym, 0.0) + val_usd - float(pos["cost_basis_usd"])
             at = pos["asset_type"]
             if at == "GOLD":
                 gold_val_usd += val_usd
@@ -218,6 +284,8 @@ class PortfolioSummaryService:
         for acc in interest_rows:
             total_local = float(acc["principal_local"]) + float(acc["accrued_interest_local"])
             if acc["currency"] == "TRY":
+                if daily and total_local:
+                    _required_price(fx, "USD/TRY")
                 interest_val_usd += (total_local / fx) if fx > 0 else 0.0
             else:
                 interest_val_usd += total_local
@@ -320,6 +388,63 @@ class PortfolioSummaryService:
                 "kelly_fraction": float(settings_row["kelly_fraction"]),
                 "max_spread_pct": float(settings_row["max_spread_pct"]),
             },
+        }
+
+    async def get_daily(self, pid: str) -> dict[str, Any]:
+        """İstanbul gününün ilk ölçümünden beri, eklenen sermaye hariç net değişim."""
+        for _ in range(3):
+            now = _istanbul_now()
+            version = self.db.conn.total_changes
+            marks: dict[str, float] = {}
+            summary = await self.get_summary(pid, unrealized_by_symbol=marks)
+            total = summary["total_return_usd"]
+            async with self.db.transaction() as conn:
+                # Ölçüm esnasında alım, satım veya sıfırlama olduysa karışık veri saklama.
+                if conn.total_changes != version or _istanbul_now()[:10] != now[:10]:
+                    continue
+                opening = await (await conn.execute(
+                    "SELECT * FROM daily_openings WHERE portfolio_id = ?", (pid,)
+                )).fetchone()
+                if not opening or opening["since"][:10] != now[:10]:
+                    # Aynı saniye içinde gerçekleşen işlemleri de ayırmak için son işlem kimliği.
+                    await conn.execute(
+                        """
+                        INSERT OR REPLACE INTO daily_openings
+                            (portfolio_id, since, total_return_usd, unrealized_json, last_trade_id)
+                        VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(id), 0) FROM trades))
+                        """,
+                        (pid, now, total, json.dumps(marks)),
+                    )
+                    return {"since": now, "pnl_usd": 0.0, "other_usd": 0.0, "contributions": []}
+                trades = await (await conn.execute(
+                    """
+                    SELECT symbol, SUM(realized_pnl_usd) AS realized
+                    FROM trades WHERE portfolio_id = ? AND id > ? AND asset_type != 'INTEREST'
+                    GROUP BY symbol
+                    """,
+                    (pid, opening["last_trade_id"]),
+                )).fetchall()
+            break
+        else:
+            raise ConflictError("Portföy güncelleniyor. Lütfen tekrar deneyin.")
+
+        # Kapanan pozisyonun açılıştaki kârını bugün yeniden sayma.
+        for symbol, value in json.loads(opening["unrealized_json"]).items():
+            marks[symbol] = marks.get(symbol, 0.0) - value
+        for trade in trades:
+            symbol = trade["symbol"]
+            marks[symbol] = marks.get(symbol, 0.0) + trade["realized"]
+        contributions = [
+            {"symbol": symbol, "pnl_usd": round(value, 2)}
+            for symbol, value in marks.items() if round(value, 2)
+        ]
+        contributions.sort(key=lambda item: (-abs(item["pnl_usd"]), item["symbol"]))
+        net = round(total - opening["total_return_usd"], 2)
+        return {
+            "since": opening["since"],
+            "pnl_usd": net,
+            "other_usd": round(net - sum(item["pnl_usd"] for item in contributions), 2),
+            "contributions": contributions,
         }
 
     async def record_equity_snapshot(self, portfolio_id: str | None = None) -> dict[str, Any]:
@@ -683,6 +808,7 @@ class PortfolioSummaryService:
                 await conn.execute("DELETE FROM interest_ledger WHERE portfolio_id = ?", (pid,))
                 await conn.execute("DELETE FROM trades WHERE portfolio_id = ?", (pid,))
                 await conn.execute("DELETE FROM equity_snapshots WHERE portfolio_id = ?", (pid,))
+                await conn.execute("DELETE FROM daily_openings WHERE portfolio_id = ?", (pid,))
                 if pid == ai_pid:
                     await conn.execute("DELETE FROM ai_decision_logs WHERE portfolio_id = ?", (pid,))
                 await conn.execute(
@@ -734,6 +860,22 @@ class PortfolioSummaryService:
         while not self._stop_event.is_set():
             try:
                 await self.record_equity_snapshot()
+                missing = await self.db.fetchall(
+                    """
+                    SELECT p.id FROM portfolios p
+                    JOIN users u ON u.id = p.user_id
+                    LEFT JOIN daily_openings d ON d.portfolio_id = p.id
+                    WHERE p.slot = 'USER' AND u.status = 'active'
+                    AND (d.since IS NULL OR d.since < ?)
+                    """,
+                    (_istanbul_now()[:10],),
+                )
+                for row in missing:
+                    try:
+                        await self.get_daily(row["id"])
+                    except (MarketUnavailableError, ConflictError):
+                        # Bu hesaba ait fiyatlar yüklenince sonraki döngüde yeniden dene.
+                        continue
             except asyncio.CancelledError:
                 raise
             except Exception as exc:

@@ -57,6 +57,13 @@ export interface RiskShieldSummary {
   max_spread_pct?: number;
 }
 
+export interface DailyPerformance {
+  since: string;
+  pnl_usd: number;
+  other_usd: number;
+  contributions: { symbol: string; pnl_usd: number }[];
+}
+
 export interface PortfolioSummary {
   equity_usd: number;
   equity_try: number;

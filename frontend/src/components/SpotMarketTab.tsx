@@ -11,6 +11,7 @@ import type {
 import { formatPct, formatTry, formatUsd } from '../utils/format';
 import { AssetDetailDrawer, type AssetDetailContext } from './AssetDetailDrawer';
 import './markets.css';
+import { AssetComparison } from './AssetComparison';
 import { DiscoverPanel } from './DiscoverPanel';
 import { SpotOrderModal, validSpotPrice, type SpotOrderTarget } from './SpotOrderModal';
 
@@ -87,6 +88,7 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
   const [watchlist, setWatchlist] = useState<SpotWatchlistResponse | null>(null);
   const [search, setSearch] = useState('');
   const [manage, setManage] = useState(false);
+  const [comparing, setComparing] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [marketFilter, setMarketFilter] = useState<MarketFilter>('all');
   const [participationOnly, setParticipationOnly] = useState(false);
@@ -341,6 +343,8 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
           })
         }
       />
+      ) : comparing ? (
+        <AssetComparison assets={allAssets} onClose={() => setComparing(false)} />
       ) : (
         <div className="market-list">
           <div className="market-tools">
@@ -351,9 +355,12 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
               <input type="search" value={search} onChange={e => setSearch(e.target.value)}
                 aria-label="İzleme listemde ara" placeholder="Ad veya sembol ara" />
             </label>
-            <button type="button" className="market-action" aria-expanded={manage} onClick={() => setManage(!manage)}>
-              {manage ? 'Bitti' : isAdmin ? 'Listeyi düzenle' : 'Varlık ekle'}
-            </button>
+            <div className="watchlist-actions">
+              <button type="button" className="market-action" onClick={() => setComparing(true)}>Karşılaştır</button>
+              <button type="button" className="market-action" aria-expanded={manage} onClick={() => setManage(!manage)}>
+                {manage ? 'Bitti' : isAdmin ? 'Listeyi düzenle' : 'Varlık ekle'}
+              </button>
+            </div>
           </div>
           {manage && (
             <form onSubmit={handleAddSymbol} className="market-add">

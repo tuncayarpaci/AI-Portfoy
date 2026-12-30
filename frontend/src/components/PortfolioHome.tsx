@@ -1,4 +1,7 @@
+import { useState } from 'react';
 import type { PortfolioSummary, PositionItem, TabId } from '../types/api';
+import { DailyReport, useDailyPerformance } from './DailyReport';
+import { PositionMap } from './PositionMap';
 import { formatPct, formatUsd } from '../utils/format';
 import { PortfolioChart } from './PortfolioChart';
 
@@ -28,6 +31,8 @@ const allocationColors: Record<string, string> = {
 export function PortfolioHome({
   summary, loading, refreshKey, positions, onRetry, onTrade, onSelectTab,
 }: PortfolioHomeProps) {
+  const [mapOpen, setMapOpen] = useState(false);
+  const daily = useDailyPerformance(refreshKey);
   if (!summary) {
     return (
       <div className="home-panel" role="status">
@@ -73,6 +78,7 @@ export function PortfolioHome({
           </div>
         </dl>
 
+        <DailyReport {...daily} positions={positions} />
         <PortfolioChart refreshKey={refreshKey} />
         <div className="home-actions">
           <button type="button" onClick={() => onTrade()} disabled={summary.cash_usd <= 0}>
@@ -87,7 +93,14 @@ export function PortfolioHome({
       </section>
 
       <section className="home-panel home-assets">
-        <h2>Varlıklarım</h2>
+        <div className="asset-view-switch">
+          <h2>Varlıklarım</h2>
+          <div role="group" aria-label="Varlık görünümü">
+            <button type="button" aria-pressed={!mapOpen} onClick={() => setMapOpen(false)}>Liste</button>
+            <button type="button" aria-pressed={mapOpen} onClick={() => setMapOpen(true)}>Isı haritası</button>
+          </div>
+        </div>
+        {mapOpen ? <PositionMap positions={positions} daily={daily.data} /> : <>
         <div className="home-distribution" aria-hidden="true">
           {assets.map(item => (
             <span key={item.key} style={{ flexGrow: item.pct, background: allocationColors[item.key] }} />
@@ -103,7 +116,8 @@ export function PortfolioHome({
             </li>
           ))}
         </ul>
-        {!assets.some(item => item.key !== 'cash') && (
+        </>}
+        {!mapOpen && !assets.some(item => item.key !== 'cash') && (
           <div className="home-empty">
             <p>Henüz yatırımın yok.</p>
             <button type="button" onClick={() => onSelectTab('spot')}>Piyasaları keşfet →</button>

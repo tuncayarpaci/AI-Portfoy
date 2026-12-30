@@ -1,0 +1,82 @@
+.asset-view-switch, .daily-report summary, .daily-report dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.asset-view-switch div, .daily-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.asset-view-switch button, .daily-switch button, .daily-action {
+  min-height: 44px;
+  padding-inline: 10px;
+  font-size: 14px;
+  color: var(--text-secondary);
+  border-radius: 8px;
+}
+.asset-view-switch button[aria-pressed="true"], .daily-switch button[aria-pressed="true"] {
+  background: var(--emerald-bg);
+  color: var(--emerald-bright);
+}
+.daily-report {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--border);
+  margin-top: -10px;
+  padding-bottom: 4px;
+}
+.daily-report summary {
+  cursor: pointer;
+  list-style: none;
+  min-height: 44px;
+}
+.daily-report summary::-webkit-details-marker { display: none; }
+.daily-report summary strong { margin-left: auto; }
+.daily-report summary::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.daily-report[open] summary::after { transform: rotate(225deg); }
+.daily-report[open] { padding-bottom: 12px; }
+.daily-report > p, .daily-report small, .heat-note, .kap-news p {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 13px;
+  margin-block: 4px 8px;
+}
+.daily-report dl > div, .kap-news article {
+  padding-block: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.daily-report dl > div { gap: 4px; }
+.daily-report [data-sign="1"], .daily-action, .kap-news a { color: var(--emerald-bright); }
+.daily-report [data-sign="-1"] { color: var(--rose-bright); }
+.daily-action { padding-inline: 0; }
+.daily-action:hover, .kap-news a:hover { text-decoration: underline; }
+.daily-action:disabled { color: var(--text-secondary); }
+.daily-report .assistant-markdown { font-size: 14px; }
+.position-heat, .heat-row { display: flex; gap: 5px; }
+.position-heat { flex-direction: column; }
+.heat-row button {
+  background: var(--bg-elevated);
+  padding: 10px 4px;
+  flex-basis: 0;
+  min-width: min(46%, 114px);
+  min-height: 66px;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.heat-row strong { display: block; font-size: 14px; }
+.heat-row button[data-sign="1"] { background: #0c493c; color: #acffe4; }
+.heat-row button[data-sign="-1"] { background: #612633; color: #ffccd3; }
+.heat-row button:is(:hover, [aria-pressed="true"]) { box-shadow: inset 0 0 0 2px currentColor; }
+.heat-focus { font-size: 14px; margin-top: 12px; overflow-wrap: anywhere; }

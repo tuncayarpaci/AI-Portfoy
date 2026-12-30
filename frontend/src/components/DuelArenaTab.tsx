@@ -770,12 +770,11 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
         <h3 className="panel-title">{title}</h3>
         <span className={`pill ${accentClass} mono`}>{positions.length} Pozisyon</span>
       </div>
-      <div className="table-wrap">
-        <table>
+      <div className="position-list">
+        <table aria-label={title}>
           <thead>
             <tr>
               <th>Varlık</th>
-              <th>Sınıf</th>
               <th className="num">Değer ($)</th>
               <th className="num">Anlık K/Z</th>
             </tr>
@@ -783,7 +782,7 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
           <tbody>
             {positions.length === 0 ? (
               <tr>
-                <td colSpan={4} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 18 }}>
+                <td colSpan={3} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 18 }}>
                   {emptyText}
                 </td>
               </tr>
@@ -815,15 +814,14 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
                           ℹ
                         </button>
                       </div>
-                    </td>
-                    <td>
-                      <span className="pill pill-neutral">
+                      <span className="position-class">
                         {ASSET_CLASS_LABELS[pos.asset_type] ?? pos.asset_type}
                       </span>
                     </td>
-                    <td className="num mono">{formatUsd(pos.market_value_usd ?? pos.cost_basis_usd)}</td>
-                    <td className={`num mono ${pnl > 0 ? 'pos' : pnl < 0 ? 'neg' : ''}`}>
-                      {formatUsd(pnl, { signed: true })} ({formatPct(pnlPct, { signed: true })})
+                    <td className="num mono" data-label="Değer ($)">{formatUsd(pos.market_value_usd ?? pos.cost_basis_usd)}</td>
+                    <td data-label="Anlık K/Z" className={`num mono ${pnl > 0 ? 'pos' : pnl < 0 ? 'neg' : ''}`}>
+                      {formatUsd(pnl, { signed: true })}
+                      <span className="position-percent">{formatPct(pnlPct, { signed: true })}</span>
                     </td>
                   </tr>
                 );

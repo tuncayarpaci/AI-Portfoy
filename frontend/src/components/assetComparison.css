@@ -1,0 +1,52 @@
+.watchlist-actions, .compare-bar, .compare-bar [role=group], .compare-picked,
+.compare-list label, .compare-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.watchlist-actions button:last-child { color: var(--text-secondary); border-color: var(--border); }
+.asset-comparison { padding-bottom: 20px; }
+.asset-comparison h2 { font-size: 19px; font-weight: 600; }
+.compare-bar { justify-content: space-between; flex-wrap: wrap; }
+.compare-grid {
+  display: grid;
+  grid-template-columns: minmax(248px, 30%) minmax(0, 1fr);
+  gap: 24px;
+  margin-top: 16px;
+}
+.compare-picker, .compare-results { min-width: 0; }
+.compare-picker .market-search { max-width: none; }
+.compare-list { max-height: 300px; overflow-y: auto; margin-top: 8px; }
+.compare-list label { min-height: 46px; cursor: pointer; font-size: 14px; }
+.compare-list label:hover { background: var(--bg-surface-2); }
+.compare-list input { width: 17px; height: 17px; accent-color: var(--emerald-bright); flex: none; }
+.compare-list input:disabled ~ * { opacity: .6; }
+.compare-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
+.compare-legend, .compare-picked { flex-wrap: wrap; margin-block: 10px; }
+.compare-legend { font-size: 14px; gap: 6px 18px; font-variant-numeric: tabular-nums; }
+.compare-picked button, .compare-bar [role=group] button {
+  color: var(--text-secondary);
+  border-radius: 8px;
+  padding-inline: 10px;
+  min-height: 44px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.compare-picked button, .compare-bar button[aria-pressed=true] {
+  color: var(--emerald-bright);
+  background: var(--emerald-bg);
+}
+.compare-plot { height: 246px; width: 100%; }
+.asset-comparison p { color: var(--text-secondary); font-size: 14px; margin-top: 14px; }
+@media (max-width: 767px) {
+  .compare-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .compare-list { max-height: 145px; }
+  .compare-results { border-top: 1px solid var(--border); padding-top: 12px; }
+  .compare-plot { height: 200px; }
+  .asset-comparison h2 { font-size: 16px; }
+}
+@media (max-width: 540px) {
+  #panel-spot .market-tools { flex-wrap: wrap; }
+  #panel-spot .market-tools > * { flex-basis: 100%; }
+  .watchlist-actions button { flex: 1; }
+}
