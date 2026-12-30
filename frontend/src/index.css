@@ -483,72 +483,35 @@ body {
   flex-shrink: 0;
 }
 
-/* MAIN TABS */
-.tab-bar {
+/* MAIN NAVIGATION */
+.main-nav {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-  flex-wrap: wrap;
-}
-
-.tabs {
-  display: inline-flex;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 4px;
-  gap: 4px;
-  overflow-x: auto;
-  max-width: 100%;
-}
-
-.tab-btn {
-  min-height: 38px;
-  padding: 0 14px;
-  border-radius: 7px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: var(--font-sans);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  transition: background 0.15s, color 0.15s;
-}
-
-.tab-btn:hover {
-  color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.03);
-}
-
-.tab-btn[aria-selected="true"] {
-  background: var(--emerald-bg);
-  color: var(--emerald-bright);
-  border-color: var(--emerald-border);
-}
-
-.tab-count {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(148, 163, 184, 0.14);
-  color: inherit;
-}
-
-.tab-meta {
-  font-size: 12px;
-  color: var(--text-secondary);
-  display: flex;
-  align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 20px;
+}
+
+.main-nav button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 18px;
+  color: var(--text-secondary);
+  font-weight: 600;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+
+.main-nav button:hover {
+  color: var(--text-primary);
+  background: var(--bg-surface);
+}
+
+.main-nav button[aria-current] {
+  border-color: var(--emerald-bright);
+  color: var(--emerald-bright);
 }
 
 /* CRYPTO 4-CARD QUANT GRID */
@@ -2004,11 +1967,6 @@ th.num, td.num {
 /* ==========================================================================
    MOBILE BOTTOM NAV & QUICK TRADE SHEET (Seçenek A — Koyu Terminal Pro)
    ========================================================================== */
-.mobile-bottom-nav,
-.mobile-extra-tabs {
-  display: none;
-}
-
 .mobile-sheet-backdrop {
   position: fixed;
   inset: 0;
@@ -2283,95 +2241,29 @@ th.num, td.num {
     overflow-x: hidden;
   }
 
-  /* Masaüstü sekme çubuğu mobilde gizlenir; 5'li alt çubuk kullanılır */
-  .tab-bar {
-    display: none;
-  }
-
-  /* Portföy dışındaki sekmelerde üst KPI/Dağılım ve alt Dock gizlenerek ekran ferah tutulur */
-  .terminal-container:not([data-active-tab="portfolio"]) .portfolio-overview-strip {
-    display: none;
-  }
-
-  .terminal-container:not([data-active-tab="portfolio"]) .portfolio-dock-section {
-    display: none;
-  }
-
   .alloc-title-badged {
     min-width: 0;
   }
 
-  /* iPhone 5'li sabit alt sekme çubuğu */
-  .mobile-bottom-nav {
+  .main-nav {
     position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    inset: auto 0 0;
     z-index: 900;
     background: #0b111c;
     border-top: 1px solid var(--border);
-    padding: 6px 6px calc(8px + env(safe-area-inset-bottom, 0px));
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 3px;
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
+    margin: 0;
+    padding: 0 4px calc(6px + env(safe-area-inset-bottom, 0px));
+    gap: 0;
   }
 
-  .mobile-nav-btn {
-    min-height: 48px;
-    border: none;
-    background: transparent;
-    color: #8b9bb4;
-    font-family: var(--font-sans);
-    font-size: 11px;
-    font-weight: 600;
-    display: flex;
+  .main-nav button {
+    flex: 1;
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    cursor: pointer;
-    position: relative;
-    border-radius: 8px;
-    padding: 4px 2px;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  .mobile-nav-btn[data-active="true"] {
-    color: var(--emerald-bright);
-    background: rgba(16, 185, 129, 0.08);
-  }
-
-  .mobile-nav-btn[data-active="true"]::before {
-    content: "";
-    position: absolute;
-    top: -6px;
-    left: 20%;
-    right: 20%;
-    height: 2px;
-    background: var(--emerald-bright);
-    border-radius: 2px;
-  }
-
-  .mobile-nav-icon {
-    width: 20px;
-    height: 20px;
-    flex-shrink: 0;
-  }
-
-  .mobile-nav-btn.mobile-nav-trade-cta {
-    background: #047857;
-    color: #ffffff;
-    border-radius: 8px;
-    margin: 1px 2px;
-  }
-
-  .mobile-extra-tabs {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    margin-top: 12px;
+    gap: 2px;
+    font-size: 12px;
+    min-height: 58px;
+    padding: 0;
+    border-width: 2px 0 0;
   }
 
   /* Kompakt 2 satırlı mobil TopBar */
@@ -2517,9 +2409,6 @@ th.num, td.num {
   .btn,
   .mini-btn,
   .chip,
-  .tab-btn {
-    min-height: 44px;
-  }
 
   /* Yatay kaydırılabilir filtre çipleri ve tablolar */
   .filter-chips {

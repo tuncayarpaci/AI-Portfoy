@@ -394,7 +394,7 @@ export const MobileQuickTradeSheet: React.FC<MobileQuickTradeSheetProps> = ({
               Hızlı Al / Sat
             </h2>
             <div className="mobile-sheet-sub mono">
-              {selectedAsset.symbol}
+              Sanal işlem · {selectedAsset.symbol}
               {priceUsd > 0 && (
                 <>
                   {' · '}

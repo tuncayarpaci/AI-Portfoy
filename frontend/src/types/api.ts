@@ -1,4 +1,4 @@
-export type TabId = 'arena' | 'portfolio' | 'spot' | 'vault' | 'crypto' | 'backtest';
+export type TabId = 'arena' | 'portfolio' | 'more' | 'spot' | 'vault' | 'crypto' | 'backtest';
 export type EquityRange = '1d' | '7d' | '30d' | 'all';
 export type BenchmarkId = 'NONE' | 'GOLD' | 'BIST100' | 'SP500';
 export type TechnicalTimeframe = '15m' | '1h' | '1d' | '1w';

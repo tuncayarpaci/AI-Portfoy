@@ -4,6 +4,7 @@ import type { AuthUser } from '../types/api';
 import { formatUtcTime } from '../utils/format';
 
 interface TopBarProps {
+  compact?: boolean;
   streamStatus: StreamStatus;
   usdTryRate: number | null;
   autoTradeEnabled: boolean;
@@ -24,6 +25,7 @@ interface TopBarProps {
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
+  compact = false,
   streamStatus,
   usdTryRate,
   autoTradeEnabled,
@@ -45,11 +47,12 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [utcNow, setUtcNow] = useState<string>(() => formatUtcTime());
 
   useEffect(() => {
+    if (compact) return;
     const id = window.setInterval(() => {
       setUtcNow(formatUtcTime());
     }, 1000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [compact]);
 
   const streamBadge =
     streamStatus === 'live'
@@ -70,17 +73,14 @@ export const TopBar: React.FC<TopBarProps> = ({
             <span className="pill pill-neutral">SANAL PORTFÖY</span>
             <span className={`pill ${streamBadge.cls}`}>{streamBadge.label}</span>
           </div>
-          <p className="brand-sub">
-            BIST • Dünya Borsaları • Kripto • Altın &amp; Emtia • Faiz • Sen vs YZ
-          </p>
         </div>
       </div>
 
       <div className="topbar-actions">
-        <div className="clock-chip" aria-label="UTC Saati">
+        {!compact && <div className="clock-chip" aria-label="UTC Saati">
           {utcNow}
-        </div>
-        {typeof usdTryRate === 'number' && usdTryRate > 0 && (
+        </div>}
+        {!compact && typeof usdTryRate === 'number' && usdTryRate > 0 && (
           <span className="pill pill-amber mono" aria-label="Canlı USD TRY Kuru">
             USD/TRY {usdTryRate.toFixed(2)}
           </span>
@@ -112,15 +112,17 @@ export const TopBar: React.FC<TopBarProps> = ({
             ✨ Asistan
           </button>
         )}
-        <button
-          type="button"
-          className="btn btn-ai"
-          disabled={aiRunBusy}
-          onClick={onRunAiTurn}
-        >
-          {aiRunBusy ? 'YZ Çalışıyor...' : 'YZ Turu Çalıştır'}
-        </button>
-        {isAdmin && (
+        {!compact && (
+          <button
+            type="button"
+            className="btn btn-ai"
+            disabled={aiRunBusy}
+            onClick={onRunAiTurn}
+          >
+            {aiRunBusy ? 'YZ Çalışıyor...' : 'YZ Turu Çalıştır'}
+          </button>
+        )}
+        {isAdmin && (!compact || autoTradeEnabled) && (
           <button
             type="button"
             className="btn btn-auto"

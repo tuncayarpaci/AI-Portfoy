@@ -317,6 +317,16 @@ describe('AuthGateScreen, RBAC ve Yönetici Onay Paneli', () => {
     // /api/portfolio/settings çağrılmamalı
     expect(apiClient.getPortfolioSettings).not.toHaveBeenCalled();
 
+    expect(screen.getByRole('button', { name: 'Portföyüm' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByText('YZ Turu Çalıştır')).not.toBeInTheDocument();
+    expect(await screen.findByText('$1,050.00')).toBeInTheDocument();
+    expect(screen.getByText('+$50.00')).toHaveTextContent('+5.00%');
+    expect(screen.getByRole('button', { name: 'Al' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Sat' })).toBeDisabled();
+    expect(apiClient.getDuelOverview).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Yapay zekâ ile karşılaştır' }));
+    expect(await screen.findByTestId('mock-duel-chart')).toBeInTheDocument();
+
     // DuelArenaTab içinde yöneticiye özel API/Model butonu ve kaldırılan sağ kolon YOK
     expect(screen.queryByRole('button', { name: /API ve Model Ayarları/i })).not.toBeInTheDocument();
     expect(screen.queryByText('Yapay Zekâ Kontrol Paneli')).not.toBeInTheDocument();

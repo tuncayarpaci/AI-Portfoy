@@ -9,7 +9,8 @@ import { BottomDock } from './components/BottomDock';
 import { CryptoQuantTab } from './components/CryptoQuantTab';
 import { DuelArenaTab } from './components/DuelArenaTab';
 import { InterestVaultTab } from './components/InterestVaultTab';
-import { MobileBottomNav } from './components/MobileBottomNav';
+import { MainNav, MoreTools } from './components/MainNav';
+import { PortfolioHome } from './components/PortfolioHome';
 import { MobileQuickTradeSheet } from './components/MobileQuickTradeSheet';
 import { PortfolioAssistantDrawer } from './components/PortfolioAssistantDrawer';
 import { SettingsModal, type SettingsModalTab } from './components/SettingsModal';
@@ -28,7 +29,11 @@ export const App: React.FC = () => {
   const [pendingUsersCount, setPendingUsersCount] = useState(0);
   const [adminUsersOpen, setAdminUsersOpen] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<TabId>('arena');
+  const [activeTab, setActiveTab] = useState<TabId>('portfolio');
+  useEffect(() => {
+    document.documentElement.scrollTop = 0;
+  }, [activeTab]);
+
   const [quickTradeOpen, setQuickTradeOpen] = useState(false);
   const [quickTradeSymbol, setQuickTradeSymbol] = useState<string>('BTCUSDT');
   const [quickTradeAction, setQuickTradeAction] = useState<'BUY' | 'SELL'>('BUY');
@@ -88,6 +93,7 @@ export const App: React.FC = () => {
     openPositions,
     closedPositions,
     trades,
+    loading,
     refreshAll,
   } = usePortfolio({ enabled: isTerminalReady, isAdmin });
 
@@ -300,6 +306,7 @@ export const App: React.FC = () => {
   return (
     <div className="terminal-container" data-active-tab={activeTab}>
       <TopBar
+        compact={activeTab === 'portfolio'}
         streamStatus={streamStatus}
         usdTryRate={usdTryRate}
         autoTradeEnabled={autoTradeEnabled}
@@ -319,77 +326,31 @@ export const App: React.FC = () => {
         onOpenAlerts={() => handleOpenAlerts('')}
       />
 
-      <div className="portfolio-overview-strip">
-        <AllocationBar
-          allocation={liveSummary?.allocation ?? []}
-          aiAllocation={liveAiSummary?.allocation ?? []}
-          onJumpTab={setActiveTab}
-        />
-      </div>
-
-      <nav className="tab-bar" aria-label="Uygulama Sekmeleri">
-        <div className="tabs" role="tablist">
-          <button
-            type="button"
-            className="tab-btn"
-            role="tab"
-            aria-selected={activeTab === 'arena'}
-            aria-controls="panel-arena"
-            onClick={() => setActiveTab('arena')}
-          >
-            ⚔ Sen vs YZ (Arena)
-          </button>
-          <button
-            type="button"
-            className="tab-btn"
-            role="tab"
-            aria-selected={activeTab === 'spot'}
-            aria-controls="panel-spot"
-            onClick={() => setActiveTab('spot')}
-          >
-            🌐 Piyasalar
-          </button>
-          <button
-            type="button"
-            className="tab-btn"
-            role="tab"
-            aria-selected={activeTab === 'vault'}
-            aria-controls="panel-vault"
-            onClick={() => setActiveTab('vault')}
-          >
-            🏦 Faiz Kasası <span className="tab-count">2</span>
-          </button>
-          <button
-            type="button"
-            className="tab-btn"
-            role="tab"
-            aria-selected={activeTab === 'crypto'}
-            aria-controls="panel-crypto"
-            onClick={() => setActiveTab('crypto')}
-          >
-            ⚡ Kripto 15dk Quant <span className="tab-count">4</span>
-          </button>
-          <button
-            type="button"
-            className="tab-btn"
-            role="tab"
-            aria-selected={activeTab === 'backtest'}
-            aria-controls="panel-backtest"
-            onClick={() => setActiveTab('backtest')}
-          >
-            🧪 Backtest
-          </button>
-        </div>
-
-        <div className="tab-meta">
-          <span className="pill pill-neutral mono">
-            WS: {latencyMs !== null ? `${latencyMs}ms` : '—'}
-          </span>
-          <span className="pill pill-amber">Binance 7/24 + Yahoo Önbellek</span>
-        </div>
-      </nav>
+      <MainNav activeTab={activeTab} onSelectTab={setActiveTab} />
 
       <main>
+        {activeTab === 'portfolio' && (
+          <PortfolioHome
+            summary={liveSummary}
+            loading={loading}
+            refreshKey={arenaRefreshKey}
+            onRetry={refreshAll}
+            positions={userOpenPositions}
+            onTrade={handleOpenQuickTrade}
+            onSelectTab={setActiveTab}
+          />
+        )}
+
+        {activeTab === 'arena' && (
+          <AllocationBar
+            allocation={liveSummary?.allocation ?? []}
+            aiAllocation={liveAiSummary?.allocation ?? []}
+            onJumpTab={setActiveTab}
+          />
+        )}
+
+        {activeTab === 'more' && <MoreTools onSelectTab={setActiveTab} latencyMs={latencyMs} />}
+
         {activeTab === 'arena' && (
           <DuelArenaTab
             refreshKey={arenaRefreshKey}
@@ -438,47 +399,25 @@ export const App: React.FC = () => {
           <BacktestTab onSuccess={handleSuccess} onError={handleError} />
         )}
 
-        <div className="portfolio-dock-section">
-          <BottomDock
-            portfolioFilter={dockPortfolio}
-            onChangePortfolioFilter={setDockPortfolio}
-            openPositions={openPositions}
-            closedPositions={closedPositions}
-            trades={trades}
-            onActionSuccess={handleSuccess}
-            onActionError={handleError}
-          />
-
-          <div className="mobile-extra-tabs" aria-label="Diğer Araçlar">
-            <button
-              type="button"
-              className="btn"
-              aria-pressed={activeTab === 'crypto'}
-              onClick={() => setActiveTab('crypto')}
-            >
-              ⚡ 15dk Opsiyon
-            </button>
-            <button
-              type="button"
-              className="btn"
-              aria-pressed={activeTab === 'backtest'}
-              onClick={() => setActiveTab('backtest')}
-            >
-              🧪 Backtest
-            </button>
-          </div>
-        </div>
+        {activeTab === 'portfolio' && (
+          <details className="history-details">
+            <summary>Pozisyonlar ve işlem geçmişi</summary>
+            <BottomDock
+              portfolioFilter={dockPortfolio}
+              onChangePortfolioFilter={setDockPortfolio}
+              openPositions={openPositions}
+              closedPositions={closedPositions}
+              trades={trades}
+              onActionSuccess={handleSuccess}
+              onActionError={handleError}
+            />
+          </details>
+        )}
       </main>
 
       <footer className="terminal-footer">
         Yalnızca sanal portföy simülasyonudur; gerçek para kullanılmaz, yatırım tavsiyesi değildir.
       </footer>
-
-      <MobileBottomNav
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-        onOpenQuickTrade={() => handleOpenQuickTrade('BTCUSDT')}
-      />
 
       <MobileQuickTradeSheet
         open={quickTradeOpen}
