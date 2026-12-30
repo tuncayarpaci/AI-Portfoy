@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
+import orjson
 
 from app.config import Settings
 from app.db.database import Database, utc_now_iso
@@ -130,17 +131,9 @@ def _select_latest_allocation_row(
     return valid[-1]
 
 
-def parse_tefas_allocation(
-    payload: dict[str, Any],
-    symbol: str | None = None,
-) -> list[dict[str, Any]]:
-    """Parse TEFAS dagilimSiraliGetirT JSON into sorted [{label, pct}] (pct > 0)."""
-    latest = _select_latest_allocation_row(payload, symbol=symbol)
-    if latest is None:
-        return []
-
+def _row_to_allocation_items(row: dict[str, Any]) -> list[dict[str, Any]]:
     totals: dict[str, float] = {}
-    for raw_key, raw_val in latest.items():
+    for raw_key, raw_val in row.items():
         key = str(raw_key).strip().lower()
         label = TEFAS_ALLOCATION_LABELS.get(key)
         if not label:
@@ -156,6 +149,47 @@ def parse_tefas_allocation(
     ]
     items.sort(key=lambda x: x["pct"], reverse=True)
     return items
+
+
+def parse_tefas_allocation(
+    payload: dict[str, Any],
+    symbol: str | None = None,
+) -> list[dict[str, Any]]:
+    """Parse TEFAS dagilimSiraliGetirT JSON into sorted [{label, pct}] (pct > 0)."""
+    latest = _select_latest_allocation_row(payload, symbol=symbol)
+    if latest is None:
+        return []
+    return _row_to_allocation_items(latest)
+
+
+def parse_bulk_tefas_allocations(
+    payload: dict[str, Any],
+) -> dict[str, tuple[list[dict[str, Any]], str | None]]:
+    """Parse bulk TEFAS dagilimSiraliGetirT JSON into {symbol: ([{label, pct}], YYYY-MM-DD)}."""
+    rows = payload.get("resultList") or payload.get("data") or []
+    if not isinstance(rows, list) or not rows:
+        return {}
+
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        sym = str(r.get("fonKodu") or r.get("FONKODU") or "").upper().strip()
+        if not sym or not is_valid_tefas_code(sym):
+            continue
+        grouped.setdefault(sym, []).append(r)
+
+    result: dict[str, tuple[list[dict[str, Any]], str | None]] = {}
+    for sym, sym_rows in grouped.items():
+        sym_rows.sort(key=_alloc_row_sort_key)
+        latest = sym_rows[-1]
+        items = _row_to_allocation_items(latest)
+        if not items:
+            continue
+        dt = _parse_tefas_date(latest.get("tarih") or latest.get("TARIH"))
+        alloc_date = dt.strftime("%Y-%m-%d") if dt is not None else None
+        result[sym] = (items, alloc_date)
+    return result
 
 
 def extract_tefas_allocation_date(
@@ -322,16 +356,20 @@ class TefasQuote:
     is_stale: bool = False
     fetched_at_mono: float = 0.0
     fetched_at_iso: str | None = None
+    aum_try: float | None = None
+    investor_count: int | None = None
 
 
 def _parse_tefas_float(val: Any) -> float:
-    if val is None:
+    if val is None or isinstance(val, bool):
         return 0.0
     if isinstance(val, (int, float)):
-        return float(val)
+        f = float(val)
+        return f if f == f else 0.0
     s = str(val).strip().replace(",", ".")
     try:
-        return float(s)
+        f = float(s)
+        return f if f == f else 0.0
     except ValueError:
         return 0.0
 
@@ -353,6 +391,11 @@ class TefasFeedClient:
         self.settings = settings
         self.db = db
         self._cache: dict[str, TefasQuote] = {}
+        self._alloc_cache: dict[str, tuple[list[dict[str, Any]], str | None]] = {}
+        self._bulk_alloc_fetched_mono: float = 0.0
+        self._bulk_alloc_lock = asyncio.Lock()
+        self._bulk_alloc_bg_task: asyncio.Task[Any] | None = None
+        self._bulk_alloc_type_delay_sec: float = 1.5
         self._stop_event = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
 
@@ -365,6 +408,27 @@ class TefasFeedClient:
 
     def get_cached(self, symbol: str) -> TefasQuote | None:
         return self._cache.get(symbol.upper())
+
+    def get_cached_allocation(self, symbol: str) -> tuple[list[dict[str, Any]], str | None]:
+        sym = symbol.upper().strip()
+        entry = self._alloc_cache.get(sym)
+        if entry is None:
+            return [], None
+        return list(entry[0]), entry[1]
+
+    def set_cached_allocation(
+        self,
+        symbol: str,
+        allocation: list[dict[str, Any]],
+        allocation_date: str | None = None,
+    ) -> None:
+        sym = symbol.upper().strip()
+        if not sym:
+            return
+        if allocation:
+            self._alloc_cache[sym] = (list(allocation), allocation_date)
+        else:
+            self._alloc_cache.pop(sym, None)
 
     def _is_fresh(self, quote: TefasQuote) -> bool:
         return (time.monotonic() - quote.fetched_at_mono) < TEFAS_CACHE_TTL_SEC
@@ -433,6 +497,22 @@ class TefasFeedClient:
             for r in valid_rows[-10:]
         ]
 
+        raw_aum = (
+            latest.get("portfoyBuyukluk")
+            if latest.get("portfoyBuyukluk") is not None
+            else latest.get("PORTFOYBUYUKLUK")
+        )
+        aum_val = _parse_tefas_float(raw_aum)
+        aum_try = round(aum_val, 2) if aum_val > 0 else None
+
+        raw_inv = (
+            latest.get("kisiSayisi")
+            if latest.get("kisiSayisi") is not None
+            else latest.get("KISISAYISI")
+        )
+        inv_val = _parse_tefas_float(raw_inv)
+        investor_count = int(round(inv_val)) if inv_val > 0 else None
+
         return TefasQuote(
             symbol=sym,
             display_name=name,
@@ -443,6 +523,8 @@ class TefasFeedClient:
             is_stale=False,
             fetched_at_mono=time.monotonic(),
             fetched_at_iso=utc_now_iso(),
+            aum_try=aum_try,
+            investor_count=investor_count,
         )
 
     async def _resolve_fund_type(self, symbol: str, fund_type: str | None = None) -> str:
@@ -597,9 +679,18 @@ class TefasFeedClient:
                 allocation = parse_tefas_allocation(data, symbol=sym)
                 allocation_date = extract_tefas_allocation_date(data, symbol=sym)
                 if allocation:
+                    self.set_cached_allocation(sym, allocation, allocation_date)
                     got_any = True
         except Exception as exc:
             logger.debug("TEFAS allocation fetch failed for %s: %s", sym, exc)
+
+        if not allocation:
+            cached_alloc, cached_date = self.get_cached_allocation(sym)
+            if cached_alloc:
+                allocation = cached_alloc
+                if allocation_date is None:
+                    allocation_date = cached_date
+                got_any = True
 
         if aum_try is None or aum_try <= 0:
             info_payload: dict[str, Any] = {
@@ -752,6 +843,249 @@ class TefasFeedClient:
             return await self.fetch_fund(sym, fund_type=fund_type)
         return await self._fallback_quote(sym)
 
+    async def _persist_watchlist_allocations(self) -> None:
+        try:
+            wl_rows = await self.db.fetchall(
+                "SELECT symbol FROM watchlist_symbols WHERE data_source = 'TEFAS'"
+            )
+            target_syms = [
+                str(r["symbol"]).upper().strip()
+                for r in wl_rows
+                if str(r["symbol"]).upper().strip() in self._alloc_cache
+            ]
+            if not target_syms:
+                return
+
+            existing_map: dict[str, tuple[float | None, int | None, bool, str | None]] = {}
+            fc_rows = await self.db.fetchall(
+                """
+                SELECT symbol, return_1m_pct, return_3m_pct, return_1y_pct, allocation_json, updated_at
+                FROM fundamentals_cache
+                WHERE asset_class = 'TEFAS_FUND'
+                """
+            )
+            for r in fc_rows:
+                s = str(r["symbol"]).upper().strip()
+                ex_aum: float | None = None
+                ex_inv: int | None = None
+                raw_alloc = r.get("allocation_json")
+                if raw_alloc:
+                    try:
+                        parsed = orjson.loads(raw_alloc)
+                        if isinstance(parsed, dict):
+                            ra = parsed.get("aum_try")
+                            if isinstance(ra, (int, float)) and not isinstance(ra, bool) and float(ra) > 0:
+                                ex_aum = float(ra)
+                            ri = parsed.get("investor_count")
+                            if isinstance(ri, (int, float)) and not isinstance(ri, bool):
+                                ex_inv = int(ri)
+                    except Exception:
+                        pass
+                has_ret = any(
+                    r.get(k) is not None
+                    for k in ("return_1m_pct", "return_3m_pct", "return_1y_pct")
+                )
+                existing_map[s] = (ex_aum, ex_inv, has_ret, r.get("updated_at"))
+
+            cat_map: dict[str, dict[str, Any]] = {}
+            try:
+                cat_rows = await self.db.fetchall(
+                    """
+                    SELECT symbol, return_1m_pct, return_3m_pct, return_1y_pct, aum_try, investor_count
+                    FROM tefas_fund_catalog
+                    """
+                )
+                for r in cat_rows:
+                    cat_map[str(r["symbol"]).upper().strip()] = r
+            except Exception:
+                pass
+
+            now_iso = utc_now_iso()
+            async with self.db.transaction() as conn:
+                for sym in target_syms:
+                    alloc_items, alloc_date = self._alloc_cache[sym]
+                    ex_aum, ex_inv, ex_has_ret, ex_upd = existing_map.get(
+                        sym, (None, None, False, None)
+                    )
+                    cat = cat_map.get(sym)
+                    q = self._cache.get(sym)
+
+                    aum: float | None = None
+                    if q is not None and q.aum_try is not None and q.aum_try > 0:
+                        aum = q.aum_try
+                    elif cat and cat.get("aum_try") is not None and float(cat["aum_try"]) > 0:
+                        aum = round(float(cat["aum_try"]), 2)
+                    else:
+                        aum = ex_aum
+
+                    inv: int | None = None
+                    if q is not None and q.investor_count is not None:
+                        inv = q.investor_count
+                    elif cat and cat.get("investor_count") is not None:
+                        inv = int(cat["investor_count"])
+                    else:
+                        inv = ex_inv
+
+                    ret_1m = (
+                        float(cat["return_1m_pct"])
+                        if (cat and cat.get("return_1m_pct") is not None)
+                        else None
+                    )
+                    ret_3m = (
+                        float(cat["return_3m_pct"])
+                        if (cat and cat.get("return_3m_pct") is not None)
+                        else None
+                    )
+                    ret_1y = (
+                        float(cat["return_1y_pct"])
+                        if (cat and cat.get("return_1y_pct") is not None)
+                        else None
+                    )
+                    has_any_ret = ex_has_ret or any(
+                        v is not None for v in (ret_1m, ret_3m, ret_1y)
+                    )
+                    row_upd = now_iso if has_any_ret else ex_upd
+
+                    if alloc_date is not None or aum is not None or inv is not None:
+                        alloc_json = orjson.dumps(
+                            {
+                                "items": alloc_items,
+                                "allocation_date": alloc_date,
+                                "aum_try": aum,
+                                "investor_count": inv,
+                            }
+                        ).decode("utf-8")
+                    else:
+                        alloc_json = orjson.dumps(alloc_items).decode("utf-8")
+
+                    await conn.execute(
+                        """
+                        INSERT INTO fundamentals_cache (
+                            symbol, asset_class,
+                            return_1m_pct, return_3m_pct, return_1y_pct,
+                            allocation_json, source, updated_at
+                        ) VALUES (?, 'TEFAS_FUND', ?, ?, ?, ?, 'TEFAS', ?)
+                        ON CONFLICT(symbol) DO UPDATE SET
+                            asset_class = 'TEFAS_FUND',
+                            return_1m_pct = COALESCE(excluded.return_1m_pct, fundamentals_cache.return_1m_pct),
+                            return_3m_pct = COALESCE(excluded.return_3m_pct, fundamentals_cache.return_3m_pct),
+                            return_1y_pct = COALESCE(excluded.return_1y_pct, fundamentals_cache.return_1y_pct),
+                            allocation_json = excluded.allocation_json,
+                            source = COALESCE(fundamentals_cache.source, excluded.source),
+                            updated_at = COALESCE(excluded.updated_at, fundamentals_cache.updated_at)
+                        """,
+                        (sym, ret_1m, ret_3m, ret_1y, alloc_json, row_upd),
+                    )
+        except Exception as exc:
+            logger.debug("TEFAS bulk allocation persist skipped: %s", exc)
+
+    async def refresh_bulk_allocations_once(
+        self,
+        fund_types: tuple[str, ...] = ("YAT", "BYF"),
+        force: bool = False,
+    ) -> int:
+        async with self._bulk_alloc_lock:
+            if (
+                not force
+                and self._alloc_cache
+                and self._bulk_alloc_fetched_mono > 0.0
+                and (time.monotonic() - self._bulk_alloc_fetched_mono) < 3600.0
+            ):
+                return len(self._alloc_cache)
+
+            headers = {
+                "Origin": "https://www.tefas.gov.tr",
+                "Referer": "https://www.tefas.gov.tr/tr/fon-verileri",
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+            }
+            now_trt = datetime.now(timezone.utc) + timedelta(hours=3)
+            fetched_any = False
+
+            for idx, raw_ft in enumerate(fund_types):
+                if self._stop_event.is_set():
+                    break
+                ft = str(raw_ft).upper().strip()
+                if not ft:
+                    continue
+                if idx > 0 and self._bulk_alloc_type_delay_sec > 0:
+                    try:
+                        await asyncio.wait_for(
+                            self._stop_event.wait(),
+                            timeout=self._bulk_alloc_type_delay_sec,
+                        )
+                        break
+                    except asyncio.TimeoutError:
+                        pass
+
+                for offset in range(7):
+                    if self._stop_event.is_set():
+                        break
+                    target_dt = now_trt - timedelta(days=offset)
+                    if target_dt.weekday() >= 5:
+                        continue
+                    day_str = target_dt.strftime("%Y%m%d")
+                    payload: dict[str, Any] = {
+                        "fonTipi": ft,
+                        "fonKodu": None,
+                        "aramaMetni": None,
+                        "fonTurKod": None,
+                        "fonGrubu": None,
+                        "sfonTurKod": None,
+                        "basTarih": day_str,
+                        "bitTarih": day_str,
+                        "basSira": 1,
+                        "bitSira": 10000,
+                        "fonTurAciklama": None,
+                        "dil": "TR",
+                        "kurucuKod": None,
+                        "sFonTurKod": "",
+                        "fonKod": None,
+                        "fonGrup": "",
+                        "fonUnvanTip": "",
+                    }
+                    try:
+                        status, data = await self._http_post_json(
+                            TEFAS_ALLOCATION_URL, payload, headers
+                        )
+                        if status == 200 and isinstance(data, dict):
+                            parsed = parse_bulk_tefas_allocations(data)
+                            if parsed:
+                                self._alloc_cache.update(parsed)
+                                fetched_any = True
+                                break
+                    except Exception as exc:
+                        logger.warning(
+                            "TEFAS bulk allocation fetch failed for %s (%s): %s",
+                            ft,
+                            day_str,
+                            exc,
+                        )
+
+            if fetched_any:
+                self._bulk_alloc_fetched_mono = time.monotonic()
+                await self._persist_watchlist_allocations()
+
+            return len(self._alloc_cache)
+
+    def trigger_bulk_allocations_background(self) -> None:
+        if not self.settings.enable_live_feeds:
+            return
+        if self._bulk_alloc_bg_task is not None and not self._bulk_alloc_bg_task.done():
+            return
+
+        async def _runner() -> None:
+            try:
+                await self.refresh_bulk_allocations_once()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning("TEFAS background bulk allocation error: %s", exc)
+
+        self._bulk_alloc_bg_task = asyncio.create_task(
+            _runner(), name="tefas_bulk_alloc_bg"
+        )
+
     async def refresh_tefas_once(self) -> None:
         rows = await self.db.fetchall(
             "SELECT symbol, display_name FROM watchlist_symbols WHERE data_source = 'TEFAS' ORDER BY created_at"
@@ -774,6 +1108,12 @@ class TefasFeedClient:
     async def run_forever(self) -> None:
         while not self._stop_event.is_set():
             try:
+                await self.refresh_bulk_allocations_once()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning("TEFAS bulk allocation refresh error: %s", exc)
+            try:
                 await self.refresh_tefas_once()
             except asyncio.CancelledError:
                 raise
@@ -791,6 +1131,13 @@ class TefasFeedClient:
 
     async def stop(self) -> None:
         self._stop_event.set()
+        if self._bulk_alloc_bg_task is not None:
+            self._bulk_alloc_bg_task.cancel()
+            try:
+                await self._bulk_alloc_bg_task
+            except asyncio.CancelledError:
+                pass
+            self._bulk_alloc_bg_task = None
         if self._task is not None:
             self._task.cancel()
             try:

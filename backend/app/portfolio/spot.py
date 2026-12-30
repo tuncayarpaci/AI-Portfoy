@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
+import orjson
+
 from app.db.database import Database, utc_now_iso
 from app.errors import (
     AppError,
@@ -48,6 +50,39 @@ def _market_label_for_asset(asset_type: str) -> str:
     return mapping.get(asset_type, "US")
 
 
+def _parse_cached_tefas_allocation_json(
+    raw_alloc: Any,
+) -> tuple[list[dict[str, Any]], str | None, float | None, int | None]:
+    if not raw_alloc:
+        return [], None, None, None
+    try:
+        parsed = orjson.loads(raw_alloc)
+    except Exception:
+        return [], None, None, None
+    if isinstance(parsed, list):
+        items = [x for x in parsed if isinstance(x, dict)]
+        return items, None, None, None
+    if isinstance(parsed, dict):
+        raw_items = parsed.get("items")
+        items = [x for x in raw_items if isinstance(x, dict)] if isinstance(raw_items, list) else []
+        raw_date = parsed.get("allocation_date")
+        alloc_date = raw_date if (isinstance(raw_date, str) and raw_date) else None
+        raw_aum = parsed.get("aum_try")
+        aum_try = (
+            float(raw_aum)
+            if (isinstance(raw_aum, (int, float)) and not isinstance(raw_aum, bool) and float(raw_aum) > 0)
+            else None
+        )
+        raw_inv = parsed.get("investor_count")
+        inv_count = (
+            int(raw_inv)
+            if (isinstance(raw_inv, (int, float)) and not isinstance(raw_inv, bool))
+            else None
+        )
+        return items, alloc_date, aum_try, inv_count
+    return [], None, None, None
+
+
 class SpotService:
     """Gold, Crypto Spot, US/BIST/World stocks, Commodities & TEFAS funds spot trading service."""
 
@@ -71,6 +106,28 @@ class SpotService:
         fx = self.store.usd_try_rate
         gold = self.store.gold_quotes()
         rows = await self.db.fetchall("SELECT * FROM watchlist_symbols ORDER BY is_default DESC, symbol ASC")
+
+        tefas_fc_map: dict[
+            str, tuple[list[dict[str, Any]], str | None, float | None, int | None]
+        ] = {}
+        try:
+            fc_rows = await self.db.fetchall(
+                """
+                SELECT symbol, allocation_json
+                FROM fundamentals_cache
+                WHERE asset_class = 'TEFAS_FUND' AND allocation_json IS NOT NULL
+                """
+            )
+            for fc_row in fc_rows:
+                fc_sym = str(fc_row["symbol"]).upper().strip()
+                if fc_sym:
+                    tefas_fc_map[fc_sym] = _parse_cached_tefas_allocation_json(
+                        fc_row.get("allocation_json")
+                    )
+        except Exception:
+            tefas_fc_map = {}
+
+        missing_tefas_alloc = False
 
         stocks: list[dict[str, Any]] = []
         crypto: list[dict[str, Any]] = []
@@ -111,6 +168,42 @@ class SpotService:
                     if cat_entry is not None
                     else is_participation_fund(row["display_name"], None)
                 )
+
+                sym_upper = sym.upper().strip()
+                alloc, alloc_date = (
+                    self.tefas.get_cached_allocation(sym_upper)
+                    if self.tefas is not None
+                    else ([], None)
+                )
+                fc_alloc, fc_date, fc_aum, fc_inv = tefas_fc_map.get(
+                    sym_upper, ([], None, None, None)
+                )
+                if not alloc and fc_alloc:
+                    alloc = fc_alloc
+                    alloc_date = fc_date
+                elif alloc and alloc_date is None and fc_date is not None:
+                    alloc_date = fc_date
+
+                if not alloc:
+                    missing_tefas_alloc = True
+
+                if tquote is not None and tquote.aum_try is not None and tquote.aum_try > 0:
+                    aum_try: float | None = tquote.aum_try
+                elif cat_entry is not None and cat_entry.aum_try is not None and cat_entry.aum_try > 0:
+                    aum_try = cat_entry.aum_try
+                else:
+                    aum_try = fc_aum
+
+                if tquote is not None and tquote.investor_count is not None:
+                    investor_count: int | None = tquote.investor_count
+                elif cat_entry is not None and cat_entry.investor_count is not None:
+                    investor_count = cat_entry.investor_count
+                else:
+                    investor_count = fc_inv
+
+                risk_level = cat_entry.risk_level if cat_entry is not None else None
+                category = cat_entry.category if cat_entry is not None else None
+
                 item = {
                     "symbol": sym,
                     "asset_type": "TEFAS_FUND",
@@ -131,6 +224,12 @@ class SpotService:
                     "is_default": bool(row["is_default"]),
                     "is_participation": tefas_is_part,
                     "participation_indices": [],
+                    "allocation": alloc,
+                    "allocation_date": alloc_date,
+                    "aum_try": aum_try,
+                    "investor_count": investor_count,
+                    "risk_level": risk_level,
+                    "category": category,
                 }
                 funds.append(item)
                 assets.append(item)
@@ -246,6 +345,13 @@ class SpotService:
             }
             stocks.append(item)
             assets.append(item)
+
+        if (
+            missing_tefas_alloc
+            and self.tefas is not None
+            and self.tefas.settings.enable_live_feeds
+        ):
+            self.tefas.trigger_bulk_allocations_background()
 
         return {
             "usd_try_rate": round(fx, 4),

@@ -381,10 +381,8 @@ export const App: React.FC = () => {
             refreshKey={arenaRefreshKey}
             onRetry={refreshAll}
             positions={userOpenPositions}
-            usdTryRate={usdTryRate}
             onTrade={handleOpenQuickTrade}
             onSelectTab={setActiveTab}
-            onInspectPosition={handleInspectPosition}
           />
         )}
 
