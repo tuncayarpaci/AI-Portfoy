@@ -336,25 +336,7 @@ body {
   background: rgba(239, 68, 68, 0.24);
 }
 
-/* KPI GRID */
-.kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.kpi-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 6px;
-}
-
+/* KPI METRICS */
 .kpi-head {
   display: flex;
   align-items: center;
@@ -1963,7 +1945,6 @@ th.num, td.num {
 }
 
 @media (max-width: 680px) {
-  .kpi-grid { grid-template-columns: 1fr; }
   .quant-grid { grid-template-columns: 1fr; }
   .spot-top-grid { grid-template-columns: 1fr; }
   .bt-controls, .bt-kpis { grid-template-columns: 1fr; }
@@ -2401,7 +2382,6 @@ th.num, td.num {
   }
 
   /* Tek sütun kartlar & dokunmatik hedefler */
-  .kpi-grid,
   .quant-grid,
   .spot-top-grid,
   .vault-grid,
@@ -2417,7 +2397,6 @@ th.num, td.num {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .kpi-grid > *,
   .quant-grid > *,
   .spot-top-grid > *,
   .vault-grid > *,

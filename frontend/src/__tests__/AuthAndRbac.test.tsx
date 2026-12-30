@@ -323,6 +323,11 @@ describe('AuthGateScreen, RBAC ve Yönetici Onay Paneli', () => {
     expect(screen.queryByRole('group', { name: 'YZ Otomatik Tur Periyodu' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Otomatik YZ:/i)).not.toBeInTheDocument();
 
+    // Üst 3'lü özet KPI şeridi (KpiStrip) kaldırılmış olmalı
+    expect(screen.queryByText(/Toplam Portföy \(Equity\)/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Net Realize Kâr \/ Zarar/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Kazanma Oranı \(Win Rate\)/i)).not.toBeInTheDocument();
+
     // Normal kullanıcı kendi YZ turunu çalıştırabilir
     expect(screen.getByRole('button', { name: 'YZ Karar Turu Çalıştır' })).toBeInTheDocument();
   });
