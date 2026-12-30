@@ -54,10 +54,9 @@ export function PortfolioHome({
       <section className="home-panel home-overview" aria-label="Portföyüm">
         <div className="home-balance">
           <div>
-            <h2>Toplam varlığım</h2>
+            <h2>Toplam varlığım · USD</h2>
             <strong>{formatUsd(summary.equity_usd)}</strong>
           </div>
-          <span>Sanal portföy · USD</span>
         </div>
 
         <dl className="home-metrics">

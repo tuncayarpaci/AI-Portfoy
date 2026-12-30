@@ -4,7 +4,6 @@ import {
   formatBps,
   formatCompactUsd,
   formatCryptoPrice,
-  formatDurationSec,
   formatPct,
   formatUsd,
 } from '../utils/format';
@@ -13,7 +12,6 @@ import { SvgSparkline } from './SvgSparkline';
 interface CoinOptionCardProps {
   symbol: string;
   data: OptionCoinSnapshot | undefined;
-  tauSec: number;
   stakeUsd: number;
   useKelly: boolean;
   cashUsd: number;
@@ -24,7 +22,6 @@ interface CoinOptionCardProps {
 export const CoinOptionCard: React.FC<CoinOptionCardProps> = ({
   symbol,
   data,
-  tauSec,
   stakeUsd,
   useKelly,
   cashUsd,
@@ -62,7 +59,8 @@ export const CoinOptionCard: React.FC<CoinOptionCardProps> = ({
   const bsPct = Math.min(100, Math.max(0, data.bs_p_up * 100));
 
   const effectiveStake = useKelly ? Math.max(data.signal.kelly_stake_usd, 0) : stakeUsd;
-  const insufficientFunds = !useKelly && cashUsd < stakeUsd;
+  const insufficientFunds = cashUsd < effectiveStake;
+  const validStake = effectiveStake > 0 && (useKelly || stakeUsd >= 1);
 
   const badgeStyle =
     signalDir === 'UP'
@@ -86,10 +84,57 @@ export const CoinOptionCard: React.FC<CoinOptionCardProps> = ({
               </span>
             </div>
             <div className="q-strike mono">
-              15m Strike (K): {formatCryptoPrice(data.strike)} • τ: {formatDurationSec(tauSec)}
+              Başlangıç {formatCryptoPrice(data.strike)}
             </div>
           </div>
         </div>
+      </div>
+      <div className="spark-wrap">
+        <SvgSparkline
+          points={data.sparkline}
+          strike={data.strike}
+          positive={data.price >= data.strike}
+        />
+      </div>
+
+      <div className="option-summary">
+        <span>Model tahmini · Yükseliş %{upPct.toFixed(1)}</span>
+        <strong>{formatUsd(effectiveStake)}</strong>
+      </div>
+      {insufficientFunds && <p className="neg">Nakit yetersiz.</p>}
+      {!validStake && <p className="neg">{useKelly ? 'Otomatik tutar hesaplanamadı.' : 'En az 1 USD gir.'}</p>}
+      <div className="trade-actions">
+        <button
+          type="button"
+          className="btn-up"
+          disabled={orderingSide !== null || insufficientFunds || !validStake}
+          title={
+            insufficientFunds
+              ? `Yetersiz nakit (${formatUsd(cashUsd)} < ${formatUsd(effectiveStake)})`
+              : `Tutar: ${useKelly ? `Kelly (${formatUsd(effectiveStake)})` : formatUsd(stakeUsd)}`
+          }
+          onClick={() => onOrder(symbol, 'UP')}
+        >
+          <span>{orderingSide === 'UP' ? 'İletiliyor…' : 'Yükselir'}</span>
+          <span>({data.clob.up_ask.toFixed(3)})</span>
+        </button>
+        <button
+          type="button"
+          className="btn-dn"
+          disabled={orderingSide !== null || insufficientFunds || !validStake}
+          title={
+            insufficientFunds
+              ? `Yetersiz nakit (${formatUsd(cashUsd)} < ${formatUsd(effectiveStake)})`
+              : `Tutar: ${useKelly ? `Kelly (${formatUsd(effectiveStake)})` : formatUsd(stakeUsd)}`
+          }
+          onClick={() => onOrder(symbol, 'DOWN')}
+        >
+          <span>{orderingSide === 'DOWN' ? 'İletiliyor…' : 'Düşer'}</span>
+          <span>({data.clob.dn_ask.toFixed(3)})</span>
+        </button>
+      </div>
+      <details className="tool-fold">
+        <summary>Teknik veriler</summary>
         <div className="q-badges">
           {signalDir === 'UP' ? (
             <span className="pill pill-live mono">
@@ -102,99 +147,57 @@ export const CoinOptionCard: React.FC<CoinOptionCardProps> = ({
           ) : (
             <span className="pill pill-neutral">SİNYAL YOK</span>
           )}
-          <span className="source-tag">CANLI BİNANCE + CLOB</span>
+          <span className="source-tag">Binance + CLOB</span>
         </div>
-      </div>
-
-      <div className="fv-box">
-        <div className="fv-row">
-          <span>
-            Model Adil Değer:{' '}
-            <strong className="pos mono">UP {upPct.toFixed(1)}%</strong> /{' '}
-            <strong className="neg mono">DN {dnPct.toFixed(1)}%</strong>
-          </span>
-          <span className="mono" style={{ color: 'var(--text-secondary)' }}>
-            BS Dijital: {bsPct.toFixed(1)}%
-          </span>
-        </div>
-        <div className="fv-bar" aria-hidden="true">
-          <div className="fv-bar-fill" style={{ width: `${upPct.toFixed(1)}%` }} />
-        </div>
-        <div className="clob-row mono">
-          <span>
-            UP Ask: <strong>{data.clob.up_ask.toFixed(3)}</strong> (Bid: {data.clob.up_bid.toFixed(3)})
-          </span>
-          <span>
-            DN Ask: <strong>{data.clob.dn_ask.toFixed(3)}</strong> (Bid: {data.clob.dn_bid.toFixed(3)})
-          </span>
-        </div>
-      </div>
-
-      <div className="micro-grid">
-        <div className="micro-cell">
-          <div className="micro-lbl">1DK CVD ($)</div>
-          <div className={`micro-val ${data.micro.cvd_1m_usd >= 0 ? 'pos' : 'neg'}`}>
-            {formatCompactUsd(data.micro.cvd_1m_usd)}
+        <div className="fv-box">
+          <div className="fv-row">
+            <span>
+              Model Adil Değer:{' '}
+              <strong className="pos mono">UP {upPct.toFixed(1)}%</strong> /{' '}
+              <strong className="neg mono">DN {dnPct.toFixed(1)}%</strong>
+            </span>
+            <span className="mono" style={{ color: 'var(--text-secondary)' }}>
+              BS Dijital: {bsPct.toFixed(1)}%
+            </span>
+          </div>
+          <div className="fv-bar" aria-hidden="true">
+            <div className="fv-bar-fill" style={{ width: `${upPct.toFixed(1)}%` }} />
+          </div>
+          <div className="clob-row mono">
+            <span>
+              UP Ask: <strong>{data.clob.up_ask.toFixed(3)}</strong> (Bid: {data.clob.up_bid.toFixed(3)})
+            </span>
+            <span>
+              DN Ask: <strong>{data.clob.dn_ask.toFixed(3)}</strong> (Bid: {data.clob.dn_bid.toFixed(3)})
+            </span>
           </div>
         </div>
-        <div className="micro-cell">
-          <div className="micro-lbl">Emir Dengesi</div>
-          <div className={`micro-val ${data.micro.obi >= 0 ? 'pos' : 'neg'}`}>
-            {formatPct(data.micro.obi * 100, { signed: true, decimals: 0 })}
+
+        <div className="micro-grid">
+          <div className="micro-cell">
+            <div className="micro-lbl">1DK CVD ($)</div>
+            <div className={`micro-val ${data.micro.cvd_1m_usd >= 0 ? 'pos' : 'neg'}`}>
+              {formatCompactUsd(data.micro.cvd_1m_usd)}
+            </div>
+          </div>
+          <div className="micro-cell">
+            <div className="micro-lbl">Emir Dengesi</div>
+            <div className={`micro-val ${data.micro.obi >= 0 ? 'pos' : 'neg'}`}>
+              {formatPct(data.micro.obi * 100, { signed: true, decimals: 0 })}
+            </div>
+          </div>
+          <div className="micro-cell">
+            <div className="micro-lbl">15SN Mom.</div>
+            <div className={`micro-val ${data.micro.mom_15s_bps >= 0 ? 'pos' : 'neg'}`}>
+              {formatBps(data.micro.mom_15s_bps, { signed: true, decimals: 1, suffix: 'bp' })}
+            </div>
+          </div>
+          <div className="micro-cell">
+            <div className="micro-lbl">Volatilite</div>
+            <div className="micro-val">{data.micro.vol_1s_bps.toFixed(2)}bp</div>
           </div>
         </div>
-        <div className="micro-cell">
-          <div className="micro-lbl">15SN Mom.</div>
-          <div className={`micro-val ${data.micro.mom_15s_bps >= 0 ? 'pos' : 'neg'}`}>
-            {formatBps(data.micro.mom_15s_bps, { signed: true, decimals: 1, suffix: 'bp' })}
-          </div>
-        </div>
-        <div className="micro-cell">
-          <div className="micro-lbl">Volatilite</div>
-          <div className="micro-val">{data.micro.vol_1s_bps.toFixed(2)}bp</div>
-        </div>
-      </div>
-
-      <div className="spark-wrap">
-        <SvgSparkline
-          points={data.sparkline}
-          strike={data.strike}
-          positive={data.price >= data.strike}
-        />
-      </div>
-
-      <div className="trade-actions">
-        <button
-          type="button"
-          className="btn-up"
-          disabled={orderingSide !== null || insufficientFunds}
-          aria-disabled={insufficientFunds}
-          title={
-            insufficientFunds
-              ? `Yetersiz nakit (${formatUsd(cashUsd)} < ${formatUsd(stakeUsd)})`
-              : `Tutar: ${useKelly ? `Kelly (${formatUsd(effectiveStake)})` : formatUsd(stakeUsd)}`
-          }
-          onClick={() => onOrder(symbol, 'UP')}
-        >
-          <span>{orderingSide === 'UP' ? 'İLETİLİYOR...' : '▲ PAPER AL: UP'}</span>
-          <span>(@{data.clob.up_ask.toFixed(3)})</span>
-        </button>
-        <button
-          type="button"
-          className="btn-dn"
-          disabled={orderingSide !== null || insufficientFunds}
-          aria-disabled={insufficientFunds}
-          title={
-            insufficientFunds
-              ? `Yetersiz nakit (${formatUsd(cashUsd)} < ${formatUsd(stakeUsd)})`
-              : `Tutar: ${useKelly ? `Kelly (${formatUsd(effectiveStake)})` : formatUsd(stakeUsd)}`
-          }
-          onClick={() => onOrder(symbol, 'DOWN')}
-        >
-          <span>{orderingSide === 'DOWN' ? 'İLETİLİYOR...' : '▼ PAPER AL: DOWN'}</span>
-          <span>(@{data.clob.dn_ask.toFixed(3)})</span>
-        </button>
-      </div>
+      </details>
     </article>
   );
 };

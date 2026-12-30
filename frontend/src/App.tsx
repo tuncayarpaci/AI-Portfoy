@@ -306,7 +306,6 @@ export const App: React.FC = () => {
   return (
     <div className="terminal-container" data-active-tab={activeTab}>
       <TopBar
-        compact={activeTab === 'portfolio'}
         streamStatus={streamStatus}
         usdTryRate={usdTryRate}
         autoTradeEnabled={autoTradeEnabled}
@@ -324,9 +323,9 @@ export const App: React.FC = () => {
         onLogout={() => void handleLogout()}
         onOpenAssistant={() => setAssistantOpen(true)}
         onOpenAlerts={() => handleOpenAlerts('')}
-      />
-
-      <MainNav activeTab={activeTab} onSelectTab={setActiveTab} />
+      >
+        <MainNav activeTab={activeTab} onSelectTab={setActiveTab} />
+      </TopBar>
 
       <main>
         {activeTab === 'portfolio' && (
@@ -338,14 +337,6 @@ export const App: React.FC = () => {
             positions={userOpenPositions}
             onTrade={handleOpenQuickTrade}
             onSelectTab={setActiveTab}
-          />
-        )}
-
-        {activeTab === 'arena' && (
-          <AllocationBar
-            allocation={liveSummary?.allocation ?? []}
-            aiAllocation={liveAiSummary?.allocation ?? []}
-            onJumpTab={setActiveTab}
           />
         )}
 
@@ -362,6 +353,17 @@ export const App: React.FC = () => {
             onActionSuccess={handleSuccess}
             onActionError={handleError}
           />
+        )}
+
+        {activeTab === 'arena' && (
+          <details className="tool-fold">
+            <summary>Dağılımları karşılaştır</summary>
+            <AllocationBar
+              allocation={liveSummary?.allocation ?? []}
+              aiAllocation={liveAiSummary?.allocation ?? []}
+              onJumpTab={setActiveTab}
+            />
+          </details>
         )}
 
         {activeTab === 'spot' && (
@@ -416,7 +418,7 @@ export const App: React.FC = () => {
       </main>
 
       <footer className="terminal-footer">
-        Yalnızca sanal portföy simülasyonudur; gerçek para kullanılmaz, yatırım tavsiyesi değildir.
+        İşlemler sanaldır. Gerçek para kullanılmaz. Yatırım tavsiyesi değildir.
       </footer>
 
       <MobileQuickTradeSheet

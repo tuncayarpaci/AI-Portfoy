@@ -61,9 +61,6 @@ html, body {
 }
 
 body {
-  background-image:
-    radial-gradient(ellipse 80% 45% at 20% 0%, rgba(16, 185, 129, 0.08), transparent 60%),
-    radial-gradient(ellipse 60% 40% at 85% 0%, rgba(99, 102, 241, 0.08), transparent 60%);
   min-height: 100vh;
 }
 
@@ -90,66 +87,129 @@ body {
 }
 
 .terminal-container {
-  max-width: 1480px;
+  max-width: 1320px;
   margin: 0 auto;
-  padding: 16px 20px 36px;
+  padding: 0 24px 36px;
 }
 
-/* TOP HEADER */
-.topbar {
+/* Ortak uygulama başlığı */
+.app-head, .app-brand, .app-actions, .app-actions button, .app-status, .account-info {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 16px;
-  background: rgba(15, 22, 34, 0.92);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  margin-bottom: 14px;
-  flex-wrap: wrap;
 }
 
-.brand-group {
+.app-head {
+  min-height: 74px;
+  margin-bottom: clamp(16px, 2vw, 28px);
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.app-brand {
+  gap: 10px;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -.04em;
+  white-space: nowrap;
+}
+
+.app-brand svg {
+  width: 36px;
+  height: 36px;
+  padding: 6px;
+  background: var(--emerald-bright);
+  color: #062a22;
+  border-radius: 11px;
+}
+
+.app-brand small {
+  display: block;
+  color: var(--text-secondary);
+  font-weight: 400;
+  letter-spacing: .015em;
+  font-size: 12px;
+}
+
+.app-actions { gap: 6px; }
+.app-actions button {
+  position: relative;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  gap: 7px;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.app-actions button:disabled, .app-status button:disabled { opacity: .65; cursor: wait; }
+.app-actions button:hover, .app-actions [aria-expanded="true"] { background: var(--bg-elevated); }
+.app-assistant { color: var(--emerald-bright); font-weight: 600; padding-inline: 12px; }
+.app-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  background: var(--emerald-bright);
+  color: #062a22;
+  border-radius: 1em;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  min-width: 18px;
+}
+
+.account { position: relative; }
+.account-initials, .account img {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #223047;
+  font-weight: 600;
+}
+.account-options {
+  position: absolute;
+  z-index: 930;
+  right: 0;
+  top: calc(100% + 6px);
+  width: min(296px, 92vw);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  padding: 8px;
+  max-height: calc(100dvh - 100px - env(safe-area-inset-top));
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 12px 32px #0006;
+}
+.account-options button { justify-content: flex-start; width: 100%; padding-inline: 12px; }
+.account-options strong { display: block; padding: 12px; overflow-wrap: anywhere; }
+.account-info {
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+  padding: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.app-status {
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: -8px 0 16px;
+  color: var(--amber-bright);
+  font-size: 13px;
+}
+.app-status button {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-width: 0;
-}
-
-.brand-logo {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #10b981, #8b5cf6);
-  display: grid;
-  place-items: center;
-  font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: 16px;
-  color: #fff;
-  flex-shrink: 0;
-}
-
-.brand-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.brand-title {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
-}
-
-.brand-sub {
-  margin: 2px 0 0;
-  font-size: 12px;
   color: var(--text-secondary);
+  min-height: 44px;
+  cursor: pointer;
 }
+.app-status strong { text-decoration: underline; text-underline-offset: 4px; color: var(--text-primary); }
 
 .pill {
   display: inline-flex;
@@ -252,24 +312,6 @@ body {
   background: rgba(16, 185, 129, 0.16);
   color: #34d399;
   border-color: rgba(16, 185, 129, 0.48);
-}
-
-.topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.clock-chip {
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-surface-2);
-  border: 1px solid var(--border);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  color: #cbd5e1;
 }
 
 .btn {
@@ -486,9 +528,17 @@ body {
 /* MAIN NAVIGATION */
 .main-nav {
   display: flex;
-  gap: 8px;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 20px;
+  gap: 4px;
+}
+
+@media (min-width: 768px) {
+  .app-head .main-nav button { min-height: 74px; padding-inline: clamp(8px, 1.4vw, 20px); }
+}
+@media (min-width: 768px) and (max-width: 980px) {
+  .app-head .main-nav button { gap: 5px; font-size: 13px; }
+  .app-assistant span { display: none; }
+  .app-assistant { padding-inline: 0; }
+  .terminal-container { padding-inline: 16px; }
 }
 
 .main-nav button {
@@ -1066,7 +1116,23 @@ th.num, td.num {
 
 .modal-card-wide {
   max-width: 700px;
+  overflow-wrap: anywhere;
+  --ai-purple: var(--emerald);
+  --ai-purple-bright: var(--emerald-bright);
+  --ai-purple-border: var(--emerald-border);
+  --ai-purple-bg: var(--emerald-bg);
 }
+.modal-card-wide .pill { white-space: normal; }
+.modal-card-wide button, .asset-detail-close { min-height: 44px; min-width: 44px; }
+.modal-card-wide .modal-header {
+  position: sticky;
+  top: -20px;
+  z-index: 1;
+  background: var(--bg-elevated);
+  padding-block: 8px;
+  margin-top: -8px;
+}
+
 
 .modal-header {
   display: flex;
@@ -1128,7 +1194,7 @@ th.num, td.num {
 
 .llm-status-banner.active {
   border-color: var(--ai-purple-border);
-  background: linear-gradient(135deg, rgba(139, 92, 246, 0.12), rgba(15, 22, 34, 0.95));
+  background: var(--bg-surface);
 }
 
 .llm-status-meta {
@@ -1163,14 +1229,13 @@ th.num, td.num {
 }
 
 .llm-provider-card:hover {
-  border-color: rgba(139, 92, 246, 0.55);
+  border-color: var(--emerald-border);
   background: var(--bg-surface-2);
 }
 
 .llm-provider-card.selected {
   border-color: var(--ai-purple);
-  background: rgba(139, 92, 246, 0.14);
-  box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.35);
+  background: var(--emerald-bg);
 }
 
 .llm-provider-head {
@@ -2266,47 +2331,13 @@ th.num, td.num {
     border-width: 2px 0 0;
   }
 
-  /* Kompakt 2 satırlı mobil TopBar */
-  .topbar {
-    padding: 8px 10px;
-    gap: 6px;
-    margin-bottom: 10px;
-  }
-
-  .brand-logo {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    background: #047857;
-    font-size: 12px;
-  }
-
-  .brand-title {
-    font-size: 15px;
-  }
-
-  .brand-sub,
-  .brand-title-row .pill-neutral,
-  .clock-chip {
-    display: none;
-  }
-
-  .topbar-actions {
-    width: 100%;
-    gap: 6px;
-  }
-
-  .topbar-actions .pill {
-    font-size: 11px;
-    padding: 2px 7px;
-  }
-
-  .topbar-actions .btn {
-    flex: 1 1 auto;
-    min-height: 38px;
-    padding: 0 8px;
-    font-size: 12px;
-  }
+  .app-head { min-height: 60px; padding-bottom: 8px; }
+  .app-brand { font-size: 16px; gap: 7px; }
+  .app-brand svg { width: 32px; height: 32px; }
+  .app-actions { gap: 0; }
+  .app-assistant { padding-inline: 0; }
+  .app-assistant span { display: none; }
+  html { scroll-padding-bottom: calc(74px + env(safe-area-inset-bottom)); }
 
   /* iOS Safari input odaklanma otomatik zoom engeli */
   input,
@@ -2500,7 +2531,7 @@ th.num, td.num {
 .asset-detail-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 120;
+  z-index: 940;
   background: rgba(4, 8, 15, 0.76);
   backdrop-filter: blur(4px);
   display: flex;
@@ -2962,17 +2993,6 @@ th.num, td.num {
    KEŞFET PANELİ (TEFAS & BIST) — Koyu Terminal Pro
    ========================================================= */
 
-.btn-assistant {
-  background: rgba(56, 189, 248, 0.12);
-  border-color: rgba(56, 189, 248, 0.38);
-  color: var(--sky);
-}
-
-.btn-assistant:hover {
-  background: rgba(56, 189, 248, 0.2);
-  border-color: var(--sky);
-}
-
 .discover-panel {
   margin-bottom: 14px;
   border-radius: 10px;
@@ -3227,7 +3247,7 @@ th.num, td.num {
 }
 
 .assistant-quick-chips {
-  padding: 10px 16px;
+  padding-bottom: 16px;
   border-bottom: 1px solid #223047;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3237,6 +3257,7 @@ th.num, td.num {
 }
 
 .assistant-chip {
+  min-height: 44px;
   text-align: left;
   padding: 8px 10px;
   border-radius: 8px;
@@ -3244,7 +3265,7 @@ th.num, td.num {
   background: #141e2e;
   color: var(--text-secondary);
   font-family: var(--font-sans);
-  font-size: 11.5px;
+  font-size: 13px;
   line-height: 1.35;
   cursor: pointer;
   transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
@@ -3270,15 +3291,14 @@ th.num, td.num {
   gap: 12px;
 }
 
-.assistant-empty {
-  padding: 14px;
-  border-radius: 8px;
-  border: 1px dashed #223047;
-  background: #141e2e;
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.5;
+.answer-details summary, .new-alert summary {
+  cursor: pointer;
+  color: var(--emerald-bright);
+  padding-block: 12px;
+  min-height: 44px;
 }
+.answer-details summary { font-size: 13px; }
+.new-alert summary { font-weight: 600; }
 
 .assistant-turn {
   display: flex;
@@ -4033,41 +4053,6 @@ th.num, td.num {
   background: rgba(245, 158, 11, 0.22);
 }
 
-/* TopBar Alarm Butonu & Rozeti */
-.btn-alerts {
-  position: relative;
-  min-width: 38px;
-  padding-left: 10px;
-  padding-right: 10px;
-  justify-content: center;
-  border-color: rgba(245, 158, 11, 0.38);
-  background: rgba(245, 158, 11, 0.08);
-}
-
-.btn-alerts:hover {
-  border-color: #f59e0b;
-  background: rgba(245, 158, 11, 0.16);
-}
-
-.alert-badge-dot {
-  position: absolute;
-  top: -5px;
-  right: -5px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: #ef4444;
-  color: #ffffff;
-  border: 2px solid #0a1019;
-  font-size: 10px;
-  font-weight: 800;
-  line-height: 14px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
 /* Hazır Strateji Kartları (DiscoverPanel) */
 .strategy-cards-grid {
   display: grid;
@@ -4552,12 +4537,12 @@ th.num, td.num {
 }
 
 /* =========================================================
-   OTURUM KAPISI (AUTH GATE) — AppCook Giriş Kiti v2.5 Bento
+   OTURUM KAPISI
    ========================================================= */
 
 .ac-auth-root {
-  --ac-zemin: #0b0c12;
-  --ac-kutu: #12131b;
+  --ac-zemin: var(--bg-canvas);
+  --ac-kutu: var(--bg-surface);
   --ac-kutu-2: #191b25;
   --ac-cizgi: rgba(255, 255, 255, 0.08);
   --ac-cizgi-guclu: rgba(255, 255, 255, 0.16);
@@ -4611,39 +4596,22 @@ th.num, td.num {
   outline-offset: 2px;
 }
 
-/* Sahne: 2 sütunlu Bento (sol tanıtım, sağ giriş kartı) */
-.ac-auth-root .ac-sahne {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  min-height: 100dvh;
-  width: 100%;
-}
-
-.ac-auth-root .ac-sol {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  padding: 28px clamp(20px, 3vw, 44px);
-  min-width: 0;
-}
-
 .ac-auth-root .ac-sag {
+  min-height: 100dvh;
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 16px;
-  padding: 40px clamp(16px, 4vw, 56px);
+  padding: calc(78px + var(--ac-guvenli-ust)) 16px calc(36px + var(--ac-guvenli-alt));
   min-width: 0;
 }
 
-/* Üst sol marka + mobil marka */
 .ac-auth-root .ac-marka {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  align-self: flex-start;
   color: var(--ac-metin);
   font-size: 18px;
   font-weight: 700;
@@ -4673,11 +4641,6 @@ th.num, td.num {
   color: var(--r);
 }
 
-.ac-auth-root .ac-mobil-marka {
-  display: none;
-}
-
-/* Tema geçiş düğmesi (üst sağ) */
 .ac-auth-root .ac-ust-sag {
   position: absolute;
   top: 18px;
@@ -4689,8 +4652,8 @@ th.num, td.num {
 .ac-auth-root .ac-tema-btn {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 12px;
   border: 1px solid var(--ac-cizgi-guclu);
   background: var(--ac-kutu);
@@ -4706,16 +4669,6 @@ th.num, td.num {
   background: var(--ac-kutu-2);
 }
 
-/* Bento ızgarası: üstte büyük ana kart, altta 2 eşit özellik kartı */
-.ac-auth-root .ac-bento {
-  flex: 1;
-  display: grid;
-  gap: 14px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: 1fr auto;
-  min-height: 0;
-}
-
 .ac-auth-root .ac-kutu {
   position: relative;
   border-radius: 24px;
@@ -4727,244 +4680,6 @@ th.num, td.num {
   animation: ac-belir 0.55s var(--ac-egri) both;
 }
 
-.ac-auth-root .ac-kutu::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  opacity: 0;
-  transition: opacity 0.35s ease;
-  pointer-events: none;
-  background: radial-gradient(
-    440px circle at var(--mx, 50%) var(--my, 0%),
-    color-mix(in srgb, var(--r) 14%, transparent),
-    transparent 65%
-  );
-}
-
-.ac-auth-root .ac-kutu::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  pointer-events: none;
-  opacity: 0;
-  background: radial-gradient(
-    320px circle at var(--mx, 50%) var(--my, 0%),
-    color-mix(in srgb, var(--r) 70%, transparent),
-    transparent 70%
-  );
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  transition: opacity 0.35s ease;
-}
-
-.ac-auth-root .ac-kutu:hover::before,
-.ac-auth-root .ac-kutu:hover::after,
-.ac-auth-root .ac-kutu:focus-within::before,
-.ac-auth-root .ac-kutu:focus-within::after {
-  opacity: 1;
-}
-
-.ac-auth-root .ac-ana {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr);
-  align-items: center;
-  gap: 24px;
-  padding: clamp(24px, 3vw, 40px);
-  min-height: 360px;
-}
-
-.ac-auth-root .ac-ikon {
-  width: 44px;
-  height: 44px;
-  display: grid;
-  place-items: center;
-  border-radius: 13px;
-  color: var(--r);
-  background: color-mix(in srgb, var(--r) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--r) 28%, transparent);
-}
-
-.ac-auth-root .ac-ikon svg {
-  width: 21px;
-  height: 21px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.ac-auth-root .ac-slogan {
-  margin: 18px 0 12px;
-  color: var(--ac-metin);
-  font-size: clamp(26px, 2.6vw, 38px);
-  font-weight: 700;
-  line-height: 1.12;
-  letter-spacing: -0.035em;
-}
-
-.ac-auth-root .ac-slogan span {
-  color: var(--r);
-}
-
-.ac-auth-root .ac-on {
-  margin: 0;
-  color: var(--ac-soluk);
-  font-size: 15px;
-  line-height: 1.55;
-  max-width: 44ch;
-}
-
-/* Mini portföy / düello vitrin kartı (AI-Credits kasa-vitrin yapısı) */
-.ac-auth-root .ac-vitrin {
-  position: relative;
-  display: grid;
-  place-items: center;
-  min-height: 200px;
-  color: var(--r);
-}
-
-.ac-auth-root .kasa-vitrin {
-  width: min(100%, 310px);
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  overflow: hidden;
-}
-
-.ac-auth-root .ks-ust {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: 11px;
-  background: var(--ac-kutu-2);
-  border: 1px solid var(--ac-cizgi);
-}
-
-.ac-auth-root .ks-tutar {
-  font-size: 17px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--ac-metin);
-  font-variant-numeric: tabular-nums;
-}
-
-.ac-auth-root .ks-kilit {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--r);
-  background: color-mix(in srgb, var(--r) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--r) 32%, transparent);
-  white-space: nowrap;
-}
-
-.ac-auth-root .ks-kilit svg {
-  width: 11px;
-  height: 11px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.ac-auth-root .ks-grafik {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 6px;
-  align-items: end;
-  padding: 10px 12px 8px;
-  border-radius: 11px;
-  background: var(--ac-kutu-2);
-  border: 1px solid var(--ac-cizgi);
-}
-
-.ac-auth-root .ks-sutun {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-}
-
-.ac-auth-root .ks-bar {
-  width: 100%;
-  height: 52px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-
-.ac-auth-root .ks-bar i {
-  display: block;
-  width: 100%;
-  max-width: 20px;
-  border-radius: 4px 4px 2px 2px;
-  background: color-mix(in srgb, var(--r) 52%, var(--ac-cizgi-guclu));
-  transform-origin: bottom;
-  animation: ac-ks-yuksel 1.1s var(--ac-egri) both;
-}
-
-.ac-auth-root .ks-bar i.ks-bar-vurgu {
-  background: var(--r);
-}
-
-.ac-auth-root .ks-sutun span {
-  font-size: 9.5px;
-  font-weight: 700;
-  color: var(--ac-soluk);
-  letter-spacing: 0.02em;
-}
-
-/* Özellik kartları */
-.ac-auth-root .ac-ozellik {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 20px;
-}
-
-.ac-auth-root .ac-ozellik .ac-ikon {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  margin-bottom: 8px;
-}
-
-.ac-auth-root .ac-ozellik .ac-ikon svg {
-  width: 18px;
-  height: 18px;
-}
-
-.ac-auth-root .ac-ozellik strong {
-  display: block;
-  margin-bottom: 4px;
-  font-size: 15px;
-  font-weight: 650;
-  color: var(--ac-metin);
-  line-height: 1.3;
-}
-
-.ac-auth-root .ac-ozellik > div span {
-  display: block;
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: var(--ac-soluk);
-}
-
-/* Sağ sütun: Giriş / Durum kartı */
 .ac-auth-root .ac-form {
   width: min(100%, 440px);
   padding: 30px 28px;
@@ -5216,54 +4931,7 @@ th.num, td.num {
   }
 }
 
-@keyframes ac-ks-yuksel {
-  from {
-    transform: scaleY(0);
-  }
-}
-
-@media (max-width: 1180px) {
-  .ac-auth-root .ac-ana {
-    grid-template-columns: minmax(0, 1fr);
-    min-height: 0;
-  }
-
-  .ac-auth-root .ac-vitrin {
-    min-height: 160px;
-    order: -1;
-  }
-}
-
-@media (max-width: 900px) {
-  .ac-auth-root .ac-sahne {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .ac-auth-root .ac-sag {
-    order: -1;
-    justify-content: flex-start;
-    padding: calc(24px + var(--ac-guvenli-ust)) max(16px, var(--ac-guvenli-sag)) 20px
-      max(16px, var(--ac-guvenli-sol));
-  }
-
-  .ac-auth-root .ac-mobil-marka {
-    display: inline-flex;
-  }
-
-  .ac-auth-root .ac-sol {
-    padding: 0 max(16px, var(--ac-guvenli-sag)) calc(28px + var(--ac-guvenli-alt))
-      max(16px, var(--ac-guvenli-sol));
-  }
-
-  .ac-auth-root .ac-sol > .ac-marka {
-    display: none;
-  }
-
-  .ac-auth-root .ac-bento {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
-  }
-
+@media (max-width: 600px) {
   .ac-auth-root .ac-form {
     padding: 24px 20px;
     border-radius: 20px;
@@ -5295,97 +4963,6 @@ th.num, td.num {
     animation: none !important;
     transition: none !important;
   }
-}
-
-/* Üst Çubuk: Kullanıcı Rozeti & Yönetici Butonu */
-
-.btn-admin {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: rgba(16, 185, 129, 0.1);
-  border-color: rgba(16, 185, 129, 0.35);
-  color: #6ee7b7;
-}
-
-.btn-admin:hover {
-  background: rgba(16, 185, 129, 0.18);
-  border-color: rgba(16, 185, 129, 0.6);
-}
-
-.admin-badge-dot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 19px;
-  height: 19px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: #dc2626;
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.user-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 34px;
-  padding: 3px 6px 3px 5px;
-  border-radius: 999px;
-  background: #141e2e;
-  border: 1px solid #223047;
-  max-width: 240px;
-}
-
-.user-pill-avatar {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  object-fit: cover;
-  flex-shrink: 0;
-}
-
-.user-pill-avatar-fallback {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: #1e293b;
-  color: var(--text-primary);
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.user-pill-name {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 120px;
-}
-
-.user-pill-logout {
-  padding: 4px 9px;
-  border-radius: 999px;
-  border: 1px solid #334155;
-  background: #0f1622;
-  color: var(--text-secondary);
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-}
-
-.user-pill-logout:hover {
-  background: rgba(220, 38, 38, 0.15);
-  border-color: rgba(220, 38, 38, 0.45);
-  color: #fca5a5;
 }
 
 /* Yönetici Kullanıcı Onay Çekmecesi (z-index: 965) */
@@ -5597,18 +5174,6 @@ th.num, td.num {
 }
 
 @media (max-width: 767px) {
-  .user-pill {
-    flex: 1 1 auto;
-    max-width: 100%;
-    justify-content: space-between;
-    min-height: 38px;
-  }
-
-  .user-pill-logout {
-    min-height: 30px;
-    padding: 4px 12px;
-  }
-
   .admin-drawer-backdrop {
     align-items: flex-end;
     justify-content: center;

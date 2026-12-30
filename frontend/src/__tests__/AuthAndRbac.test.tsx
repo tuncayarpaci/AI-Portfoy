@@ -193,7 +193,7 @@ describe('AuthGateScreen, RBAC ve Yönetici Onay Paneli', () => {
     vi.stubGlobal('WebSocket', originalWebSocket);
   });
 
-  it('auth_enabled=true ve authenticated=false iken AppCook Bento giriş ekranını gösterir, tema değiştirir ve portföy/WS çağrısı yapmaz', async () => {
+  it('auth_enabled=true ve authenticated=false iken AppCook giriş ekranını gösterir, tema değiştirir ve portföy/WS çağrısı yapmaz', async () => {
     const authRes: AuthMeResponse = {
       auth_enabled: true,
       authenticated: false,
@@ -209,8 +209,7 @@ describe('AuthGateScreen, RBAC ve Yönetici Onay Paneli', () => {
     expect(loginBtn).toHaveTextContent('Google ile devam et');
     expect(loginBtn).toHaveAttribute('href', '/auth/google/login');
     expect(screen.getByText(/Yeni hesaplar yönetici onayından sonra açılır/i)).toBeInTheDocument();
-    expect(screen.getByText(/Çoklu varlık & canlı akış/i)).toBeInTheDocument();
-    expect(screen.getByText(/Temel analiz, KAP & YZ asistanı/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Sanal portföyüne giriş yap' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /AppCook/i })).toHaveAttribute(
       'href',
       'https://appcook.store',
@@ -306,6 +305,10 @@ describe('AuthGateScreen, RBAC ve Yönetici Onay Paneli', () => {
       expect(screen.getByTestId('topbar-user-pill')).toBeInTheDocument();
     });
 
+    const account = screen.getByRole('button', { name: 'Hesap menüsü' });
+    expect(account).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(account);
+    expect(account).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Normal Kullanıcı')).toBeInTheDocument();
     expect(screen.getByTestId('topbar-logout-btn')).toBeInTheDocument();
 
@@ -318,6 +321,8 @@ describe('AuthGateScreen, RBAC ve Yönetici Onay Paneli', () => {
     expect(apiClient.getPortfolioSettings).not.toHaveBeenCalled();
 
     expect(screen.getByRole('button', { name: 'Portföyüm' })).toHaveAttribute('aria-current', 'page');
+    fireEvent.keyDown(account, { key: 'Escape' });
+    expect(account).toHaveFocus();
     expect(screen.queryByText('YZ Turu Çalıştır')).not.toBeInTheDocument();
     expect(await screen.findByText('$1,050.00')).toBeInTheDocument();
     expect(screen.getByText('+$50.00')).toHaveTextContent('+5.00%');
@@ -341,7 +346,7 @@ describe('AuthGateScreen, RBAC ve Yönetici Onay Paneli', () => {
     expect(screen.queryByText(/Kazanma Oranı \(Win Rate\)/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Canlı Portföy Eğrisi/i)).not.toBeInTheDocument();
 
-    // Normal kullanıcı üst bardaki kendi YZ turunu çalıştırabilir
+    fireEvent.click(account);
     expect(screen.getByRole('button', { name: 'YZ Turu Çalıştır' })).toBeInTheDocument();
   });
 
@@ -466,6 +471,7 @@ describe('AuthGateScreen, RBAC ve Yönetici Onay Paneli', () => {
 
     render(<App />);
 
+    fireEvent.click(await screen.findByRole('button', { name: 'Hesap menüsü' }));
     const adminBtn = await screen.findByTestId('topbar-admin-btn');
     expect(screen.getByTestId('topbar-admin-badge')).toHaveTextContent('2');
     expect(screen.getByRole('button', { name: 'Ayarlar' })).toBeInTheDocument();

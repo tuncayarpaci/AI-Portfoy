@@ -31,6 +31,10 @@ export interface SpotOrderTarget {
   initialAction: 'BUY' | 'SELL';
 }
 
+export function validSpotPrice(value: number | null | undefined): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
 interface SpotOrderModalProps {
   target: SpotOrderTarget | null;
   cashUsd: number;
@@ -102,10 +106,21 @@ export const SpotOrderModal: React.FC<SpotOrderModalProps> = ({
 
   if (!target) return null;
 
+  const { priceUsd, priceLocal, fxRate } = target;
+  if (!validSpotPrice(priceUsd) || !validSpotPrice(priceLocal) ||
+      (target.currency === 'TRY' && !validSpotPrice(fxRate))) {
+    return (
+      <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Fiyat alınamadı">
+        <div className="modal-card market-order">
+          <p role="alert">Geçerli fiyat alınamadı. Sanal işlem yapılamıyor.</p>
+          <button type="button" className="btn" autoFocus onClick={onClose}>Kapat</button>
+        </div>
+      </div>
+    );
+  }
+
   const numericVal = Number(inputVal);
   const validNum = Number.isFinite(numericVal) && numericVal > 0;
-  const priceUsd = target.priceUsd > 0 ? target.priceUsd : 1;
-  const fxRate = target.fxRate > 0 ? target.fxRate : 1;
 
   const estUsd = validNum ? (mode === 'usd' ? numericVal : numericVal * priceUsd) : 0;
   const estFeeUsd = estUsd * (spotFeePct / 100);
@@ -164,11 +179,11 @@ export const SpotOrderModal: React.FC<SpotOrderModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-card">
+      <div className="modal-card market-order">
         <div className="modal-header">
           <div>
             <h2 id="spot-order-title" className="panel-title">
-              Spot Emir: {target.symbol}
+              Sanal işlem · {target.symbol}
             </h2>
             <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
               {target.displayName} •{' '}
@@ -199,7 +214,7 @@ export const SpotOrderModal: React.FC<SpotOrderModalProps> = ({
             className="pill pill-amber"
             style={{ width: '100%', justifyContent: 'flex-start', borderRadius: 8, padding: '8px 10px', marginBottom: 12 }}
           >
-            ⚠ {target.stale ? 'Gecikmeli (Önbellek)' : 'Piyasa Kapalı'} — Sanal emir son bilinen fiyattan uygulanır.
+            {target.stale ? 'Fiyat gecikmeli' : 'Piyasa kapalı'} — Sanal emir son bilinen fiyattan uygulanır.
           </div>
         )}
 
@@ -214,23 +229,26 @@ export const SpotOrderModal: React.FC<SpotOrderModalProps> = ({
             onClick={() => {
               setAction('BUY');
               setMode('usd');
+              setFormError(null);
             }}
           >
-            AL (BUY)
+            Al
           </button>
           <button
             type="button"
             className={`btn ${action === 'SELL' ? 'btn-danger' : ''}`}
             aria-pressed={action === 'SELL'}
+            disabled={target.heldQuantity <= 0}
             onClick={() => {
               setAction('SELL');
               setMode('qty');
+              setFormError(null);
               if (target.heldQuantity > 0) {
                 setInputVal(String(Number(target.heldQuantity.toFixed(6))));
               }
             }}
           >
-            SAT (SELL)
+            Sat
           </button>
           {target.heldQuantity > 0 && (
             <button
@@ -264,18 +282,6 @@ export const SpotOrderModal: React.FC<SpotOrderModalProps> = ({
             >
               Adet / Gram
             </button>
-            {action === 'SELL' && target.heldQuantity > 0 && (
-              <button
-                type="button"
-                className="chip mono"
-                onClick={() => {
-                  setMode('qty');
-                  setInputVal(String(Number(target.heldQuantity.toFixed(6))));
-                }}
-              >
-                Tümü ({target.heldQuantity.toFixed(4)})
-              </button>
-            )}
           </div>
 
           <div className="field" style={{ marginBottom: 12 }}>
@@ -338,8 +344,8 @@ export const SpotOrderModal: React.FC<SpotOrderModalProps> = ({
               {submitting
                 ? 'İşleniyor...'
                 : action === 'BUY'
-                  ? `Paper AL (${target.symbol})`
-                  : `Paper SAT (${target.symbol})`}
+                  ? `Sanal alım (${target.symbol})`
+                  : `Sanal satış (${target.symbol})`}
             </button>
           </div>
         </form>

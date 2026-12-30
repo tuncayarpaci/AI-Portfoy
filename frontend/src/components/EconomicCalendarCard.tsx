@@ -4,8 +4,8 @@ import type { CalendarScope, EconomicCalendarEvent } from '../types/api';
 
 const SCOPE_TABS: Array<{ id: CalendarScope; label: string }> = [
   { id: 'all', label: 'Tümü' },
-  { id: 'TR', label: '🇹🇷 TR' },
-  { id: 'US', label: '🇺🇸 ABD' },
+  { id: 'TR', label: 'TR' },
+  { id: 'US', label: 'ABD' },
 ];
 
 function formatShortDate(isoDate: string): string {
@@ -66,7 +66,7 @@ export const EconomicCalendarCard: React.FC = () => {
     >
       <div className="panel-header calendar-card-head">
         <div>
-          <h2 className="panel-title">📅 Kritik Ekonomik Takvim · 3★</h2>
+          <h2 className="panel-title">Önemli gelişmeler</h2>
           <div className="calendar-card-sub">
             BIST, TL faiz, Altın ve ABD piyasalarını etkileyen yüksek önemde makro veriler
           </div>
@@ -118,7 +118,7 @@ export const EconomicCalendarCard: React.FC = () => {
                     <span className="calendar-date">{formatShortDate(ev.date)}</span>
                     <span className="calendar-time">{ev.time_tr}</span>
                     <span className={`pill ${isTr ? 'pill-amber' : 'pill-sky'}`}>
-                      {isTr ? '🇹🇷 TR' : '🇺🇸 ABD'}
+                      {isTr ? 'TR' : 'ABD'}
                     </span>
                     <span
                       className={`pill ${isReleased ? 'pill-live' : 'pill-neutral'}`}

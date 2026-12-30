@@ -1,3 +1,4 @@
+import './tools.css';
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiClient, ApiError } from '../api/client';
 import type { InterestAccountsResponse } from '../types/api';
@@ -21,12 +22,14 @@ export const InterestVaultTab: React.FC<InterestVaultTabProps> = ({
     USD: '4.75',
     TRY: '46.50',
   });
+  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const loadAccounts = useCallback(async () => {
     try {
       const res = await apiClient.getInterestAccounts();
       setData(res);
+      setFailed(false);
       const usdAcc = res.accounts.find((a) => a.currency === 'USD');
       const tryAcc = res.accounts.find((a) => a.currency === 'TRY');
       setRateDrafts({
@@ -34,7 +37,7 @@ export const InterestVaultTab: React.FC<InterestVaultTabProps> = ({
         TRY: tryAcc ? String(tryAcc.annual_rate_pct) : '46.50',
       });
     } catch {
-      // Mevcut veriyi koru
+      setFailed(true);
     }
   }, []);
 
@@ -48,7 +51,7 @@ export const InterestVaultTab: React.FC<InterestVaultTabProps> = ({
 
   const handleSaveRate = async (currency: 'USD' | 'TRY') => {
     const rate = Number(rateDrafts[currency]);
-    if (!Number.isFinite(rate) || rate < 0 || rate > 200) {
+    if (!rateDrafts[currency].trim() || !Number.isFinite(rate) || rate < 0 || rate > 200) {
       onError('Faiz oranı 0 ile 200 arasında olmalıdır.');
       return;
     }
@@ -121,11 +124,14 @@ export const InterestVaultTab: React.FC<InterestVaultTabProps> = ({
 
   return (
     <section role="tabpanel" id="panel-vault" aria-label="USD ve TL Faiz Kasası">
-      <div className="vault-grid">
+      <h2 className="tool-heading">Faiz kasası</h2>
+      {failed && <p role="alert">Bakiyeler alınamadı. <button className="btn" onClick={loadAccounts}>Tekrar dene</button></p>}
+      {!data && !failed && <p role="status">Bakiyeler yükleniyor…</p>}
+      {data && <div className="vault-grid">
         {/* USD Kasa */}
         <article className="vault-card">
           <div className="kpi-head">
-            <span className="kpi-label">USD Para Piyasası Kasası</span>
+            <span className="kpi-label">Dolar kasası</span>
             <span className="pill pill-indigo mono">%{usdAcc?.annual_rate_pct.toFixed(2) ?? '4.75'} Yıllık</span>
           </div>
           <div className="kpi-value">{formatUsd(usdAcc?.total_local ?? 0)}</div>
@@ -137,10 +143,12 @@ export const InterestVaultTab: React.FC<InterestVaultTabProps> = ({
           </div>
           <div className="kpi-sub mono">
             <span>
-              Günlük Tahmini: <strong className="pos">+{formatUsd(usdAcc?.daily_yield_local ?? 0)}</strong>
+              Tahmini günlük kazanç <strong className="pos">+{formatUsd(usdAcc?.daily_yield_local ?? 0)}</strong>
             </span>
           </div>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
+          <details className="tool-fold">
+            <summary>Yıllık oranı değiştir</summary>
+          <div className="vault-row">
             <input
               type="number"
               step="0.25"
@@ -166,15 +174,16 @@ export const InterestVaultTab: React.FC<InterestVaultTabProps> = ({
               disabled={busy}
               onClick={() => void handleSaveRate('USD')}
             >
-              Oranı Güncelle (%)
+              Kaydet (%)
             </button>
           </div>
+          </details>
         </article>
 
         {/* TRY Kasa */}
         <article className="vault-card">
           <div className="kpi-head">
-            <span className="kpi-label">TL Para Piyasası Fonu (PPF)</span>
+            <span className="kpi-label">TL kasası · PPF</span>
             <span className="pill pill-live mono">%{tryAcc?.annual_rate_pct.toFixed(2) ?? '46.50'} Yıllık</span>
           </div>
           <div className="kpi-value">
@@ -191,10 +200,12 @@ export const InterestVaultTab: React.FC<InterestVaultTabProps> = ({
           </div>
           <div className="kpi-sub mono">
             <span>
-              Günlük Tahmini: <strong className="pos">+{formatTry(tryAcc?.daily_yield_local ?? 0)}</strong>
+              Tahmini günlük kazanç <strong className="pos">+{formatTry(tryAcc?.daily_yield_local ?? 0)}</strong>
             </span>
           </div>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
+          <details className="tool-fold">
+            <summary>Yıllık oranı değiştir</summary>
+          <div className="vault-row">
             <input
               type="number"
               step="0.5"
@@ -220,20 +231,21 @@ export const InterestVaultTab: React.FC<InterestVaultTabProps> = ({
               disabled={busy}
               onClick={() => void handleSaveRate('TRY')}
             >
-              Oranı Güncelle (%)
+              Kaydet (%)
             </button>
           </div>
+          </details>
         </article>
 
         {/* Hızlı Kasa Transferi + Simülasyon */}
         <article className="vault-card">
           <div className="kpi-head">
-            <span className="kpi-label">Hızlı Kasa Transferi &amp; Tahakkuk</span>
+            <span className="kpi-label">Para aktar</span>
             <span className="pill pill-neutral mono">Nakit: {formatUsd(cashUsd)}</span>
           </div>
           <div className="form-row">
             <div className="field">
-              <label htmlFor="vaultCurrency">Kasa Seçimi</label>
+              <label htmlFor="vaultCurrency">Kasa</label>
               <select
                 id="vaultCurrency"
                 value={selectedCurrency}
@@ -244,7 +256,7 @@ export const InterestVaultTab: React.FC<InterestVaultTabProps> = ({
               </select>
             </div>
             <div className="field">
-              <label htmlFor="vaultAmount">Tutar (Yatır: USD / Çek: Yerel)</label>
+              <label htmlFor="vaultAmount">Tutar ({selectedCurrency === 'TRY' ? 'Yatır USD / Çek TL' : 'USD'})</label>
               <input
                 id="vaultAmount"
                 type="number"
@@ -258,12 +270,12 @@ export const InterestVaultTab: React.FC<InterestVaultTabProps> = ({
           <div style={{ display: 'flex', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
             <button
               type="button"
-              className="btn btn-auto"
+              className="btn tool-primary"
               style={{ flex: 1 }}
               disabled={busy}
               onClick={() => void handleDeposit()}
             >
-              Kasaya Yatır
+              Yatır
             </button>
             <button
               type="button"
@@ -272,7 +284,7 @@ export const InterestVaultTab: React.FC<InterestVaultTabProps> = ({
               disabled={busy}
               onClick={() => void handleWithdraw(false)}
             >
-              Nakde Çek
+              Çek
             </button>
             <button
               type="button"
@@ -283,15 +295,18 @@ export const InterestVaultTab: React.FC<InterestVaultTabProps> = ({
               Tümünü Çek
             </button>
           </div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+          <details className="tool-fold">
+            <summary>Faiz simülasyonu</summary>
+            <p>Her iki kasa için de faiz hesaplanır.</p>
+          <div className="vault-row">
             <button
               type="button"
-              className="btn btn-indigo"
+              className="btn"
               style={{ flex: 1 }}
               disabled={busy}
               onClick={() => void handleAccrue(1)}
             >
-              +1 Gün İlerlet (Simüle Et)
+              +1 Gün İlerlet
             </button>
             <button
               type="button"
@@ -302,15 +317,12 @@ export const InterestVaultTab: React.FC<InterestVaultTabProps> = ({
               +30 Gün
             </button>
           </div>
+          </details>
         </article>
-      </div>
+      </div>}
 
-      {/* Tahakkuk Hareket Defteri */}
-      <div className="panel-card">
-        <div className="panel-header">
-          <h2 className="panel-title">Son Faiz Tahakkuk Hareketleri</h2>
-          <span className="pill pill-neutral mono">{accruals.length} kayıt</span>
-        </div>
+      {data && <details className="tool-fold">
+        <summary>Kasa hareketleri ({accruals.length})</summary>
         <div className="table-wrap">
           <table>
             <thead>
@@ -357,7 +369,7 @@ export const InterestVaultTab: React.FC<InterestVaultTabProps> = ({
             </tbody>
           </table>
         </div>
-      </div>
+      </details>}
     </section>
   );
 };

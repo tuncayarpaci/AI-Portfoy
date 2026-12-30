@@ -48,6 +48,7 @@ describe('InterestVaultTab', () => {
       expect(screen.getByText('₺7,302.40')).toBeInTheDocument();
     });
 
+    fireEvent.click(screen.getByText('Faiz simülasyonu'));
     fireEvent.click(screen.getByRole('button', { name: /\+1 Gün İlerlet/i }));
 
     await waitFor(() => {

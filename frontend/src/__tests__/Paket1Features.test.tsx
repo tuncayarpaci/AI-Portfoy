@@ -143,6 +143,7 @@ describe('Paket 1 Features — Piyasa Hareketlileri & Emir Teknik Rozeti', () =>
       />,
     );
 
+    fireEvent.click(await screen.findByText('Günün yükselenleri ve düşenleri'));
     const movers = await screen.findByTestId('movers-strip');
     expect(within(movers).getByText('▲ En Çok Yükselenler')).toBeInTheDocument();
     expect(within(movers).getByText('▼ En Çok Düşenler')).toBeInTheDocument();

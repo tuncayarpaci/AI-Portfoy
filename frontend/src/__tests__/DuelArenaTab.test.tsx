@@ -189,7 +189,7 @@ describe('DuelArenaTab', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('duel-leader-badge')).toHaveTextContent('SEN ÖNDESİN +$45.50');
+      expect(screen.getByTestId('duel-leader-badge')).toHaveTextContent('Öndesin +$45.50');
     });
 
     expect(screen.getByText('Senin Portföyün')).toBeInTheDocument();
@@ -252,15 +252,15 @@ describe('DuelArenaTab', () => {
     const scoreboard = container.querySelector('.duel-scoreboard')!;
     const userQuickCard = screen.getByTestId('quick-define-user');
     const aiQuickCard = screen.getByTestId('quick-define-ai');
-    const chartHeading = screen.getByText('Karşılaştırmalı Portföy Eğrisi');
+    const chartHeading = screen.getByText('Portföy performansı');
 
-    // DOM sırası: duel-scoreboard -> quick-define-user & quick-define-ai -> Karşılaştırmalı Portföy Eğrisi
-    expect(scoreboard.compareDocumentPosition(userQuickCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(scoreboard.compareDocumentPosition(aiQuickCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(userQuickCard.compareDocumentPosition(chartHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(aiQuickCard.compareDocumentPosition(chartHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(scoreboard.compareDocumentPosition(chartHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(chartHeading.compareDocumentPosition(userQuickCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(chartHeading.compareDocumentPosition(aiQuickCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(userQuickCard.closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(screen.getByText('Hazır portföy oluştur'));
+    expect(userQuickCard.closest('details')).toHaveAttribute('open');
 
-    // Karşılaştırmalı Portföy Eğrisi tek sütun olarak ve 320px yükseklikle yer almalı
     const mainGrid = container.querySelector('.duel-main-grid');
     expect(mainGrid).not.toBeNull();
     expect(mainGrid?.children).toHaveLength(1);
@@ -366,6 +366,9 @@ describe('DuelArenaTab', () => {
       expect(screen.getByTestId('duel-leader-badge')).toBeInTheDocument();
     });
 
+    fireEvent.click(screen.getByText('İki portföye eşit sermaye ekle'));
+    fireEvent.click(screen.getByRole('button', { name: '+$5.000' }));
+    expect(topUpSpy).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'İkisine de Ekle' }));
     await waitFor(() => {
       expect(topUpSpy).toHaveBeenCalledWith(5000);
@@ -408,6 +411,7 @@ describe('DuelArenaTab', () => {
       />,
     );
 
+    fireEvent.click(screen.getByText('Varlıklar ve nakit'));
     const aiCard = await screen.findByTestId('duel-card-ai');
     await waitFor(() => {
       expect(within(aiCard).getByText('NVDA')).toBeInTheDocument();
@@ -602,6 +606,7 @@ describe('DuelArenaTab', () => {
       />,
     );
 
+    fireEvent.click(screen.getByText('Varlıklar ve nakit'));
     const userCard = await screen.findByTestId('duel-card-user');
     await waitFor(() => {
       expect(within(userCard).getByText('THYAO.IS')).toBeInTheDocument();
@@ -725,6 +730,7 @@ describe('DuelArenaTab', () => {
       />,
     );
 
+    fireEvent.click(screen.getByText('Varlıklar ve nakit'));
     const userCard = await screen.findByTestId('duel-card-user');
     await waitFor(() => {
       expect(within(userCard).getByText('THYAO.IS')).toBeInTheDocument();

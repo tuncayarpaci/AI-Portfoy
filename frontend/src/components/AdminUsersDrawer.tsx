@@ -140,7 +140,7 @@ export const AdminUsersDrawer: React.FC<AdminUsersDrawerProps> = ({
         <div className="admin-drawer-head">
           <div>
             <h2 id="admin-drawer-title" className="admin-drawer-title">
-              👥 Kullanıcı Yönetimi
+              Kullanıcı Yönetimi
             </h2>
             <p className="admin-drawer-sub">
               {pendingUsers.length > 0

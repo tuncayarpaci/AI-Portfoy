@@ -5,6 +5,7 @@ import { formatPct, formatTry, formatUsd } from '../utils/format';
 
 export interface DiscoverPanelProps {
   defaultOpen?: boolean;
+  embedded?: boolean;
   onAddedSymbol?: (symbol: string, displayName: string) => void;
   onError?: (message: string) => void;
   onOpenDetail?: (item: DiscoverItem) => void;
@@ -38,12 +39,13 @@ function formatRatio(val: number | null | undefined): string {
 
 export const DiscoverPanel: React.FC<DiscoverPanelProps> = ({
   defaultOpen = false,
+  embedded = false,
   onAddedSymbol,
   onError,
   onOpenDetail,
   onOpenTefasScreener,
 }) => {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(defaultOpen || embedded);
   const [category, setCategory] = useState<DiscoverCategory>('tefas_top');
   const [items, setItems] = useState<DiscoverItem[]>([]);
   const [strategies, setStrategies] = useState<DiscoverStrategyCard[]>([]);
@@ -111,7 +113,7 @@ export const DiscoverPanel: React.FC<DiscoverPanelProps> = ({
 
   return (
     <section className="discover-panel" aria-label="Keşfet (TEFAS ve BIST)">
-      <div className="discover-header">
+      {!embedded && <div className="discover-header">
         <button
           type="button"
           className="discover-toggle"
@@ -119,12 +121,12 @@ export const DiscoverPanel: React.FC<DiscoverPanelProps> = ({
           onClick={() => setOpen((prev) => !prev)}
         >
           <span className="discover-toggle-left">
-            <span className="discover-title">🧭 Keşfet (TEFAS &amp; BIST)</span>
+            <span className="discover-title">Keşfet (TEFAS &amp; BIST)</span>
             <span className="discover-sub">Öne çıkan fonlar ve düşük F/K hisseler</span>
           </span>
           <span className="discover-toggle-cta">{open ? 'Gizle ▲' : 'Keşfet ▼'}</span>
         </button>
-      </div>
+      </div>}
 
       {open && (
         <div className="discover-body">

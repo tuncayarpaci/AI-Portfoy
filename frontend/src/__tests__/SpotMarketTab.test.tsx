@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiClient } from '../api/client';
+import { SpotOrderModal } from '../components/SpotOrderModal';
 import { SpotMarketTab } from '../components/SpotMarketTab';
 import type { SpotWatchlistResponse, TefasScreenerResponse } from '../types/api';
 
@@ -53,6 +54,38 @@ const mockWatchlist: SpotWatchlistResponse = {
 };
 
 describe('SpotMarketTab', () => {
+  it('dar ekran filtresiyle varlık türü seçer ve eksik fiyatı gecikmiş gibi göstermez', async () => {
+    vi.spyOn(apiClient, 'getSpotWatchlist').mockResolvedValue({
+      ...mockWatchlist, stocks: [{ ...mockWatchlist.stocks[0], price_local: 0, stale: true }],
+    });
+    render(<SpotMarketTab tick={null} openPositions={[]} cashUsd={1000} spotFeePct={0.1}
+      onTradeSuccess={vi.fn()} onTradeError={vi.fn()} />);
+    await within(screen.getByRole('table')).findByText('NVDA');
+    const category = screen.getByLabelText('Varlık türü');
+    expect(within(category).getByText('Kripto')).toBeInTheDocument();
+    expect(within(category).getByText('TEFAS Fonları')).toBeInTheDocument();
+    fireEvent.change(category, { target: { value: 'US_STOCK' } });
+    expect(screen.getByText('Veri yok')).toBeInTheDocument();
+    expect(screen.queryByText('Gecikmeli')).not.toBeInTheDocument();
+    expect(screen.queryByText('Gram Altın')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'NVDA Al' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'NVDA ayrıntıları' }));
+    const drawer = screen.getByTestId('asset-detail-drawer');
+    expect(within(drawer).getByText(/Geçerli fiyat alınamadı/)).toBeInTheDocument();
+    expect(within(drawer).queryByRole('button', { name: /Al \/ Sat|Tümünü Sat/ })).not.toBeInTheDocument();
+  });
+
+  it.each([0, -1, Infinity, NaN])('geçersiz USD fiyatı %s için tahmin veya işlem sunmaz', priceUsd => {
+    vi.spyOn(apiClient, 'getTechnicalSummary').mockRejectedValue(new Error('Veri yok'));
+    render(<SpotOrderModal target={{
+      symbol: 'NVDA', displayName: 'NVIDIA', currency: 'USD', priceLocal: 100,
+      priceUsd, marketOpen: true, stale: false, heldQuantity: 1, initialAction: 'BUY', fxRate: 1,
+    }} cashUsd={1000} spotFeePct={0.1} onClose={vi.fn()} onSuccess={vi.fn()} onError={vi.fn()} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Geçerli fiyat alınamadı');
+    expect(screen.queryByText(/Tahmini Miktar/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Sanal alım/ })).not.toBeInTheDocument();
+  });
+
   it('displays gold source tags and filters US vs BIST stocks', async () => {
     vi.spyOn(apiClient, 'getSpotWatchlist').mockResolvedValue(mockWatchlist);
 
@@ -73,8 +106,15 @@ describe('SpotMarketTab', () => {
       expect(within(table).getByText('THYAO.IS')).toBeInTheDocument();
     });
 
+    expect(screen.queryByText('Binance 7/24: PAXG×USDTTRY')).not.toBeInTheDocument();
+    const search = screen.getByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'gram altin' } });
+    expect(within(table).queryByText('NVDA')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Gram Altın ayrıntıları' }));
     expect(screen.getByText('Binance 7/24: PAXG×USDTTRY')).toBeInTheDocument();
-    expect(screen.getByText('Önbellek (Piyasa Kapalı)')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
+    fireEvent.change(search, { target: { value: '' } });
+    expect(screen.getByText('Piyasa kapalı')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /BIST \(1\)/i }));
     expect(within(table).queryByText('NVDA')).not.toBeInTheDocument();
@@ -128,10 +168,11 @@ describe('SpotMarketTab', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /TEFAS Fonları \(1\)/i }));
     expect(within(table).getByText('AFT')).toBeInTheDocument();
-    expect(within(table).getByText('TEFAS • TRY')).toBeInTheDocument();
+    expect(within(table).getByText('Ak Portföy Yeni Teknolojiler')).toBeInTheDocument();
     expect(within(table).getByText('₺0.8427')).toBeInTheDocument();
     expect(within(table).queryByText('NVDA')).not.toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Listeyi düzenle' }));
     fireEvent.change(screen.getByLabelText('Sembol türü'), { target: { value: 'TEFAS' } });
     fireEvent.change(screen.getByLabelText('Yeni sembol ekle'), { target: { value: 'mac' } });
     fireEvent.click(screen.getByRole('button', { name: /\+ Sembol Ekle/i }));
@@ -310,7 +351,7 @@ describe('SpotMarketTab', () => {
     fireEvent.click(screen.getByRole('button', { name: /Bu Varlıkla Al \/ Sat Yap/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Spot Emir: TLY/i)).toBeInTheDocument();
+      expect(screen.getByText(/Sanal işlem · TLY/i)).toBeInTheDocument();
     });
   });
 

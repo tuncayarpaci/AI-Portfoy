@@ -223,7 +223,7 @@ export const AlertsDrawer: React.FC<AlertsDrawerProps> = ({
           <div className="asset-detail-title-col">
             <div className="asset-detail-symbol-row">
               <h2 id="alerts-drawer-title" className="asset-detail-symbol">
-                🔔 Fiyat &amp; Teknik Alarmlar
+                Alarmlar
               </h2>
               {triggeredAlerts.length > 0 && (
                 <span className="pill pill-amber mono">{triggeredAlerts.length} Tetiklendi</span>
@@ -245,84 +245,81 @@ export const AlertsDrawer: React.FC<AlertsDrawerProps> = ({
         </header>
 
         <div className="alerts-body">
-          <form className="alerts-form" onSubmit={(e) => void handleSubmit(e)}>
-            <div className="alerts-form-title">Yeni Alarm Kur</div>
+          <details className="new-alert" open={Boolean(initialSymbol) || alerts.length === 0}>
+            <summary>Yeni alarm kur</summary>
+            <form className="alerts-form" onSubmit={(e) => void handleSubmit(e)}>
 
-            <div className="alerts-form-grid">
-              <label className="alerts-field">
-                <span className="alerts-label">Sembol</span>
-                <input
-                  id="alert-symbol-input"
-                  type="text"
-                  className="alerts-input mono"
-                  value={symbol}
-                  maxLength={20}
-                  placeholder="Örn: THYAO.IS, NVDA"
-                  autoCapitalize="characters"
-                  autoComplete="off"
-                  onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-                />
-              </label>
+              <div className="alerts-form-grid">
+                <label className="alerts-field">
+                  <span className="alerts-label">Sembol</span>
+                  <input
+                    id="alert-symbol-input"
+                    type="text"
+                    className="alerts-input mono"
+                    value={symbol}
+                    maxLength={20}
+                    placeholder="Örn: THYAO.IS, NVDA"
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+                  />
+                </label>
 
-              <label className="alerts-field">
-                <span className="alerts-label">Koşul</span>
-                <select
-                  id="alert-condition-select"
-                  className="alerts-input"
-                  value={condition}
-                  onChange={(e) => setCondition(e.target.value as AlertCondition)}
-                >
-                  {CONDITION_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            {needsPrice && (
-              <label className="alerts-field">
-                <span className="alerts-label">Hedef Fiyat</span>
-                <input
-                  id="alert-target-input"
-                  type="text"
-                  inputMode="decimal"
-                  className="alerts-input mono"
-                  value={targetValue}
-                  placeholder="Örn: 350.00"
-                  onChange={(e) => setTargetValue(e.target.value)}
-                />
-              </label>
-            )}
-
-            <label className="alerts-field">
-              <span className="alerts-label">Not (isteğe bağlı)</span>
-              <input
-                id="alert-note-input"
-                type="text"
-                className="alerts-input"
-                value={note}
-                maxLength={120}
-                placeholder="Örn: Direnç kırılımı takip"
-                onChange={(e) => setNote(e.target.value)}
-              />
-            </label>
-
-            {error && (
-              <div className="alerts-error" role="alert">
-                {error}
+                <label className="alerts-field">
+                  <span className="alerts-label">Koşul</span>
+                  <select
+                    id="alert-condition-select"
+                    className="alerts-input"
+                    value={condition}
+                    onChange={(e) => setCondition(e.target.value as AlertCondition)}
+                  >
+                    {CONDITION_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
-            )}
 
-            <button
-              type="submit"
-              className="btn btn-auto alerts-submit-btn"
-              disabled={submitting}
-            >
-              {submitting ? 'Kuruluyor...' : 'Alarm Kur'}
-            </button>
-          </form>
+              {needsPrice && (
+                <label className="alerts-field">
+                  <span className="alerts-label">Hedef Fiyat</span>
+                  <input
+                    id="alert-target-input"
+                    type="text"
+                    inputMode="decimal"
+                    className="alerts-input mono"
+                    value={targetValue}
+                    placeholder="Örn: 350.00"
+                    onChange={(e) => setTargetValue(e.target.value)}
+                  />
+                </label>
+              )}
+
+              <label className="alerts-field">
+                <span className="alerts-label">Not (isteğe bağlı)</span>
+                <input
+                  id="alert-note-input"
+                  type="text"
+                  className="alerts-input"
+                  value={note}
+                  maxLength={120}
+                  placeholder="Örn: Direnç kırılımı takip"
+                  onChange={(e) => setNote(e.target.value)}
+                />
+              </label>
+
+              <button
+                type="submit"
+                className="btn btn-auto alerts-submit-btn"
+                disabled={submitting}
+              >
+                {submitting ? 'Kuruluyor...' : 'Alarm Kur'}
+              </button>
+            </form>
+          </details>
+          {error && <div className="alerts-error" role="alert">{error}</div>}
 
           {loading ? (
             <div className="alerts-state" data-testid="alerts-loading">

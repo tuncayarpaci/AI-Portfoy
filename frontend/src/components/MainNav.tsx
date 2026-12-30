@@ -51,7 +51,10 @@ export function MoreTools({ onSelectTab, latencyMs }: Pick<NavigationProps, 'onS
           <span aria-hidden="true">→</span>
         </button>
       ))}
-      <p>Binance 7/24 · Yahoo önbelleği · Veri gecikmesi {latencyMs === null ? '—' : latencyMs + ' ms'}</p>
+      <details>
+        <summary>Veri kaynakları</summary>
+        <p>Binance 7/24 · Yahoo önbelleği · Veri gecikmesi {latencyMs === null ? '—' : latencyMs + ' ms'}</p>
+      </details>
     </section>
   );
 }

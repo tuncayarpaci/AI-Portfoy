@@ -12,6 +12,9 @@ import { AssetPriceChart } from './AssetPriceChart';
 
 export interface AssetDetailContext {
   symbol: string;
+  priceUnavailable?: boolean;
+  quoteSource?: string;
+  formula?: string;
   displayName?: string;
   assetType?: string;
   currency?: 'USD' | 'TRY';
@@ -288,7 +291,7 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
   const isTefas = effectiveClass === 'TEFAS_FUND';
   const effectiveFundType = (asset.fundType ?? data?.fund_type ?? '').toUpperCase();
   const isEmkFund = effectiveFundType === 'EMK';
-  const isTradeDisabled = asset.tradable === false || isEmkFund;
+  const isTradeDisabled = asset.priceUnavailable || asset.tradable === false || isEmkFund;
   const isParticipation = data?.is_participation ?? asset.isParticipation ?? false;
   const participationIndices =
     Array.isArray(data?.participation_indices) && data.participation_indices.length > 0
@@ -454,7 +457,7 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
             {asset.displayName && (
               <div className="asset-detail-name">{asset.displayName}</div>
             )}
-            {hasPrice && (
+            {hasPrice && !asset.priceUnavailable && (
               <div className="asset-detail-price-row">
                 {formattedPrice && <strong className="asset-detail-price mono">{formattedPrice}</strong>}
                 {typeof asset.changePct === 'number' && Number.isFinite(asset.changePct) && (
@@ -478,6 +481,14 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
 
         {/* Gövde */}
         <div className="asset-detail-body" aria-busy={loading}>
+          {asset.quoteSource && (
+            <div className="market-source">
+              <span>{asset.quoteSource}</span>
+              {asset.formula && <span>{asset.formula}</span>}
+              {asset.currency === 'TRY' && !!asset.priceUsd && <span>{formatUsd(asset.priceUsd)}</span>}
+              {!!heldQuantity && <span>Portföyde {heldQuantity.toLocaleString('tr-TR', { maximumFractionDigits: 8 })}</span>}
+            </div>
+          )}
           <AssetPriceChart
             symbol={asset.symbol}
             currency={asset.currency}
@@ -872,7 +883,9 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
         {(onOpenTrade || (!isTradeDisabled && (heldQuantity ?? 0) > 0 && onSellAll) || onCreateAlert) && (
           <footer className="asset-detail-footer">
             {onOpenTrade && (
-              isTradeDisabled ? (
+              asset.priceUnavailable && !isEmkFund ? (
+                <p role="status">Geçerli fiyat alınamadı. Sanal işlem yapılamıyor.</p>
+              ) : isTradeDisabled ? (
                 <div className="asset-detail-readonly-wrap" data-testid="drawer-emk-readonly">
                   <button
                     type="button"
@@ -918,7 +931,7 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
                 onClick={() => onCreateAlert(asset.symbol)}
                 aria-label={`${asset.symbol} için alarm kur`}
               >
-                🔔 Alarm
+                Alarm kur
               </button>
             )}
           </footer>

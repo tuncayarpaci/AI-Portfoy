@@ -1,3 +1,4 @@
+import './tools.css';
 import React, { useState } from 'react';
 import { apiClient, ApiError } from '../api/client';
 import type { MarketTick, PortfolioSettings } from '../types/api';
@@ -52,9 +53,11 @@ export const CryptoQuantTab: React.FC<CryptoQuantTabProps> = ({
 
   return (
     <section role="tabpanel" id="panel-crypto" aria-label="Kripto 15 Dakikalık Dijital Opsiyonlar">
+      <h2 className="tool-heading">Kripto opsiyonları</h2>
+      <p className="tool-hint">15 dakikalık dönemin sonunda fiyatın başlangıca göre yönünü seç. İşlemler sanaldır.</p>
       <div className="quant-controls-bar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span className="kpi-label">İşlem Tutarı:</span>
+          <span className="kpi-label">Tutar (USD)</span>
           {QUICK_STAKES.map((amt) => (
             <button
               key={amt}
@@ -72,12 +75,13 @@ export const CryptoQuantTab: React.FC<CryptoQuantTabProps> = ({
           <input
             type="number"
             min={1}
-            step={5}
+            step="any"
             aria-label="Özel İşlem Tutarı USD"
-            value={stakeUsd}
+            value={useKelly || stakeUsd === 0 ? '' : stakeUsd}
+            placeholder={useKelly ? 'Oto' : 'Tutar'}
             onChange={(e) => {
               const v = Number(e.target.value);
-              if (Number.isFinite(v) && v > 0) {
+              if (Number.isFinite(v) && v >= 0) {
                 setUseKelly(false);
                 setStakeUsd(v);
               }
@@ -100,16 +104,17 @@ export const CryptoQuantTab: React.FC<CryptoQuantTabProps> = ({
             aria-pressed={useKelly}
             onClick={() => setUseKelly((prev) => !prev)}
           >
-            Quarter-Kelly ({(settings?.kelly_fraction ?? 0.25).toFixed(2)}x)
+            Otomatik tutar · Kelly ({(settings?.kelly_fraction ?? 0.25).toFixed(2)}x)
           </button>
         </div>
 
         <div className="tab-meta mono">
+          <span>Nakit {formatUsd(cashUsd)}</span>
           <span className="pill pill-neutral">
-            TP +{settings?.tp_pct ?? 35}% / SL −{settings?.sl_pct ?? 40}%
+            Kâr al +{settings?.tp_pct ?? 35}%  / Zarar durdur −{settings?.sl_pct ?? 40}%
           </span>
           <span className="pill pill-indigo">
-            15dk Pencere Kalan τ: {formatDurationSec(tauSec)}
+            Kalan süre {formatDurationSec(tauSec)}
           </span>
         </div>
       </div>
@@ -127,7 +132,6 @@ export const CryptoQuantTab: React.FC<CryptoQuantTabProps> = ({
               key={sym}
               symbol={sym}
               data={tick?.options?.[sym]}
-              tauSec={tauSec}
               stakeUsd={stakeUsd}
               useKelly={useKelly}
               cashUsd={cashUsd}

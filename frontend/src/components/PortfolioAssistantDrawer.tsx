@@ -118,12 +118,11 @@ export const PortfolioAssistantDrawer: React.FC<PortfolioAssistantDrawerProps> =
           <div className="asset-detail-title-col">
             <div className="asset-detail-symbol-row">
               <h2 id="assistant-drawer-title" className="asset-detail-symbol">
-                ✨ Portföy &amp; Piyasa Asistanı
+                Portföy asistanı
               </h2>
-              <span className="pill pill-neutral">Salt-Okunur</span>
             </div>
             <div className="asset-detail-name">
-              Portföyün, KAP bildirimleri, makro veriler ve YZ düellosu hakkında sor
+              Asistan sorularını yanıtlar, işlem yapamaz.
             </div>
           </div>
 
@@ -137,27 +136,20 @@ export const PortfolioAssistantDrawer: React.FC<PortfolioAssistantDrawerProps> =
           </button>
         </header>
 
-        <div className="assistant-quick-chips" aria-label="Hazır sorular">
-          {QUICK_QUESTIONS.map((q) => (
-            <button
-              key={q}
-              type="button"
-              className="assistant-chip"
-              disabled={busy}
-              onClick={() => void sendQuestion(q)}
-            >
-              {q}
-            </button>
-          ))}
-        </div>
-
         <div className="assistant-messages" aria-live="polite" aria-busy={busy}>
-          {turns.length === 0 && !pendingQuestion && (
-            <div className="assistant-empty">
-              Yukarıdaki hazır sorulardan birini seçebilir veya aşağıya kendi sorunu yazabilirsin.
-              Asistan yalnızca analiz üretir, otomatik işlem yapmaz.
-            </div>
-          )}
+          <div className="assistant-quick-chips" aria-label="Hazır sorular">
+            {QUICK_QUESTIONS.map((q) => (
+              <button
+                key={q}
+                type="button"
+                className="assistant-chip"
+                disabled={busy}
+                onClick={() => void sendQuestion(q)}
+              >
+                {q}
+              </button>
+            ))}
+          </div>
 
           {turns.map((turn) => {
             const { response } = turn;
@@ -174,24 +166,27 @@ export const PortfolioAssistantDrawer: React.FC<PortfolioAssistantDrawerProps> =
                   <div className="assistant-answer-body">
                     <AssistantMarkdown content={response.answer_tr} />
                   </div>
-                  <div className="assistant-meta mono">
-                    <span className="assistant-meta-pill">{engineLabel}</span>
-                    <span className="assistant-meta-pill">{response.latency_ms} ms</span>
-                    {ctx && (
-                      <>
-                        <span className="assistant-meta-pill">
-                          {ctx.positions_count} pozisyon
-                        </span>
-                        <span className="assistant-meta-pill">{ctx.kap_count} KAP</span>
-                        {typeof ctx.tufe_yoy_pct === 'number' &&
-                          Number.isFinite(ctx.tufe_yoy_pct) && (
-                            <span className="assistant-meta-pill">
-                              TÜFE %{ctx.tufe_yoy_pct.toFixed(1)}
-                            </span>
-                          )}
-                      </>
-                    )}
-                  </div>
+                  <details className="answer-details">
+                    <summary>Yanıt ayrıntıları</summary>
+                    <div className="assistant-meta mono">
+                      <span className="assistant-meta-pill">{engineLabel}</span>
+                      <span className="assistant-meta-pill">{response.latency_ms} ms</span>
+                      {ctx && (
+                        <>
+                          <span className="assistant-meta-pill">
+                            {ctx.positions_count} pozisyon
+                          </span>
+                          <span className="assistant-meta-pill">{ctx.kap_count} KAP</span>
+                          {typeof ctx.tufe_yoy_pct === 'number' &&
+                            Number.isFinite(ctx.tufe_yoy_pct) && (
+                              <span className="assistant-meta-pill">
+                                TÜFE %{ctx.tufe_yoy_pct.toFixed(1)}
+                              </span>
+                            )}
+                        </>
+                      )}
+                    </div>
+                  </details>
                 </div>
               </div>
             );

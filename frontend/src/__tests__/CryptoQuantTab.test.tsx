@@ -66,6 +66,11 @@ describe('CryptoQuantTab', () => {
     expect(screen.getByText('▼ DN +184 BPS')).toBeInTheDocument();
 
     const ethCard = screen.getByTestId('coin-card-ETH');
+    expect(ethCard.querySelector('details')).not.toHaveAttribute('open');
+    const input = screen.getByLabelText('Özel İşlem Tutarı USD');
+    fireEvent.change(input, { target: { value: '' } });
+    expect(ethCard.querySelector('.btn-up')).toBeDisabled();
+    fireEvent.change(input, { target: { value: '25' } });
     const upBtn = ethCard.querySelector('.btn-up') as HTMLButtonElement;
     fireEvent.click(upBtn);
 

@@ -552,7 +552,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       <div className="modal-card modal-card-wide">
         <div className="modal-header">
           <h2 id="settings-modal-title" className="panel-title">
-            ⚙ Terminal &amp; Yapay Zekâ Ayarları
+            Ayarlar
           </h2>
           <button type="button" className="btn" onClick={onClose} aria-label="Kapat">
             ✕
@@ -570,7 +570,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             className="modal-tab-btn"
             onClick={() => setActiveTab('llm')}
           >
-            🤖 Yapay Zekâ (LLM) &amp; API
+            Yapay zekâ ve API
           </button>
           <button
             type="button"
@@ -581,7 +581,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             className="modal-tab-btn"
             onClick={() => setActiveTab('risk')}
           >
-            ⚙ İşlem, Komisyon &amp; Sıfırlama
+            İşlem, Komisyon &amp; Sıfırlama
           </button>
         </div>
 
@@ -744,7 +744,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   }}
                 />
                 <p className="llm-security-note">
-                  🔒 API anahtarınız sunucuda şifreli saklanır ve tarayıcıya bir daha geri gönderilmez.
+                  API anahtarınız sunucuda şifreli saklanır ve tarayıcıya bir daha geri gönderilmez.
                 </p>
               </div>
 

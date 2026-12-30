@@ -394,6 +394,8 @@ export const TefasScreenerView: React.FC<TefasScreenerViewProps> = ({
 
       {/* Seçenek B: 4 Kategori Lideri Kartı */}
       {leaders.length > 0 && (
+        <details className="market-leaders">
+          <summary>Kategorilerin öne çıkan fonları</summary>
         <section className="tefas-cat-strip" aria-label="Öne çıkan fon kategorileri">
           {leaders.slice(0, 4).map((leader) => {
             const isSelected = selectedCategory === leader.category;
@@ -430,6 +432,7 @@ export const TefasScreenerView: React.FC<TefasScreenerViewProps> = ({
             );
           })}
         </section>
+        </details>
       )}
 
       <div className="panel-card tefas-screener-panel">
@@ -437,7 +440,7 @@ export const TefasScreenerView: React.FC<TefasScreenerViewProps> = ({
         {isStale && !error && (
           <div className="tefas-status-banner" role="status" data-testid="tefas-stale-banner">
             <span>
-              ⚠️ TEFAS canlı katalog yenilemesi gecikmeli. Son kayıtlı önbellek (
+              Güncelleme gecikti. Son kayıt (
               {formatUpdatedAt(updatedAt)}) gösteriliyor.
             </span>
             {isAdmin && (
@@ -457,11 +460,11 @@ export const TefasScreenerView: React.FC<TefasScreenerViewProps> = ({
         <div className="tefas-filter-top" role="search" aria-label="TEFAS fon filtreleri">
           <div className="tefas-search-box">
             <span className="tefas-search-icon" aria-hidden="true">
-              🔍
+              <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
             </span>
             <input
               type="search"
-              placeholder="Fon kodu, fon adı veya kurucu ara (ör. AFT, altin)..."
+              placeholder="Fon kodu, adı veya kurucu ara"
               aria-label="TEFAS fon ara"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}

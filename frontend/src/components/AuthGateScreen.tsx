@@ -86,15 +86,6 @@ function getUserInitial(user?: AuthUser | null): string {
   return src ? src[0].toUpperCase() : '?';
 }
 
-const VITRIN_BARS = [
-  { label: 'BIST', height: 92, accent: true },
-  { label: 'ABD', height: 74, accent: false },
-  { label: 'BTC', height: 58, accent: false },
-  { label: 'XAU', height: 42, accent: false },
-  { label: 'FON', height: 64, accent: false },
-  { label: 'YZ', height: 82, accent: true },
-];
-
 export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
   mode,
   user,
@@ -117,12 +108,7 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
     setTheme((prev) => (prev === 'koyu' ? 'acik' : 'koyu'));
   }, []);
 
-  const handleBoxMouseMove = useCallback((e: React.MouseEvent<HTMLElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty('--mx', `${e.clientX - rect.left}px`);
-    e.currentTarget.style.setProperty('--my', `${e.clientY - rect.top}px`);
-  }, []);
-
+  const [brokenAvatar, setBrokenAvatar] = useState<string>();
   const isLight = theme === 'acik';
 
   return (
@@ -132,109 +118,6 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
       data-testid={`auth-gate-${mode}`}
     >
       <div className="ac-sahne">
-        <aside className="ac-sol" aria-label="AI-PortFöy tanıtımı">
-          <a className="ac-marka" href="/" aria-label="AI-PortFöy">
-            <span className="ac-isaret" aria-hidden="true">
-              <BrandMarkIcon />
-            </span>
-            <span>
-              AI-<b>PortFöy</b>
-            </span>
-          </a>
-
-          <div className="ac-bento">
-            <section
-              className="ac-kutu ac-ana"
-              onMouseMove={handleBoxMouseMove}
-            >
-              <div className="ac-ana-metin">
-                <span className="ac-ikon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24">
-                    <path d="M3 3v18h18" />
-                    <path d="m7 14 4-4 3 3 5-6" />
-                  </svg>
-                </span>
-                <h2 className="ac-slogan">
-                  Sanal portföyünüzle yarışın,
-                  <br />
-                  <span>yapay zekâyı geride bırakın.</span>
-                </h2>
-                <p className="ac-on">
-                  BIST, ABD hisseleri, kripto, altın, TEFAS fonları ve faiz kasasında gerçek
-                  piyasa verileriyle sanal portföy yönetin; yapay zekâ rakibinizle canlı
-                  düelloda performansınızı ölçün.
-                </p>
-              </div>
-
-              <div className="ac-vitrin" aria-hidden="true">
-                <div className="kasa-vitrin">
-                  <div className="ks-ust">
-                    <strong className="ks-tutar">$1,000+</strong>
-                    <span className="ks-kilit">
-                      <svg viewBox="0 0 24 24">
-                        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-                      </svg>
-                      SEN vs YZ
-                    </span>
-                  </div>
-                  <div className="ks-grafik">
-                    {VITRIN_BARS.map((bar, idx) => (
-                      <div className="ks-sutun" key={bar.label}>
-                        <div className="ks-bar">
-                          <i
-                            style={{
-                              height: `${bar.height}%`,
-                              animationDelay: `${idx * 80}ms`,
-                            }}
-                            className={bar.accent ? 'ks-bar-vurgu' : undefined}
-                          />
-                        </div>
-                        <span>{bar.label}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            <div
-              className="ac-kutu ac-ozellik"
-              onMouseMove={handleBoxMouseMove}
-            >
-              <span className="ac-ikon" aria-hidden="true">
-                <svg viewBox="0 0 24 24">
-                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-                </svg>
-              </span>
-              <div>
-                <strong>Çoklu varlık &amp; canlı akış</strong>
-                <span>
-                  BIST, ABD, kripto, altın, TEFAS fonları ve USD/TRY faiz kasası tek terminalde.
-                </span>
-              </div>
-            </div>
-
-            <div
-              className="ac-kutu ac-ozellik"
-              onMouseMove={handleBoxMouseMove}
-            >
-              <span className="ac-ikon" aria-hidden="true">
-                <svg viewBox="0 0 24 24">
-                  <path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z" />
-                  <path d="M5 20a7 7 0 0 1 14 0" />
-                  <path d="M19 8h3M20.5 6.5v3" />
-                </svg>
-              </span>
-              <div>
-                <strong>Temel analiz, KAP &amp; YZ asistanı</strong>
-                <span>
-                  F/K, PD/DD, son KAP bildirimleri, teknik özet ve doğal dille portföy analizi.
-                </span>
-              </div>
-            </div>
-          </div>
-        </aside>
-
         <main className="ac-sag" role="main" aria-labelledby="auth-gate-heading">
           <div className="ac-ust-sag">
             <button
@@ -245,25 +128,29 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
               aria-label={isLight ? 'Koyu temaya geç' : 'Açık temaya geç'}
               title={isLight ? 'Koyu temaya geç' : 'Açık temaya geç'}
             >
-              <span aria-hidden="true">{isLight ? '🌙' : '☀️'}</span>
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                {isLight ? <path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11z" /> : (
+                  <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1" /></>
+                )}
+              </svg>
             </button>
           </div>
 
-          <a className="ac-marka ac-mobil-marka" href="/" aria-label="AI-PortFöy">
+          <a className="ac-marka" href="/" aria-label="AI-Portföy">
             <span className="ac-isaret" aria-hidden="true">
               <BrandMarkIcon />
             </span>
             <span>
-              AI-<b>PortFöy</b>
+              AI-<b>Portföy</b>
             </span>
           </a>
 
-          <div className="ac-kutu ac-form" onMouseMove={handleBoxMouseMove}>
+          <div className="ac-kutu ac-form">
             {mode === 'login' && (
               <>
-                <h1 id="auth-gate-heading">Giriş yapın</h1>
+                <h1 id="auth-gate-heading">Sanal portföyüne giriş yap</h1>
                 <p className="ac-alt-baslik">
-                  Yeni hesaplar yönetici onayından sonra açılır.
+                  Gerçek piyasa fiyatlarıyla alım satımı dene. Getirini yapay zekâyla karşılaştır.
                 </p>
 
                 {googleConfigured === false && (
@@ -282,25 +169,22 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
                 </a>
 
                 <p className="ac-form-not">
-                  Parola gerekmez. İlk girişte başvurunuz yönetici onayına gider; onaylanınca
-                  erişiminiz açılır.
+                  Yeni hesaplar yönetici onayından sonra açılır.
                 </p>
               </>
             )}
 
             {mode === 'pending' && (
               <>
-                <h1 id="auth-gate-heading">Onay bekleniyor</h1>
-                <span className="pill pill-amber auth-gate-status-pill">
-                  Yönetici Onayı Bekleniyor
-                </span>
+                <h1 id="auth-gate-heading">Yönetici Onayı Bekleniyor</h1>
 
                 {user && (
                   <div className="auth-gate-user-box">
-                    {user.avatar_url ? (
+                    {user.avatar_url && user.avatar_url !== brokenAvatar ? (
                       <img
                         src={user.avatar_url}
-                        alt={user.name || user.email}
+                        alt=""
+                        onError={() => setBrokenAvatar(user.avatar_url ?? undefined)}
                         className="auth-gate-avatar"
                         referrerPolicy="no-referrer"
                       />
@@ -348,15 +232,15 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
 
             {mode === 'rejected' && (
               <>
-                <h1 id="auth-gate-heading">Başvuru reddedildi</h1>
-                <span className="pill pill-rose auth-gate-status-pill">Başvuru Onaylanmadı</span>
+                <h1 id="auth-gate-heading">Başvuru Onaylanmadı</h1>
 
                 {user && (
                   <div className="auth-gate-user-box">
-                    {user.avatar_url ? (
+                    {user.avatar_url && user.avatar_url !== brokenAvatar ? (
                       <img
                         src={user.avatar_url}
-                        alt={user.name || user.email}
+                        alt=""
+                        onError={() => setBrokenAvatar(user.avatar_url ?? undefined)}
                         className="auth-gate-avatar"
                         referrerPolicy="no-referrer"
                       />
@@ -394,7 +278,7 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
           </div>
 
           <p className="ac-not">
-            🔒 Gerçek para riski yok — yalnızca sanal portföy simülasyonu.
+            Tüm işlemler sanaldır. Gerçek para kullanılmaz.
           </p>
 
           <a
