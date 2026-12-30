@@ -5,6 +5,7 @@ import type {
   TechnicalSignal,
   TechnicalSummaryResponse,
   TechnicalTimeframe,
+  TefasAllocationItem,
   TefasFundType,
 } from '../types/api';
 import { formatPct, formatTry, formatUsd } from '../utils/format';
@@ -26,6 +27,12 @@ export interface AssetDetailContext {
   tradable?: boolean;
   isParticipation?: boolean;
   participationIndices?: string[];
+  initialAllocation?: TefasAllocationItem[];
+  initialAllocationDate?: string | null;
+  initialAumTry?: number | null;
+  initialInvestorCount?: number | null;
+  initialRiskLevel?: number | null;
+  initialCategory?: string | null;
 }
 
 export interface AssetDetailDrawerProps {
@@ -325,7 +332,24 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
       (typeof data.aum_try === 'number' && data.aum_try > 0) ||
       (Array.isArray(data.allocation) && data.allocation.length > 0));
 
-  const showTefasView = !loading && !error && data !== null && (isTefas || (!isEquity && hasTefasData));
+  const hasInitialTefasAlloc =
+    Array.isArray(asset.initialAllocation) && asset.initialAllocation.length > 0;
+  const hasInitialTefasMeta =
+    hasInitialTefasAlloc ||
+    (typeof asset.initialAumTry === 'number' &&
+      Number.isFinite(asset.initialAumTry) &&
+      asset.initialAumTry > 0) ||
+    (typeof asset.initialInvestorCount === 'number' &&
+      Number.isFinite(asset.initialInvestorCount) &&
+      asset.initialInvestorCount > 0) ||
+    (typeof asset.initialRiskLevel === 'number' &&
+      Number.isFinite(asset.initialRiskLevel) &&
+      asset.initialRiskLevel >= 1) ||
+    (typeof asset.initialCategory === 'string' && asset.initialCategory.trim().length > 0);
+
+  const showTefasView =
+    (isTefas && hasInitialTefasMeta) ||
+    (!loading && !error && data !== null && (isTefas || (!isEquity && hasTefasData)));
   const showEquityView = !loading && !error && data !== null && !showTefasView && (isEquity || hasEquityData);
   const showUnsupportedView = !loading && !error && data !== null && !showTefasView && !showEquityView;
 
@@ -344,7 +368,15 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
           : null;
 
   const kapItems = Array.isArray(data?.kap_disclosures) ? data.kap_disclosures : [];
-  const tefasAlloc = Array.isArray(data?.allocation) ? data.allocation : [];
+  const rawTefasAlloc =
+    Array.isArray(data?.allocation) && data.allocation.length > 0
+      ? data.allocation
+      : Array.isArray(asset.initialAllocation)
+        ? asset.initialAllocation
+        : [];
+  const tefasAlloc = [...rawTefasAlloc]
+    .filter((item) => typeof item.pct === 'number' && Number.isFinite(item.pct) && item.pct > 0)
+    .sort((a, b) => b.pct - a.pct);
 
   const currentPriceForRange =
     asset.currency === 'TRY'
@@ -485,7 +517,7 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
         </header>
 
         {/* Gövde */}
-        <div className="asset-detail-body" aria-busy={loading}>
+        <div className="asset-detail-body" aria-busy={loading && !showTefasView}>
           {asset.quoteSource && (
             <div className="market-source">
               <span>{asset.quoteSource}</span>
@@ -494,13 +526,16 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
               {!!heldQuantity && <span>Portföyde {heldQuantity.toLocaleString('tr-TR', { maximumFractionDigits: 8 })}</span>}
             </div>
           )}
-          <AssetPriceChart
-            symbol={asset.symbol}
-            currency={asset.currency}
-            decimals={priceDecimals}
-          />
 
-          {loading && (
+          {!isTefas && !showTefasView && (
+            <AssetPriceChart
+              symbol={asset.symbol}
+              currency={asset.currency}
+              decimals={priceDecimals}
+            />
+          )}
+
+          {loading && !showTefasView && (
             <div className="asset-detail-skeleton" data-testid="asset-detail-loading">
               <div className="fundamental-grid">
                 <div className="skeleton-box" />
@@ -513,7 +548,7 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
             </div>
           )}
 
-          {!loading && error && (
+          {!loading && error && !showTefasView && (
             <div className="asset-detail-error" role="alert">
               <p>{error}</p>
               <button
@@ -524,6 +559,268 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
                 Tekrar Dene
               </button>
             </div>
+          )}
+
+          {showTefasView && (() => {
+            const effectiveAumTry =
+              typeof data?.aum_try === 'number' && Number.isFinite(data.aum_try) && data.aum_try > 0
+                ? data.aum_try
+                : typeof asset.initialAumTry === 'number' &&
+                    Number.isFinite(asset.initialAumTry) &&
+                    asset.initialAumTry > 0
+                  ? asset.initialAumTry
+                  : null;
+            const effectiveInvestorCount =
+              typeof data?.investor_count === 'number' &&
+              Number.isFinite(data.investor_count) &&
+              data.investor_count > 0
+                ? data.investor_count
+                : typeof asset.initialInvestorCount === 'number' &&
+                    Number.isFinite(asset.initialInvestorCount) &&
+                    asset.initialInvestorCount > 0
+                  ? asset.initialInvestorCount
+                  : null;
+            const effectiveRiskLevel =
+              typeof data?.risk_level === 'number' &&
+              Number.isFinite(data.risk_level) &&
+              data.risk_level >= 1
+                ? data.risk_level
+                : typeof asset.initialRiskLevel === 'number' &&
+                    Number.isFinite(asset.initialRiskLevel) &&
+                    asset.initialRiskLevel >= 1
+                  ? asset.initialRiskLevel
+                  : null;
+            const effectiveCategory =
+              typeof data?.category === 'string' && data.category.trim().length > 0
+                ? data.category
+                : typeof asset.initialCategory === 'string' &&
+                    asset.initialCategory.trim().length > 0
+                  ? asset.initialCategory
+                  : null;
+            const effectiveAllocDate = data?.allocation_date ?? asset.initialAllocationDate ?? null;
+
+            const hasAum = effectiveAumTry !== null;
+            const hasInvestors = effectiveInvestorCount !== null;
+            const hasRisk = effectiveRiskLevel !== null;
+            const hasCategory = effectiveCategory !== null;
+            const hasTefasOverview = hasAum || hasInvestors || hasRisk || hasCategory;
+
+            const userHoldingTry =
+              typeof heldQuantity === 'number' &&
+              Number.isFinite(heldQuantity) &&
+              heldQuantity > 0 &&
+              typeof asset.priceLocal === 'number' &&
+              Number.isFinite(asset.priceLocal) &&
+              asset.priceLocal > 0
+                ? heldQuantity * asset.priceLocal
+                : 0;
+
+            const tefasReturnPeriods: Array<{ label: string; val: number | null | undefined }> =
+              data !== null
+                ? [
+                    { label: '1A', val: data.return_1m_pct },
+                    { label: '3A', val: data.return_3m_pct },
+                    ...(typeof data.return_6m_pct === 'number' && Number.isFinite(data.return_6m_pct)
+                      ? [{ label: '6A', val: data.return_6m_pct }]
+                      : []),
+                    ...(typeof data.return_ytd_pct === 'number' && Number.isFinite(data.return_ytd_pct)
+                      ? [{ label: 'YBB', val: data.return_ytd_pct }]
+                      : []),
+                    { label: '1Y', val: data.return_1y_pct },
+                    ...(typeof data.return_3y_pct === 'number' && Number.isFinite(data.return_3y_pct)
+                      ? [{ label: '3Y', val: data.return_3y_pct }]
+                      : []),
+                  ]
+                : [];
+
+            return (
+              <>
+                <section className="asset-detail-section" aria-label="Portföy Dağılımı">
+                  <div className="asset-detail-section-head">
+                    <h3 className="asset-detail-section-title">Fon İçeriği (Portföy Dağılımı)</h3>
+                    <div className="tefas-alloc-badges">
+                      {effectiveAllocDate && (
+                        <span className="pill pill-neutral mono">{effectiveAllocDate}</span>
+                      )}
+                      {tefasAlloc.length > 0 && (
+                        <span className="pill pill-teal mono">{tefasAlloc.length} kalem</span>
+                      )}
+                    </div>
+                  </div>
+
+                  {userHoldingTry > 0 && (
+                    <div className="tefas-user-holding-note" data-testid="tefas-user-holding-note">
+                      Senin bu fondaki yatırımın:{' '}
+                      <strong className="mono">{formatTry(userHoldingTry, { decimals: 2 })}</strong>{' '}
+                      <span className="mono">
+                        ({(heldQuantity as number).toLocaleString('tr-TR', { maximumFractionDigits: 4 })} pay)
+                      </span>
+                    </div>
+                  )}
+
+                  {tefasAlloc.length === 0 ? (
+                    <div className="asset-detail-empty-note">
+                      {loading
+                        ? 'Fon içeriği yükleniyor…'
+                        : 'Portföy dağılım verisi henüz mevcut değil.'}
+                    </div>
+                  ) : (
+                    <>
+                      <div
+                        className="tefas-stacked-bar"
+                        data-testid="tefas-stacked-bar"
+                        role="img"
+                        aria-label="Fon yatırım araçları dağılım çubuğu"
+                      >
+                        {tefasAlloc.map((item, idx) => {
+                          const pct = Number.isFinite(item.pct)
+                            ? Math.max(0, Math.min(100, item.pct))
+                            : 0;
+                          if (pct <= 0) return null;
+                          const color = TEFAS_BAR_COLORS[idx % TEFAS_BAR_COLORS.length];
+                          return (
+                            <div
+                              key={`stack-${item.label}-${idx}`}
+                              className="tefas-stacked-seg"
+                              style={{ flexGrow: pct, width: `${pct}%`, background: color }}
+                              title={`${item.label}: ${formatPct(pct, { decimals: 1 })}`}
+                            />
+                          );
+                        })}
+                      </div>
+
+                      <ul className="tefas-alloc-list">
+                        {tefasAlloc.map((item, idx) => {
+                          const pct = Number.isFinite(item.pct)
+                            ? Math.max(0, Math.min(100, item.pct))
+                            : 0;
+                          const color = TEFAS_BAR_COLORS[idx % TEFAS_BAR_COLORS.length];
+                          const fundInstrumentTry = hasAum
+                            ? ((effectiveAumTry as number) * pct) / 100
+                            : null;
+                          const userInstrumentTry =
+                            userHoldingTry > 0 ? (userHoldingTry * pct) / 100 : null;
+
+                          return (
+                            <li key={`${item.label}-${idx}`} className="tefas-alloc-item">
+                              <div className="tefas-alloc-row">
+                                <span className="tefas-alloc-label-wrap">
+                                  <span
+                                    className="tefas-alloc-dot"
+                                    style={{ background: color }}
+                                    aria-hidden="true"
+                                  />
+                                  <span className="tefas-alloc-label">{item.label}</span>
+                                </span>
+                                <span className="tefas-alloc-values">
+                                  {fundInstrumentTry !== null && (
+                                    <strong
+                                      className="tefas-alloc-amount mono"
+                                      title={formatTry(fundInstrumentTry, { decimals: 0 })}
+                                    >
+                                      {formatCompactTry(fundInstrumentTry)}
+                                    </strong>
+                                  )}
+                                  <strong className="tefas-alloc-pct mono">
+                                    {formatPct(pct, { decimals: 1 })}
+                                  </strong>
+                                </span>
+                              </div>
+                              <div className="tefas-alloc-bar" aria-hidden="true">
+                                <div
+                                  className="tefas-alloc-fill"
+                                  style={{ width: `${Math.max(pct, 1)}%`, background: color }}
+                                />
+                              </div>
+                              {userInstrumentTry !== null && (
+                                <div className="tefas-alloc-user-share mono">
+                                  Senin payın: {formatTry(userInstrumentTry, { decimals: 2 })}
+                                </div>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </>
+                  )}
+                </section>
+
+                {hasTefasOverview && (
+                  <section className="asset-detail-section" aria-label="Fon Özeti">
+                    <h3 className="asset-detail-section-title">Fon Özeti</h3>
+                    <div
+                      className="fundamental-grid tefas-overview-grid"
+                      data-testid="tefas-fund-overview"
+                    >
+                      {hasAum && (
+                        <div className="fundamental-cell">
+                          <span className="fundamental-label">Fon Büyüklüğü</span>
+                          <strong
+                            className="fundamental-value mono"
+                            title={formatTry(effectiveAumTry as number, { decimals: 0 })}
+                          >
+                            {formatCompactTry(effectiveAumTry as number)}
+                          </strong>
+                        </div>
+                      )}
+                      {hasInvestors && (
+                        <div className="fundamental-cell">
+                          <span className="fundamental-label">Yatırımcı Sayısı</span>
+                          <strong className="fundamental-value mono">
+                            {`${Math.round(effectiveInvestorCount as number).toLocaleString('tr-TR')} kişi`}
+                          </strong>
+                        </div>
+                      )}
+                      {hasRisk && (
+                        <div className="fundamental-cell">
+                          <span className="fundamental-label">Risk Düzeyi</span>
+                          <strong className="fundamental-value mono">{`${effectiveRiskLevel} / 7`}</strong>
+                        </div>
+                      )}
+                      {hasCategory && (
+                        <div className="fundamental-cell">
+                          <span className="fundamental-label">Şemsiye Türü</span>
+                          <strong
+                            className="fundamental-value tefas-overview-cat"
+                            title={effectiveCategory ?? undefined}
+                          >
+                            {effectiveCategory}
+                          </strong>
+                        </div>
+                      )}
+                    </div>
+                  </section>
+                )}
+
+                {tefasReturnPeriods.length > 0 && (
+                  <section className="asset-detail-section" aria-label="TEFAS Dönem Getirileri">
+                    <h3 className="asset-detail-section-title">Dönem Getirileri</h3>
+                    <div className="tefas-returns-grid">
+                      {tefasReturnPeriods.map((period) => {
+                        const hasVal = typeof period.val === 'number' && Number.isFinite(period.val);
+                        const tone = hasVal ? ((period.val as number) >= 0 ? 'pos' : 'neg') : '';
+                        return (
+                          <div key={period.label} className="fundamental-cell tefas-return-cell">
+                            <span className="fundamental-label">{period.label} Getiri</span>
+                            <strong className={`fundamental-value mono ${tone}`}>
+                              {hasVal ? formatPct(period.val as number, { signed: true }) : '—'}
+                            </strong>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+              </>
+            );
+          })()}
+
+          {(isTefas || showTefasView) && (
+            <AssetPriceChart
+              symbol={asset.symbol}
+              currency={asset.currency}
+              decimals={priceDecimals}
+            />
           )}
 
           {!loading && !error && (hasDayRange || hasWeek52Range) && data && (
@@ -580,6 +877,7 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
             </section>
           )}
 
+          {!isTefas && !showTefasView && (
           <section className="asset-detail-section" aria-label="Teknik Analiz Özeti">
             <div className="asset-detail-section-head">
               <h3 className="asset-detail-section-title">Teknik Analiz Özeti</h3>
@@ -720,6 +1018,7 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
               )}
             </div>
           </section>
+          )}
 
           {showEquityView && data && (
             <>
@@ -804,224 +1103,6 @@ export const AssetDetailDrawer: React.FC<AssetDetailDrawerProps> = ({
               )}
             </>
           )}
-
-          {showTefasView && data && (() => {
-            const hasAum =
-              typeof data.aum_try === 'number' && Number.isFinite(data.aum_try) && data.aum_try > 0;
-            const hasInvestors =
-              typeof data.investor_count === 'number' &&
-              Number.isFinite(data.investor_count) &&
-              data.investor_count > 0;
-            const hasRisk =
-              typeof data.risk_level === 'number' &&
-              Number.isFinite(data.risk_level) &&
-              data.risk_level >= 1;
-            const hasCategory =
-              typeof data.category === 'string' && data.category.trim().length > 0;
-            const hasTefasOverview = hasAum || hasInvestors || hasRisk || hasCategory;
-
-            const userHoldingTry =
-              typeof heldQuantity === 'number' &&
-              Number.isFinite(heldQuantity) &&
-              heldQuantity > 0 &&
-              typeof asset.priceLocal === 'number' &&
-              Number.isFinite(asset.priceLocal) &&
-              asset.priceLocal > 0
-                ? heldQuantity * asset.priceLocal
-                : 0;
-
-            const tefasReturnPeriods: Array<{ label: string; val: number | null | undefined }> = [
-              { label: '1A', val: data.return_1m_pct },
-              { label: '3A', val: data.return_3m_pct },
-              ...(typeof data.return_6m_pct === 'number' && Number.isFinite(data.return_6m_pct)
-                ? [{ label: '6A', val: data.return_6m_pct }]
-                : []),
-              ...(typeof data.return_ytd_pct === 'number' && Number.isFinite(data.return_ytd_pct)
-                ? [{ label: 'YBB', val: data.return_ytd_pct }]
-                : []),
-              { label: '1Y', val: data.return_1y_pct },
-              ...(typeof data.return_3y_pct === 'number' && Number.isFinite(data.return_3y_pct)
-                ? [{ label: '3Y', val: data.return_3y_pct }]
-                : []),
-            ];
-
-            return (
-              <>
-                {hasTefasOverview && (
-                  <section className="asset-detail-section" aria-label="Fon Özeti">
-                    <h3 className="asset-detail-section-title">Fon Özeti</h3>
-                    <div
-                      className="fundamental-grid tefas-overview-grid"
-                      data-testid="tefas-fund-overview"
-                    >
-                      {hasAum && (
-                        <div className="fundamental-cell">
-                          <span className="fundamental-label">Fon Büyüklüğü</span>
-                          <strong
-                            className="fundamental-value mono"
-                            title={formatTry(data.aum_try as number, { decimals: 0 })}
-                          >
-                            {formatCompactTry(data.aum_try as number)}
-                          </strong>
-                        </div>
-                      )}
-                      {hasInvestors && (
-                        <div className="fundamental-cell">
-                          <span className="fundamental-label">Yatırımcı Sayısı</span>
-                          <strong className="fundamental-value mono">
-                            {`${Math.round(data.investor_count as number).toLocaleString('tr-TR')} kişi`}
-                          </strong>
-                        </div>
-                      )}
-                      {hasRisk && (
-                        <div className="fundamental-cell">
-                          <span className="fundamental-label">Risk Düzeyi</span>
-                          <strong className="fundamental-value mono">{`${data.risk_level} / 7`}</strong>
-                        </div>
-                      )}
-                      {hasCategory && (
-                        <div className="fundamental-cell">
-                          <span className="fundamental-label">Şemsiye Türü</span>
-                          <strong
-                            className="fundamental-value tefas-overview-cat"
-                            title={data.category ?? undefined}
-                          >
-                            {data.category}
-                          </strong>
-                        </div>
-                      )}
-                    </div>
-                  </section>
-                )}
-
-                <section className="asset-detail-section" aria-label="Portföy Dağılımı">
-                  <div className="asset-detail-section-head">
-                    <h3 className="asset-detail-section-title">Portföy Dağılımı (Fon İçeriği)</h3>
-                    <div className="tefas-alloc-badges">
-                      {data.allocation_date && (
-                        <span className="pill pill-neutral mono">{data.allocation_date}</span>
-                      )}
-                      {tefasAlloc.length > 0 && (
-                        <span className="pill pill-teal mono">{tefasAlloc.length} kalem</span>
-                      )}
-                    </div>
-                  </div>
-
-                  {userHoldingTry > 0 && (
-                    <div className="tefas-user-holding-note" data-testid="tefas-user-holding-note">
-                      Senin bu fondaki yatırımın:{' '}
-                      <strong className="mono">{formatTry(userHoldingTry, { decimals: 2 })}</strong>{' '}
-                      <span className="mono">
-                        ({(heldQuantity as number).toLocaleString('tr-TR', { maximumFractionDigits: 4 })} pay)
-                      </span>
-                    </div>
-                  )}
-
-                  {tefasAlloc.length === 0 ? (
-                    <div className="asset-detail-empty-note">
-                      Portföy dağılım verisi henüz mevcut değil.
-                    </div>
-                  ) : (
-                    <>
-                      <div
-                        className="tefas-stacked-bar"
-                        data-testid="tefas-stacked-bar"
-                        role="img"
-                        aria-label="Fon yatırım araçları dağılım çubuğu"
-                      >
-                        {tefasAlloc.map((item, idx) => {
-                          const pct = Number.isFinite(item.pct)
-                            ? Math.max(0, Math.min(100, item.pct))
-                            : 0;
-                          if (pct <= 0) return null;
-                          const color = TEFAS_BAR_COLORS[idx % TEFAS_BAR_COLORS.length];
-                          return (
-                            <div
-                              key={`stack-${item.label}-${idx}`}
-                              className="tefas-stacked-seg"
-                              style={{ flexGrow: pct, width: `${pct}%`, background: color }}
-                              title={`${item.label}: ${formatPct(pct, { decimals: 1 })}`}
-                            />
-                          );
-                        })}
-                      </div>
-
-                      <ul className="tefas-alloc-list">
-                        {tefasAlloc.map((item, idx) => {
-                          const pct = Number.isFinite(item.pct)
-                            ? Math.max(0, Math.min(100, item.pct))
-                            : 0;
-                          const color = TEFAS_BAR_COLORS[idx % TEFAS_BAR_COLORS.length];
-                          const fundInstrumentTry = hasAum
-                            ? ((data.aum_try as number) * pct) / 100
-                            : null;
-                          const userInstrumentTry =
-                            userHoldingTry > 0 ? (userHoldingTry * pct) / 100 : null;
-
-                          return (
-                            <li key={`${item.label}-${idx}`} className="tefas-alloc-item">
-                              <div className="tefas-alloc-row">
-                                <span className="tefas-alloc-label-wrap">
-                                  <span
-                                    className="tefas-alloc-dot"
-                                    style={{ background: color }}
-                                    aria-hidden="true"
-                                  />
-                                  <span className="tefas-alloc-label">{item.label}</span>
-                                </span>
-                                <span className="tefas-alloc-values">
-                                  {fundInstrumentTry !== null && (
-                                    <strong
-                                      className="tefas-alloc-amount mono"
-                                      title={formatTry(fundInstrumentTry, { decimals: 0 })}
-                                    >
-                                      {formatCompactTry(fundInstrumentTry)}
-                                    </strong>
-                                  )}
-                                  <strong className="tefas-alloc-pct mono">
-                                    {formatPct(pct, { decimals: 1 })}
-                                  </strong>
-                                </span>
-                              </div>
-                              <div className="tefas-alloc-bar" aria-hidden="true">
-                                <div
-                                  className="tefas-alloc-fill"
-                                  style={{ width: `${Math.max(pct, 1)}%`, background: color }}
-                                />
-                              </div>
-                              {userInstrumentTry !== null && (
-                                <div className="tefas-alloc-user-share mono">
-                                  Senin payın: {formatTry(userInstrumentTry, { decimals: 2 })}
-                                </div>
-                              )}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </>
-                  )}
-                </section>
-
-                <section className="asset-detail-section" aria-label="TEFAS Dönem Getirileri">
-                  <h3 className="asset-detail-section-title">Dönem Getirileri</h3>
-                  <div className="tefas-returns-grid">
-                    {tefasReturnPeriods.map((period) => {
-                      const hasVal = typeof period.val === 'number' && Number.isFinite(period.val);
-                      const tone = hasVal ? ((period.val as number) >= 0 ? 'pos' : 'neg') : '';
-                      return (
-                        <div key={period.label} className="fundamental-cell tefas-return-cell">
-                          <span className="fundamental-label">{period.label} Getiri</span>
-                          <strong className={`fundamental-value mono ${tone}`}>
-                            {hasVal ? formatPct(period.val as number, { signed: true }) : '—'}
-                          </strong>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </section>
-              </>
-            );
-          })()}
 
           {showUnsupportedView && (
             <div className="asset-detail-unsupported" data-testid="asset-detail-unsupported">

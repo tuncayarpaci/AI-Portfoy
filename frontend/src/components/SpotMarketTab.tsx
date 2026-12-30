@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { apiClient, ApiError } from '../api/client';
 import type {
   MarketHint,
@@ -6,7 +6,6 @@ import type {
   PositionItem,
   SpotStockItem,
   SpotWatchlistResponse,
-  TefasAllocationItem,
   TefasScreenerItem,
 } from '../types/api';
 import { formatPct, formatTry, formatUsd } from '../utils/format';
@@ -18,34 +17,11 @@ import { SpotOrderModal, validSpotPrice, type SpotOrderTarget } from './SpotOrde
 
 import { TefasScreenerView } from './TefasScreenerView';
 
-const TEFAS_BAR_COLORS = [
-  '#10b981',
-  '#38bdf8',
-  '#f59e0b',
-  '#8b5cf6',
-  '#14b8a6',
-  '#f43f5e',
-  '#64748b',
-];
 
-interface LazyFundDetail {
-  allocation: TefasAllocationItem[];
-  allocation_date?: string | null;
-  aum_try?: number | null;
-  investor_count?: number | null;
-  risk_level?: number | null;
-  category?: string | null;
-  loading?: boolean;
-  attempted?: boolean;
-}
 
-function formatCompactTry(val: number, billionDecimals = 1): string {
-  if (!Number.isFinite(val) || val <= 0) return '₺0';
-  if (val >= 1_000_000_000_000) return `₺${(val / 1_000_000_000_000).toFixed(2)} Tn`;
-  if (val >= 1_000_000_000) return `₺${(val / 1_000_000_000).toFixed(billionDecimals)} Mr`;
-  if (val >= 1_000_000) return `₺${(val / 1_000_000).toFixed(1)} Mn`;
-  return `₺${Math.round(val).toLocaleString('tr-TR')}`;
-}
+
+
+
 
 interface SpotMarketTabProps {
   tick: MarketTick | null;
@@ -127,68 +103,6 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
   const [adding, setAdding] = useState(false);
   const [orderTarget, setOrderTarget] = useState<SpotOrderTarget | null>(null);
   const [detailAsset, setDetailAsset] = useState<AssetDetailContext | null>(null);
-  const [expandedFunds, setExpandedFunds] = useState<Record<string, boolean>>({});
-  const [lazyFundDetails, setLazyFundDetails] = useState<Record<string, LazyFundDetail>>({});
-  const mountedRef = useRef(true);
-  const inFlightFundsRef = useRef<Set<string>>(new Set());
-  const autoPrefetchedRef = useRef<Set<string>>(new Set());
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const fetchFundDetail = useCallback(async (symbol: string) => {
-    if (!symbol || inFlightFundsRef.current.has(symbol)) return;
-    inFlightFundsRef.current.add(symbol);
-    setLazyFundDetails((prev) => ({
-      ...prev,
-      [symbol]: {
-        ...(prev[symbol] ?? { allocation: [] }),
-        loading: true,
-        attempted: true,
-      },
-    }));
-    try {
-      const res = await apiClient.getAssetFundamentals(symbol);
-      if (!mountedRef.current) return;
-      setLazyFundDetails((prev) => ({
-        ...prev,
-        [symbol]: {
-          allocation: Array.isArray(res.allocation) ? res.allocation : [],
-          allocation_date: res.allocation_date ?? null,
-          aum_try: res.aum_try ?? null,
-          investor_count: res.investor_count ?? null,
-          risk_level: res.risk_level ?? null,
-          category: res.category ?? null,
-          loading: false,
-          attempted: true,
-        },
-      }));
-    } catch {
-      if (!mountedRef.current) return;
-      setLazyFundDetails((prev) => ({
-        ...prev,
-        [symbol]: {
-          ...(prev[symbol] ?? { allocation: [] }),
-          loading: false,
-          attempted: true,
-        },
-      }));
-    } finally {
-      inFlightFundsRef.current.delete(symbol);
-    }
-  }, []);
-
-  const toggleFundExpand = (symbol: string, hasAlloc: boolean) => {
-    const willExpand = !expandedFunds[symbol];
-    setExpandedFunds((prev) => ({ ...prev, [symbol]: willExpand }));
-    if (willExpand && !hasAlloc) {
-      void fetchFundDetail(symbol);
-    }
-  };
 
   const loadWatchlist = useCallback(async () => {
     try {
@@ -257,22 +171,6 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
     (!participationOnly || st.is_participation) &&
     (!query || searchKey(st.symbol + ' ' + st.display_name).includes(query)),
   );
-
-  useEffect(() => {
-    if (activeSubTab !== 'watchlist' || marketFilter !== 'TEFAS_FUND' || !watchlist) return;
-    const tefasItems = stocks.filter((st) => resolveStockCategory(st) === 'TEFAS_FUND');
-    const missing = tefasItems
-      .filter(
-        (st) =>
-          (!Array.isArray(st.allocation) || st.allocation.length === 0) &&
-          !autoPrefetchedRef.current.has(st.symbol),
-      )
-      .slice(0, 6);
-    for (const item of missing) {
-      autoPrefetchedRef.current.add(item.symbol);
-      void fetchFundDetail(item.symbol);
-    }
-  }, [activeSubTab, marketFilter, watchlist, stocks, fetchFundDetail]);
   const openDetails = (st: SpotStockItem) => {
     const source = st.symbol === 'XAUTRY_GR' ? gramSource : st.symbol === 'XAUUSD' ? onsSource
       : st.market === 'TEFAS' ? 'TEFAS' : resolveStockCategory(st) === 'CRYPTO_SPOT' ? 'Binance'
@@ -285,6 +183,12 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
       quoteSource: source,
       formula: st.symbol === 'XAUTRY_GR' ? '(PAXGUSDT ÷ 31,1034768) × USDTTRY'
         : st.symbol === 'XAUUSD' && onsYahooRef ? 'Yahoo referansı ' + formatUsd(onsYahooRef) : undefined,
+      initialAllocation: st.allocation,
+      initialAllocationDate: st.allocation_date,
+      initialAumTry: st.aum_try,
+      initialInvestorCount: st.investor_count,
+      initialRiskLevel: st.risk_level,
+      initialCategory: st.category,
     });
   };
 
@@ -376,6 +280,10 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
       fundType: item.fund_type,
       tradable: item.tradable && item.fund_type.toUpperCase() !== 'EMK',
       isParticipation: item.is_participation,
+      initialAumTry: item.aum_try ?? item.fund_size_try ?? null,
+      initialInvestorCount: item.investor_count ?? null,
+      initialRiskLevel: item.risk_level ?? item.risk_value ?? null,
+      initialCategory: item.category ?? null,
     });
   };
 
@@ -538,287 +446,59 @@ export const SpotMarketTab: React.FC<SpotMarketTabProps> = ({
                 const sub = isGold ? (st.symbol === 'XAUUSD' ? 'Ons · USD' : 'Gram · TRY') : st.display_name;
                 const price = st.currency === 'TRY' ? formatTry : formatUsd;
                 const canRemove = isAdmin && manage && !isGold;
-
-                const lazyFund = isTefas ? lazyFundDetails[st.symbol] : undefined;
-                const rawAlloc = isTefas
-                  ? Array.isArray(st.allocation) && st.allocation.length > 0
-                    ? st.allocation
-                    : lazyFund?.allocation ?? []
-                  : [];
-                const alloc = isTefas
-                  ? [...rawAlloc]
-                      .filter(
-                        (item) =>
-                          typeof item.pct === 'number' &&
-                          Number.isFinite(item.pct) &&
-                          item.pct > 0,
-                      )
-                      .sort((a, b) => b.pct - a.pct)
-                  : [];
-                const aumTry = isTefas
-                  ? typeof st.aum_try === 'number' && Number.isFinite(st.aum_try) && st.aum_try > 0
-                    ? st.aum_try
-                    : typeof lazyFund?.aum_try === 'number' &&
-                        Number.isFinite(lazyFund.aum_try) &&
-                        lazyFund.aum_try > 0
-                      ? lazyFund.aum_try
-                      : null
-                  : null;
-                const investorCount = isTefas
-                  ? typeof st.investor_count === 'number' &&
-                    Number.isFinite(st.investor_count) &&
-                    st.investor_count > 0
-                    ? st.investor_count
-                    : typeof lazyFund?.investor_count === 'number' &&
-                        Number.isFinite(lazyFund.investor_count) &&
-                        lazyFund.investor_count > 0
-                      ? lazyFund.investor_count
-                      : null
-                  : null;
-                const riskLevel = isTefas
-                  ? typeof st.risk_level === 'number' &&
-                    Number.isFinite(st.risk_level) &&
-                    st.risk_level >= 1
-                    ? st.risk_level
-                    : typeof lazyFund?.risk_level === 'number' &&
-                        Number.isFinite(lazyFund.risk_level) &&
-                        lazyFund.risk_level >= 1
-                      ? lazyFund.risk_level
-                      : null
-                  : null;
-                const allocDate = isTefas
-                  ? st.allocation_date ?? lazyFund?.allocation_date ?? null
-                  : null;
-                const fundCategory = isTefas
-                  ? st.category ?? lazyFund?.category ?? null
-                  : null;
-                const isExpanded = isTefas && Boolean(expandedFunds[st.symbol]);
-                const isLoadingFund = isTefas && Boolean(lazyFund?.loading);
-
                 return (
-                  <React.Fragment key={st.symbol}>
-                    <tr className={isExpanded ? 'is-tefas-expanded' : undefined}>
-                      <td>
-                        <button type="button" className="market-name" onClick={() => openDetails(st)}
-                          aria-label={name + ' ayrıntıları'}>
-                          <strong>{name}</strong>
-                          <span title={sub}>{sub}</span>
-                        </button>
-                        {st.is_participation && (
-                          <span className="market-participation" data-testid={'spot-participation-badge-' + st.symbol}
-                            title={st.participation_indices?.length ? 'Katılım Endeksi Uygun (' + st.participation_indices.join(', ') + ')' : 'Katılım'}>
-                            Katılım
-                          </span>
-                        )}
-                        {isTefas && (
-                          <div
-                            className="spot-tefas-summary"
-                            data-testid={`spot-tefas-summary-${st.symbol}`}
-                          >
-                            {alloc.length > 0 ? (
-                              <>
-                                <div className="spot-tefas-mini-bar" aria-hidden="true">
-                                  {alloc.map((item, idx) => {
-                                    const pct = Math.max(0, Math.min(100, item.pct));
-                                    const color = TEFAS_BAR_COLORS[idx % TEFAS_BAR_COLORS.length];
-                                    return (
-                                      <span
-                                        key={`${item.label}-${idx}`}
-                                        style={{
-                                          flexGrow: pct,
-                                          width: `${pct}%`,
-                                          background: color,
-                                        }}
-                                        title={`${item.label}: %${pct.toFixed(1)}`}
-                                      />
-                                    );
-                                  })}
-                                </div>
-                                <div className="spot-tefas-chips">
-                                  {alloc.slice(0, 3).map((item, idx) => {
-                                    const pct = Math.max(0, Math.min(100, item.pct));
-                                    const color = TEFAS_BAR_COLORS[idx % TEFAS_BAR_COLORS.length];
-                                    const chipTry = aumTry ? (aumTry * pct) / 100 : null;
-                                    return (
-                                      <span key={`${item.label}-${idx}`} className="spot-tefas-chip">
-                                        <i style={{ background: color }} aria-hidden="true" />
-                                        <span>{item.label}</span>
-                                        <strong>%{pct.toFixed(1)}</strong>
-                                        {chipTry !== null && (
-                                          <em>({formatCompactTry(chipTry, 1)})</em>
-                                        )}
-                                      </span>
-                                    );
-                                  })}
-                                  {alloc.length > 3 && (
-                                    <span className="spot-tefas-chip-more">
-                                      +{alloc.length - 3} araç
-                                    </span>
-                                  )}
-                                  {aumTry !== null && (
-                                    <span
-                                      className="spot-tefas-chip-aum"
-                                      title={formatTry(aumTry, { decimals: 0 })}
-                                    >
-                                      Toplam: {formatCompactTry(aumTry, 1)}
-                                    </span>
-                                  )}
-                                </div>
-                                <button
-                                  type="button"
-                                  className="spot-tefas-toggle"
-                                  data-testid={`spot-tefas-toggle-${st.symbol}`}
-                                  aria-expanded={isExpanded}
-                                  onClick={() => toggleFundExpand(st.symbol, true)}
-                                >
-                                  {isExpanded
-                                    ? 'İçeriği gizle ▴'
-                                    : `Tüm içerik (${alloc.length} araç) ▾`}
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                className="spot-tefas-toggle"
-                                data-testid={`spot-tefas-toggle-${st.symbol}`}
-                                aria-expanded={isExpanded}
-                                onClick={() => toggleFundExpand(st.symbol, false)}
-                              >
-                                {isLoadingFund
-                                  ? 'İçerik yükleniyor…'
-                                  : isExpanded
-                                    ? 'İçeriği gizle ▴'
-                                    : 'Fon içeriğini göster ▾'}
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </td>
-                      <td className="market-price">
-                        {st.price_local > 0 ? (
-                          <>
-                            {price(st.price_local, { decimals })}
-                            {st.stale ? <small>Gecikmeli</small> : !st.market_open && !isTefas && <small>Piyasa kapalı</small>}
-                          </>
-                        ) : <small>Veri yok</small>}
-                      </td>
-                      <td className={'market-change ' + (st.change_pct < 0 ? 'neg' : st.change_pct > 0 ? 'pos' : '')}>
-                        {st.price_local > 0 ? formatPct(st.change_pct, { signed: true }) : '—'}
-                      </td>
-                      <td>
-                        {canRemove ? (
-                          <button className="market-action remove" type="button" aria-label={name + ' izleme listesinden kaldır'}
-                            onClick={() => void handleRemoveSymbol(st.symbol)}>Kaldır</button>
-                        ) : (
+                  <tr key={st.symbol}>
+                    <td>
+                      <button type="button" className="market-name" onClick={() => openDetails(st)}
+                        aria-label={name + ' ayrıntıları'}>
+                        <strong>{name}</strong>
+                        <span title={sub}>{sub}</span>
+                      </button>
+                      {st.is_participation && (
+                        <span className="market-participation" data-testid={'spot-participation-badge-' + st.symbol}
+                          title={st.participation_indices?.length ? 'Katılım Endeksi Uygun (' + st.participation_indices.join(', ') + ')' : 'Katılım'}>
+                          Katılım
+                        </span>
+                      )}
+                    </td>
+                    <td className="market-price">
+                      {st.price_local > 0 ? (
+                        <>
+                          {price(st.price_local, { decimals })}
+                          {st.stale ? <small>Gecikmeli</small> : !st.market_open && !isTefas && <small>Piyasa kapalı</small>}
+                        </>
+                      ) : <small>Veri yok</small>}
+                    </td>
+                    <td className={'market-change ' + (st.change_pct < 0 ? 'neg' : st.change_pct > 0 ? 'pos' : '')}>
+                      {st.price_local > 0 ? formatPct(st.change_pct, { signed: true }) : '—'}
+                    </td>
+                    <td>
+                      {canRemove ? (
+                        <button className="market-action remove" type="button" aria-label={name + ' izleme listesinden kaldır'}
+                          onClick={() => void handleRemoveSymbol(st.symbol)}>Kaldır</button>
+                      ) : (
+                        <div className="market-row-actions">
+                          {isTefas && (
+                            <button
+                              type="button"
+                              className="market-action secondary tefas-info-btn"
+                              data-testid={`spot-tefas-info-${st.symbol}`}
+                              aria-label={`${name} fon içeriği`}
+                              title={`${name} fon içeriği ve ayrıntıları`}
+                              onClick={() => openDetails(st)}
+                            >
+                              <span className="tefas-info-icon" aria-hidden="true">ℹ</span>
+                              <span className="tefas-info-text">Fon İçeriği</span>
+                            </button>
+                          )}
                           <button className="market-action" type="button" aria-label={name + (held > 0 ? ' Al / Sat' : ' Al')}
                             disabled={!hasQuote(st)} onClick={() => handleOpenTradeFromDrawer(st.symbol)}>
                             {held > 0 ? 'Al / Sat' : 'Al'}
                           </button>
-                        )}
-                      </td>
-                    </tr>
-                    {isExpanded && (
-                      <tr
-                        className="spot-tefas-detail-row"
-                        data-testid={`spot-tefas-detail-${st.symbol}`}
-                      >
-                        <td colSpan={4}>
-                          <div className="spot-tefas-detail-card">
-                            <div className="spot-tefas-detail-head">
-                              <div className="spot-tefas-detail-meta">
-                                <strong>{st.symbol} Fon İçeriği</strong>
-                                {fundCategory && (
-                                  <span className="spot-tefas-meta-pill">{fundCategory}</span>
-                                )}
-                                {aumTry !== null && (
-                                  <span
-                                    className="spot-tefas-meta-pill"
-                                    title={formatTry(aumTry, { decimals: 0 })}
-                                  >
-                                    Fon Büyüklüğü: {formatCompactTry(aumTry, 1)}
-                                  </span>
-                                )}
-                                {investorCount !== null && (
-                                  <span className="spot-tefas-meta-pill">
-                                    Yatırımcı: {Math.round(investorCount).toLocaleString('tr-TR')} kişi
-                                  </span>
-                                )}
-                                {riskLevel !== null && (
-                                  <span className="spot-tefas-meta-pill">
-                                    Risk: {riskLevel}/7
-                                  </span>
-                                )}
-                                {allocDate && (
-                                  <span className="spot-tefas-meta-pill">
-                                    Dağılım Tarihi: {allocDate}
-                                  </span>
-                                )}
-                              </div>
-                              <button
-                                type="button"
-                                className="spot-tefas-drawer-link"
-                                onClick={() => openDetails(st)}
-                              >
-                                Grafik & Tam Analiz →
-                              </button>
-                            </div>
-                            {isLoadingFund && alloc.length === 0 ? (
-                              <div className="spot-tefas-detail-empty" role="status">
-                                Fon dağılımı yükleniyor…
-                              </div>
-                            ) : alloc.length === 0 ? (
-                              <div className="spot-tefas-detail-empty">
-                                Bu fon için güncel portföy dağılım verisi bulunamadı.
-                              </div>
-                            ) : (
-                              <ul className="spot-tefas-alloc-grid">
-                                {alloc.map((item, idx) => {
-                                  const pct = Math.max(0, Math.min(100, item.pct));
-                                  const color = TEFAS_BAR_COLORS[idx % TEFAS_BAR_COLORS.length];
-                                  const instrumentTry = aumTry !== null ? (aumTry * pct) / 100 : null;
-                                  const userShareTry =
-                                    held > 0 && st.price_local > 0
-                                      ? (held * st.price_local * pct) / 100
-                                      : null;
-                                  return (
-                                    <li key={`${item.label}-${idx}`} className="spot-tefas-alloc-item">
-                                      <div className="spot-tefas-alloc-top">
-                                        <span className="spot-tefas-alloc-name">
-                                          <i style={{ background: color }} aria-hidden="true" />
-                                          <span>{item.label}</span>
-                                        </span>
-                                        <span className="spot-tefas-alloc-nums">
-                                          {instrumentTry !== null && (
-                                            <span
-                                              className="spot-tefas-alloc-try"
-                                              title={formatTry(instrumentTry, { decimals: 0 })}
-                                            >
-                                              {formatCompactTry(instrumentTry, 2)}
-                                            </span>
-                                          )}
-                                          <strong className="spot-tefas-alloc-pct">
-                                            {formatPct(pct, { decimals: 2 })}
-                                          </strong>
-                                        </span>
-                                      </div>
-                                      <div className="spot-tefas-alloc-track" aria-hidden="true">
-                                        <span style={{ width: `${pct}%`, background: color }} />
-                                      </div>
-                                      {userShareTry !== null && (
-                                        <div className="spot-tefas-alloc-user">
-                                          Senin payın: {formatTry(userShareTry, { decimals: 2 })}
-                                        </div>
-                                      )}
-                                    </li>
-                                  );
-                                })}
-                              </ul>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </React.Fragment>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
                 );
               })}
             </tbody>
