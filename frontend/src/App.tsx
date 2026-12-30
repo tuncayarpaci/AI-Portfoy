@@ -9,7 +9,6 @@ import { BottomDock } from './components/BottomDock';
 import { CryptoQuantTab } from './components/CryptoQuantTab';
 import { DuelArenaTab } from './components/DuelArenaTab';
 import { InterestVaultTab } from './components/InterestVaultTab';
-import { KpiStrip } from './components/KpiStrip';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { MobileQuickTradeSheet } from './components/MobileQuickTradeSheet';
 import { PortfolioAssistantDrawer } from './components/PortfolioAssistantDrawer';
@@ -91,7 +90,6 @@ export const App: React.FC = () => {
     equityPoints,
     equityRange,
     setEquityRange,
-    loading,
     refreshAll,
     refreshEquityCurve,
   } = usePortfolio({ enabled: isTerminalReady, isAdmin });
@@ -329,7 +327,6 @@ export const App: React.FC = () => {
       />
 
       <div className="portfolio-overview-strip">
-        <KpiStrip summary={liveSummary} liveUsdTry={usdTryRate} loading={loading} />
         <AllocationBar allocation={liveSummary?.allocation ?? []} onJumpTab={setActiveTab} />
       </div>
 
