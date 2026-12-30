@@ -121,14 +121,18 @@ describe('MobileQuickTradeSheet', () => {
     fireEvent.click(buyBtn);
     expect(buyBtn).toHaveAttribute('aria-pressed', 'true');
 
-    // Quick preset chip ($250)
-    fireEvent.click(screen.getByRole('button', { name: '$250' }));
     const amountInput = screen.getByLabelText('Tutar (USD)') as HTMLInputElement;
+    for (const [name, amount] of [['%25', '250.00'], ['%50', '500.00'], ['%75', '750.00'], ['Tümü', '1000.00']]) {
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(amountInput.value).toBe(amount);
+    }
+    expect(placeSpy).not.toHaveBeenCalled();
+    fireEvent.click(sellBtn);
+    expect(amountInput.value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: '$250' }));
     expect(amountInput.value).toBe('250');
-
-    // %50 chip -> 500.00
-    fireEvent.click(screen.getByRole('button', { name: '%50' }));
-    expect(amountInput.value).toBe('500.00');
+    fireEvent.click(buyBtn);
+    expect(amountInput.value).toBe('');
 
     // Virgüllü tutar desteği
     fireEvent.change(amountInput, { target: { value: '125,50' } });

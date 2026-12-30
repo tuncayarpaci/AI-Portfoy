@@ -68,6 +68,7 @@ export interface PortfolioSummary {
   equity_usd: number;
   equity_try: number;
   cash_usd: number;
+  spot_cash_usd?: number;
   initial_balance_usd: number;
   total_return_usd: number;
   total_return_pct: number;

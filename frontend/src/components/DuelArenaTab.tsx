@@ -1,5 +1,5 @@
 import './tools.css';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient, ApiError } from '../api/client';
 import type {
   AIConfig,
@@ -18,6 +18,7 @@ import { formatPct, formatTry, formatUsd } from '../utils/format';
 import { AssetDetailDrawer, type AssetDetailContext } from './AssetDetailDrawer';
 import { AssetTooltip } from './AssetTooltip';
 import { DuelEquityChart } from './DuelEquityChart';
+import { EquityPeriod } from './EquityPeriod';
 import { EconomicCalendarCard } from './EconomicCalendarCard';
 import { SvgSparkline } from './SvgSparkline';
 
@@ -332,6 +333,7 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
   const [overview, setOverview] = useState<DuelOverviewResponse | null>(null);
   const [curve, setCurve] = useState<DuelEquityCurveResponse>({ range: '7d', user: [], ai: [] });
   const [curveRange, setCurveRange] = useState<EquityRange>('7d');
+  const curveRequest = useRef(0);
   const [benchmark, setBenchmark] = useState<BenchmarkId>('NONE');
   const [decisions, setDecisions] = useState<AIDecisionLog[]>([]);
   const [userPositions, setUserPositions] = useState<PositionItem[]>([]);
@@ -355,12 +357,11 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
   const [detailAsset, setDetailAsset] = useState<AssetDetailContext | null>(null);
 
   const loadArenaData = useCallback(
-    async (rangeOverride?: EquityRange, benchmarkOverride?: BenchmarkId) => {
-      const targetRange = rangeOverride ?? curveRange;
-      const targetBenchmark = benchmarkOverride ?? benchmark;
+    async () => {
+      const requestId = ++curveRequest.current;
       const results = await Promise.allSettled([
         apiClient.getDuelOverview(),
-        apiClient.getDuelEquityCurve(targetRange, targetBenchmark),
+        apiClient.getDuelEquityCurve(curveRange, benchmark),
         apiClient.getAiDecisions(15),
         apiClient.getPositions('open', 'all', 'USER'),
         apiClient.getPositions('open', 'all', 'AI'),
@@ -394,7 +395,7 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
           );
         }
       }
-      if (results[1].status === 'fulfilled') {
+      if (requestId === curveRequest.current && results[1].status === 'fulfilled') {
         setCurve(results[1].value);
       }
       if (results[2].status === 'fulfilled') {
@@ -440,17 +441,22 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
     const timer = window.setInterval(() => {
       void loadArenaData();
     }, 12000);
-    return () => window.clearInterval(timer);
+    return () => {
+      ++curveRequest.current;
+      window.clearInterval(timer);
+    };
   }, [loadArenaData, refreshKey]);
 
   const handleRangeChange = (next: EquityRange) => {
+    if (next === curveRange) return;
+    setCurve({ range: next, user: [], ai: [] });
     setCurveRange(next);
-    void loadArenaData(next, benchmark);
   };
 
   const handleBenchmarkChange = (next: BenchmarkId) => {
+    if (next === benchmark) return;
+    setCurve(prev => ({ range: prev.range, user: prev.user, ai: prev.ai }));
     setBenchmark(next);
-    void loadArenaData(curveRange, next);
   };
 
   const handleQuickAllocate = async (template: QuickAllocateTemplate) => {
@@ -924,6 +930,7 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
             height={320}
             ariaLabel={`Sen (${formatUsd(userSnap.equity_usd)}) ve Yapay Zekâ (${formatUsd(aiSnap.equity_usd)}) karşılaştırmalı portföy eğrisi`}
           />
+          <EquityPeriod series={[curve.user, curve.ai, curve.benchmark_series ?? []]} />
         </div>
       </div>
 

@@ -136,6 +136,7 @@ export const App: React.FC = () => {
   const autoTradeEnabled = liveSummary?.risk_shield?.auto_trade_enabled ?? false;
   const usdTryRate = tick?.usd_try ?? liveSummary?.usd_try_rate ?? null;
   const cashUsd = liveSummary?.cash_usd ?? 1000;
+  const spotCashUsd = liveSummary?.spot_cash_usd ?? liveSummary?.cash_usd ?? 0;
   const spotFeePct = settings?.spot_fee_pct ?? liveSummary?.spot_fee_pct ?? 0.1;
 
   const handleLogout = useCallback(async () => {
@@ -370,7 +371,7 @@ export const App: React.FC = () => {
           <SpotMarketTab
             tick={tick}
             openPositions={userOpenPositions}
-            cashUsd={cashUsd}
+            cashUsd={spotCashUsd}
             spotFeePct={spotFeePct}
             isAdmin={isAdmin}
             onTradeSuccess={handleSuccess}
@@ -428,7 +429,7 @@ export const App: React.FC = () => {
         initialSellAll={quickTradeSellAll}
         tick={tick}
         openPositions={userOpenPositions}
-        cashUsd={cashUsd}
+        cashUsd={spotCashUsd}
         spotFeePct={spotFeePct}
         onClose={() => setQuickTradeOpen(false)}
         onSuccess={handleSuccess}
