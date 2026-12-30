@@ -801,7 +801,7 @@ export const TefasScreenerView: React.FC<TefasScreenerViewProps> = ({
                               aria-label={`${item.symbol} detay`}
                               onClick={() => onOpenDetail(item)}
                             >
-                              ℹ
+                              ℹ İçerik
                             </button>
                             {item.in_watchlist ? (
                               <span

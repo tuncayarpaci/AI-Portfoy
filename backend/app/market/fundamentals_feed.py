@@ -957,12 +957,28 @@ class FundamentalsService:
         if not row:
             return None
         allocation: list[dict[str, Any]] = []
+        allocation_date: str | None = None
+        aum_try: float | None = None
+        investor_count: int | None = None
         raw_alloc = row.get("allocation_json")
         if raw_alloc:
             try:
                 parsed = orjson.loads(raw_alloc)
                 if isinstance(parsed, list):
                     allocation = parsed
+                elif isinstance(parsed, dict):
+                    items = parsed.get("items")
+                    if isinstance(items, list):
+                        allocation = items
+                    raw_ad = parsed.get("allocation_date")
+                    if isinstance(raw_ad, str) and raw_ad:
+                        allocation_date = raw_ad
+                    raw_aum = parsed.get("aum_try")
+                    if isinstance(raw_aum, (int, float)) and not isinstance(raw_aum, bool):
+                        aum_try = float(raw_aum)
+                    raw_inv = parsed.get("investor_count")
+                    if isinstance(raw_inv, (int, float)) and not isinstance(raw_inv, bool):
+                        investor_count = int(raw_inv)
             except Exception:
                 allocation = []
         return {
@@ -977,17 +993,35 @@ class FundamentalsService:
             "return_3m_pct": row.get("return_3m_pct"),
             "return_1y_pct": row.get("return_1y_pct"),
             "allocation": allocation,
+            "allocation_date": allocation_date,
+            "aum_try": aum_try,
+            "investor_count": investor_count,
             "source": row.get("source"),
             "updated_at": row.get("updated_at"),
             "is_stale": False,
         }
 
     async def _write_fundamentals_db(self, record: dict[str, Any]) -> None:
-        alloc_json = (
-            orjson.dumps(record.get("allocation") or []).decode("utf-8")
-            if record.get("allocation")
-            else None
+        alloc_list = record.get("allocation") or []
+        alloc_date = record.get("allocation_date")
+        aum_try = record.get("aum_try")
+        investor_count = record.get("investor_count")
+        has_tefas_meta = (
+            alloc_date is not None or aum_try is not None or investor_count is not None
         )
+        if has_tefas_meta:
+            alloc_json: str | None = orjson.dumps(
+                {
+                    "items": alloc_list,
+                    "allocation_date": alloc_date,
+                    "aum_try": aum_try,
+                    "investor_count": investor_count,
+                }
+            ).decode("utf-8")
+        elif alloc_list:
+            alloc_json = orjson.dumps(alloc_list).decode("utf-8")
+        else:
+            alloc_json = None
         now = record.get("updated_at") or utc_now_iso()
         async with self.db.transaction() as conn:
             await conn.execute(
@@ -1318,6 +1352,9 @@ class FundamentalsService:
                 "return_3m_pct": detail.get("return_3m_pct"),
                 "return_1y_pct": detail.get("return_1y_pct"),
                 "allocation": detail.get("allocation") or [],
+                "allocation_date": detail.get("allocation_date"),
+                "aum_try": detail.get("aum_try"),
+                "investor_count": detail.get("investor_count"),
                 "source": detail.get("source") or "TEFAS",
                 "updated_at": utc_now_iso(),
                 "is_stale": False,

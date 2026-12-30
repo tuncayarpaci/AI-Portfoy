@@ -3,6 +3,7 @@ import { apiClient, ApiError } from './api/client';
 import { AdminUsersDrawer } from './components/AdminUsersDrawer';
 import { AlertsDrawer } from './components/AlertsDrawer';
 import { AllocationBar } from './components/AllocationBar';
+import { AssetDetailDrawer, type AssetDetailContext } from './components/AssetDetailDrawer';
 import { AuthGateScreen } from './components/AuthGateScreen';
 import { BacktestTab } from './components/BacktestTab';
 import { BottomDock } from './components/BottomDock';
@@ -19,7 +20,7 @@ import { Toast, type ToastMessage } from './components/Toast';
 import { TopBar } from './components/TopBar';
 import { useMarketStream } from './hooks/useMarketStream';
 import { usePortfolio } from './hooks/usePortfolio';
-import type { AuthMeResponse, TabId } from './types/api';
+import type { AuthMeResponse, PositionItem, TabId } from './types/api';
 
 export const App: React.FC = () => {
   const [authState, setAuthState] = useState<AuthMeResponse | null>(null);
@@ -30,8 +31,10 @@ export const App: React.FC = () => {
   const [adminUsersOpen, setAdminUsersOpen] = useState(false);
 
   const [activeTab, setActiveTab] = useState<TabId>('portfolio');
+  const [portfolioDetailAsset, setPortfolioDetailAsset] = useState<AssetDetailContext | null>(null);
   useEffect(() => {
     document.documentElement.scrollTop = 0;
+    setPortfolioDetailAsset(null);
   }, [activeTab]);
 
   const [quickTradeOpen, setQuickTradeOpen] = useState(false);
@@ -195,6 +198,48 @@ export const App: React.FC = () => {
     [],
   );
 
+  const handleInspectPosition = useCallback(
+    (pos: PositionItem) => {
+      const priceLocal =
+        typeof pos.mark_price === 'number' && Number.isFinite(pos.mark_price) && pos.mark_price > 0
+          ? pos.mark_price
+          : pos.entry_price;
+      const fx =
+        typeof usdTryRate === 'number' && Number.isFinite(usdTryRate) && usdTryRate > 0
+          ? usdTryRate
+          : null;
+      const priceUsd =
+        pos.currency === 'USD'
+          ? priceLocal
+          : fx && priceLocal > 0
+            ? priceLocal / fx
+            : undefined;
+
+      setPortfolioDetailAsset({
+        symbol: pos.symbol,
+        assetType: pos.asset_type,
+        currency: pos.currency,
+        priceLocal: priceLocal > 0 ? priceLocal : undefined,
+        priceUsd: priceUsd && priceUsd > 0 ? priceUsd : undefined,
+        sparkline: Array.isArray(pos.sparkline) ? pos.sparkline : undefined,
+      });
+    },
+    [usdTryRate],
+  );
+
+  const portfolioDetailHeldQty = portfolioDetailAsset
+    ? userOpenPositions
+        .filter(
+          (p) =>
+            p.status === 'OPEN' &&
+            p.quantity > 0 &&
+            p.symbol === portfolioDetailAsset.symbol &&
+            p.asset_type !== 'OPTION' &&
+            p.asset_type !== 'INTEREST',
+        )
+        .reduce((acc, p) => acc + p.quantity, 0)
+    : 0;
+
   const refreshTriggeredAlerts = useCallback(async () => {
     try {
       const res = await apiClient.getAlerts();
@@ -336,8 +381,10 @@ export const App: React.FC = () => {
             refreshKey={arenaRefreshKey}
             onRetry={refreshAll}
             positions={userOpenPositions}
+            usdTryRate={usdTryRate}
             onTrade={handleOpenQuickTrade}
             onSelectTab={setActiveTab}
+            onInspectPosition={handleInspectPosition}
           />
         )}
 
@@ -413,6 +460,7 @@ export const App: React.FC = () => {
               trades={trades}
               onActionSuccess={handleSuccess}
               onActionError={handleError}
+              onInspectPosition={handleInspectPosition}
             />
           </details>
         )}
@@ -471,6 +519,26 @@ export const App: React.FC = () => {
         onSuccess={handleAlertSuccess}
         onError={handleError}
       />
+
+      {activeTab === 'portfolio' && (
+        <AssetDetailDrawer
+          asset={portfolioDetailAsset}
+          heldQuantity={portfolioDetailHeldQty}
+          onClose={() => setPortfolioDetailAsset(null)}
+          onOpenTrade={(sym) => {
+            setPortfolioDetailAsset(null);
+            handleOpenQuickTrade(sym, { initialAction: 'BUY' });
+          }}
+          onSellAll={(sym) => {
+            setPortfolioDetailAsset(null);
+            handleOpenQuickTrade(sym, { initialAction: 'SELL', sellAll: true });
+          }}
+          onCreateAlert={(sym) => {
+            setPortfolioDetailAsset(null);
+            handleOpenAlerts(sym);
+          }}
+        />
+      )}
 
       <Toast toast={toast} />
     </div>

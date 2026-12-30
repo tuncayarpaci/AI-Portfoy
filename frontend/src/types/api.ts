@@ -608,6 +608,7 @@ export interface AssetFundamentalsResponse {
   analyst_consensus?: string | null;
   analyst_count?: number | null;
   allocation: TefasAllocationItem[];
+  allocation_date?: string | null;
   kap_disclosures: KapDisclosureItem[];
   source: string | null;
   updated_at: string | null;
