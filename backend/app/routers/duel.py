@@ -39,6 +39,13 @@ QUICK_ALLOCATE_PRESETS: dict[str, list[tuple[str, float]]] = {
 }
 
 
+PRESET_TO_AI_RISK_PROFILE: dict[str, str] = {
+    "BALANCED_TR_GLOBAL": "BALANCED",
+    "AGGRESSIVE_CRYPTO_TECH": "AGGRESSIVE",
+    "DEFENSIVE_GOLD_FAIZ": "CONSERVATIVE",
+}
+
+
 def compute_duel_leader(user_equity: float, ai_equity: float) -> str:
     diff = user_equity - ai_equity
     if diff > 0.005:
@@ -190,18 +197,8 @@ async def quick_allocate(
     spot_svc = request.app.state.spot_service
     interest_svc = request.app.state.interest_service
     summary_svc = request.app.state.summary_service
-    user_pid = resolve_portfolio_id(user.id, "USER")
-
-    user_pf = await db.get_portfolio(user_pid)
-    available_cash = float(user_pf["cash_usd"])
-    if available_cash < 10.0:
-        raise InsufficientFundsError(
-            f"Hızlı dağıtım için en az $10.00 serbest nakit gereklidir (mevcut: ${available_cash:.2f})"
-        )
-
-    budget = available_cash if body.amount_usd is None else min(available_cash, float(body.amount_usd))
-    if budget < 10.0:
-        raise AppError("Dağıtım tutarı en az $10.00 olmalıdır", status_code=400, code="INVALID_AMOUNT")
+    slot = (body.portfolio_id or "USER").upper()
+    target_pid = resolve_portfolio_id(user.id, slot)
 
     if body.allocations:
         plan: list[tuple[str, float]] = [
@@ -214,6 +211,43 @@ async def quick_allocate(
     for sym, _ in plan:
         if sym not in ("VAULT_USD", "VAULT_TRY") and not is_valid_spot_symbol(sym):
             raise AppError(f"Geçersiz sembol: {sym}", status_code=400, code="INVALID_SYMBOL")
+
+    target_pf = await db.get_portfolio(target_pid)
+    mapped_profile: str | None = None
+    if slot == "AI":
+        if body.preset and body.preset in PRESET_TO_AI_RISK_PROFILE:
+            mapped_profile = PRESET_TO_AI_RISK_PROFILE[body.preset]
+            now_iso = utc_now_iso()
+            async with db.transaction() as conn:
+                await conn.execute(
+                    "UPDATE portfolios SET ai_risk_profile = ?, updated_at = ? WHERE id = ?",
+                    (mapped_profile, now_iso, target_pid),
+                )
+        else:
+            mapped_profile = str(target_pf.get("ai_risk_profile") or "BALANCED")
+
+    available_cash = float(target_pf["cash_usd"])
+    if available_cash < 10.0:
+        if slot == "AI":
+            summary_after = await summary_svc.get_summary(portfolio_id=target_pid)
+            return {
+                "preset": body.preset,
+                "portfolio_id": "AI",
+                "risk_profile": mapped_profile,
+                "budget_usd": 0.0,
+                "executed_count": 0,
+                "executed": [],
+                "skipped": [],
+                "cash_after_usd": summary_after["cash_usd"],
+                "summary": summary_after,
+            }
+        raise InsufficientFundsError(
+            f"Hızlı dağıtım için en az $10.00 serbest nakit gereklidir (mevcut: ${available_cash:.2f})"
+        )
+
+    budget = available_cash if body.amount_usd is None else min(available_cash, float(body.amount_usd))
+    if budget < 10.0:
+        raise AppError("Dağıtım tutarı en az $10.00 olmalıdır", status_code=400, code="INVALID_AMOUNT")
 
     executed: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = []
@@ -237,11 +271,11 @@ async def quick_allocate(
 
         try:
             if sym == "VAULT_USD":
-                res = await interest_svc.deposit(currency="USD", amount_usd=target_amt, portfolio_id=user_pid)
+                res = await interest_svc.deposit(currency="USD", amount_usd=target_amt, portfolio_id=target_pid)
                 executed.append({"type": "INTEREST_DEPOSIT", "symbol": sym, "amount_usd": target_amt, **res})
                 remaining_budget = max(0.0, remaining_budget - target_amt)
             elif sym == "VAULT_TRY":
-                res = await interest_svc.deposit(currency="TRY", amount_usd=target_amt, portfolio_id=user_pid)
+                res = await interest_svc.deposit(currency="TRY", amount_usd=target_amt, portfolio_id=target_pid)
                 executed.append({"type": "INTEREST_DEPOSIT", "symbol": sym, "amount_usd": target_amt, **res})
                 remaining_budget = max(0.0, remaining_budget - target_amt)
             else:
@@ -249,17 +283,18 @@ async def quick_allocate(
                     symbol=sym,
                     action="BUY",
                     amount_usd=target_amt,
-                    portfolio_id=user_pid,
+                    portfolio_id=target_pid,
                 )
                 executed.append({"type": "SPOT_BUY", "symbol": sym, "amount_usd": target_amt, **res})
                 remaining_budget = max(0.0, remaining_budget - target_amt)
         except Exception as exc:
             skipped.append({"symbol": sym, "weight_pct": weight_pct, "reason": str(exc)})
 
-    await summary_svc.record_equity_snapshot(portfolio_id=user_pid)
-    summary_after = await summary_svc.get_summary(portfolio_id=user_pid)
-    return {
+    await summary_svc.record_equity_snapshot(portfolio_id=target_pid)
+    summary_after = await summary_svc.get_summary(portfolio_id=target_pid)
+    resp: dict[str, Any] = {
         "preset": body.preset,
+        "portfolio_id": slot,
         "budget_usd": round(budget, 2),
         "executed_count": len(executed),
         "executed": executed,
@@ -267,3 +302,6 @@ async def quick_allocate(
         "cash_after_usd": summary_after["cash_usd"],
         "summary": summary_after,
     }
+    if slot == "AI" and mapped_profile is not None:
+        resp["risk_profile"] = mapped_profile
+    return resp

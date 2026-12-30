@@ -101,6 +101,7 @@ async def build_market_tick_payload(app_state: Any, user_id: int = 1) -> dict[st
         },
         "options": options_data,
         "portfolio": portfolio_summary,
+        "ai_portfolio": ai_summary,
         "duel": duel_brief,
     }
 

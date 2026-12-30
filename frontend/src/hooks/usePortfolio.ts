@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiClient } from '../api/client';
 import type {
-  EquityPoint,
-  EquityRange,
   PortfolioId,
   PortfolioSettings,
   PortfolioSummary,
@@ -12,6 +10,7 @@ import type {
 
 export interface UsePortfolioResult {
   summary: PortfolioSummary | null;
+  aiSummary: PortfolioSummary | null;
   settings: PortfolioSettings | null;
   userOpenPositions: PositionItem[];
   dockPortfolio: PortfolioId;
@@ -19,12 +18,8 @@ export interface UsePortfolioResult {
   openPositions: PositionItem[];
   closedPositions: PositionItem[];
   trades: TradeItem[];
-  equityPoints: EquityPoint[];
-  equityRange: EquityRange;
-  setEquityRange: (range: EquityRange) => void;
   loading: boolean;
   refreshAll: () => Promise<void>;
-  refreshEquityCurve: (range?: EquityRange) => Promise<void>;
 }
 
 export interface UsePortfolioOptions {
@@ -36,29 +31,14 @@ export function usePortfolio(options?: UsePortfolioOptions): UsePortfolioResult 
   const enabled = options?.enabled ?? true;
   const isAdmin = options?.isAdmin ?? true;
   const [summary, setSummary] = useState<PortfolioSummary | null>(null);
+  const [aiSummary, setAiSummary] = useState<PortfolioSummary | null>(null);
   const [settings, setSettings] = useState<PortfolioSettings | null>(null);
   const [userOpenPositions, setUserOpenPositions] = useState<PositionItem[]>([]);
   const [dockPortfolio, setDockPortfolio] = useState<PortfolioId>('USER');
   const [openPositions, setOpenPositions] = useState<PositionItem[]>([]);
   const [closedPositions, setClosedPositions] = useState<PositionItem[]>([]);
   const [trades, setTrades] = useState<TradeItem[]>([]);
-  const [equityPoints, setEquityPoints] = useState<EquityPoint[]>([]);
-  const [equityRange, setEquityRange] = useState<EquityRange>('7d');
   const [loading, setLoading] = useState(true);
-
-  const refreshEquityCurve = useCallback(
-    async (rangeOverride?: EquityRange) => {
-      if (!enabled) return;
-      const targetRange = rangeOverride ?? equityRange;
-      try {
-        const res = await apiClient.getEquityCurve(targetRange, dockPortfolio);
-        setEquityPoints(res.points ?? []);
-      } catch {
-        // Mevcut grafiği koru
-      }
-    },
-    [enabled, equityRange, dockPortfolio],
-  );
 
   const refreshAll = useCallback(async () => {
     if (!enabled) return;
@@ -73,7 +53,7 @@ export function usePortfolio(options?: UsePortfolioOptions): UsePortfolioResult 
       apiClient.getPositions('open', 'all', dockPortfolio),
       apiClient.getPositions('closed', 'all', dockPortfolio),
       apiClient.getTrades('all', 200, 0, dockPortfolio),
-      apiClient.getEquityCurve(equityRange, dockPortfolio),
+      apiClient.getPortfolioSummary('AI'),
     ]);
 
     if (results[0].status === 'fulfilled') setSummary(results[0].value);
@@ -82,10 +62,10 @@ export function usePortfolio(options?: UsePortfolioOptions): UsePortfolioResult 
     if (results[3].status === 'fulfilled') setOpenPositions(results[3].value);
     if (results[4].status === 'fulfilled') setClosedPositions(results[4].value);
     if (results[5].status === 'fulfilled') setTrades(results[5].value);
-    if (results[6].status === 'fulfilled') setEquityPoints(results[6].value.points ?? []);
+    if (results[6].status === 'fulfilled') setAiSummary(results[6].value);
 
     setLoading(false);
-  }, [enabled, isAdmin, equityRange, dockPortfolio]);
+  }, [enabled, isAdmin, dockPortfolio]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -98,6 +78,7 @@ export function usePortfolio(options?: UsePortfolioOptions): UsePortfolioResult 
 
   return {
     summary,
+    aiSummary,
     settings,
     userOpenPositions,
     dockPortfolio,
@@ -105,11 +86,7 @@ export function usePortfolio(options?: UsePortfolioOptions): UsePortfolioResult 
     openPositions,
     closedPositions,
     trades,
-    equityPoints,
-    equityRange,
-    setEquityRange,
     loading,
     refreshAll,
-    refreshEquityCurve,
   };
 }

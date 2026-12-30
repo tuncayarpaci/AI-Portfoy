@@ -309,7 +309,12 @@ export const apiClient = {
       method: 'POST',
     }),
 
-  getPortfolioSummary: () => request<PortfolioSummary>('/api/portfolio/summary'),
+  getPortfolioSummary: (portfolioId: PortfolioId = 'USER') =>
+    request<PortfolioSummary>(
+      portfolioId === 'USER'
+        ? '/api/portfolio/summary'
+        : `/api/portfolio/summary?portfolio_id=${encodeURIComponent(portfolioId)}`,
+    ),
 
   getPortfolioSettings: () => request<PortfolioSettings>('/api/portfolio/settings'),
 
@@ -514,6 +519,15 @@ export const apiClient = {
       method: 'POST',
       body: JSON.stringify({ preset }),
     }),
+
+  quickAllocateAi: (preset: QuickAllocateTemplate) =>
+    request<QuickAllocateResponse & { portfolio_id?: PortfolioId; risk_profile?: string }>(
+      '/api/duel/quick-allocate',
+      {
+        method: 'POST',
+        body: JSON.stringify({ preset, portfolio_id: 'AI' }),
+      },
+    ),
 
   topUpBothPortfolios: (amountUsd: number) =>
     request<DuelTopUpResponse>('/api/duel/top-up', {

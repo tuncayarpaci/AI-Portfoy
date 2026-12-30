@@ -3,7 +3,6 @@ import { apiClient, ApiError } from '../api/client';
 import type {
   AIConfig,
   AIDecisionLog,
-  AIRiskProfile,
   AllocationItem,
   BenchmarkId,
   DuelEquityCurveResponse,
@@ -23,9 +22,7 @@ import { SvgSparkline } from './SvgSparkline';
 
 interface DuelArenaTabProps {
   refreshKey?: number;
-  aiRunBusy?: boolean;
   isAdmin?: boolean;
-  onRunAiTurnExternal?: () => Promise<void>;
   onJumpMarkets: () => void;
   onOpenQuickTrade?: (
     symbol: string,
@@ -49,19 +46,6 @@ const BENCHMARKS: Array<{ key: BenchmarkId; label: string }> = [
   { key: 'GOLD', label: 'Altın' },
   { key: 'BIST100', label: 'BIST 100' },
   { key: 'SP500', label: 'S&P 500' },
-];
-
-const RISK_PROFILES: Array<{ value: AIRiskProfile; label: string }> = [
-  { value: 'CONSERVATIVE', label: 'Defansif' },
-  { value: 'BALANCED', label: 'Dengeli' },
-  { value: 'AGGRESSIVE', label: 'Agresif' },
-];
-
-const INTERVAL_OPTIONS: Array<{ value: number; label: string }> = [
-  { value: 0, label: 'Kapalı' },
-  { value: 15, label: '15dk' },
-  { value: 60, label: '60dk' },
-  { value: 1440, label: 'Günlük' },
 ];
 
 const TOP_UP_PRESETS: Array<{ amount: number; label: string }> = [
@@ -240,14 +224,6 @@ function buildHoldingRows(
   return rows;
 }
 
-const ACTION_LABELS: Record<string, { label: string; pill: string }> = {
-  SPOT_BUY: { label: 'ALIM', pill: 'pill-live' },
-  SPOT_SELL: { label: 'SATIM', pill: 'pill-rose' },
-  INTEREST_DEPOSIT: { label: 'FAİZE YATIR', pill: 'pill-indigo' },
-  INTEREST_WITHDRAW: { label: 'FAİZDEN ÇEK', pill: 'pill-amber' },
-  HOLD: { label: 'BEKLE', pill: 'pill-neutral' },
-};
-
 const FRIENDLY_MODEL_NAMES: Record<string, string> = {
   'gemini-2.5-flash': 'Gemini 2.5 Flash',
   'gemini-2.5-pro': 'Gemini 2.5 Pro',
@@ -337,17 +313,6 @@ function formatRiskProfileLabel(profile?: string | null): string {
   }
 }
 
-function formatRegimePill(regime?: string | null): { label: string; cls: string } {
-  switch ((regime ?? '').toUpperCase()) {
-    case 'RISK_ON':
-      return { label: 'RISK_ON', cls: 'pill-live' };
-    case 'RISK_OFF':
-      return { label: 'RISK_OFF', cls: 'pill-rose' };
-    default:
-      return { label: 'NEUTRAL', cls: 'pill-neutral' };
-  }
-}
-
 function formatDecisionTime(iso?: string | null): string {
   if (!iso) return '—';
   return iso.replace('T', ' ').slice(0, 16);
@@ -355,9 +320,7 @@ function formatDecisionTime(iso?: string | null): string {
 
 export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
   refreshKey = 0,
-  aiRunBusy = false,
   isAdmin = true,
-  onRunAiTurnExternal,
   onJumpMarkets,
   onOpenQuickTrade,
   onOpenLlmSettings,
@@ -383,9 +346,9 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
     engine_mode: 'QUANT_AI',
   });
   const [loading, setLoading] = useState(true);
-  const [localAiBusy, setLocalAiBusy] = useState(false);
-  const [configBusy, setConfigBusy] = useState(false);
   const [quickAllocBusy, setQuickAllocBusy] = useState<QuickAllocateTemplate | null>(null);
+  const [aiQuickAllocBusy, setAiQuickAllocBusy] = useState<QuickAllocateTemplate | null>(null);
+  const [aiPickBusy, setAiPickBusy] = useState(false);
   const [topUpAmount, setTopUpAmount] = useState<string>('5000');
   const [topUpBusy, setTopUpBusy] = useState(false);
   const [detailAsset, setDetailAsset] = useState<AssetDetailContext | null>(null);
@@ -507,6 +470,39 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
     }
   };
 
+  const handleAiQuickAllocate = async (template: QuickAllocateTemplate) => {
+    setAiQuickAllocBusy(template);
+    try {
+      const res = await apiClient.quickAllocateAi(template);
+      const count = res.executed_count ?? res.executed_orders ?? 0;
+      const msg =
+        count > 0
+          ? `Yapay Zekâ portföy şablonu uygulandı (${count} emir)`
+          : 'Yapay Zekâ strateji profili güncellendi';
+      onActionSuccess(msg);
+      await loadArenaData();
+    } catch (err) {
+      onActionError(
+        err instanceof ApiError ? err.message : 'Yapay Zekâ hızlı portföy dağılımı uygulanamadı',
+      );
+    } finally {
+      setAiQuickAllocBusy(null);
+    }
+  };
+
+  const handleAiMarketPick = async () => {
+    setAiPickBusy(true);
+    try {
+      const log = await apiClient.runAiTurn();
+      onActionSuccess(`YZ karar turu tamamlandı (${log.market_regime})`);
+      await loadArenaData();
+    } catch (err) {
+      onActionError(err instanceof ApiError ? err.message : 'YZ karar turu çalıştırılamadı');
+    } finally {
+      setAiPickBusy(false);
+    }
+  };
+
   const handleTopUp = async (amountUsd: number) => {
     if (!Number.isFinite(amountUsd) || amountUsd < 10 || amountUsd > 10_000_000) {
       onActionError('Sermaye ekleme tutarı $10 ile $10,000,000 arasında olmalıdır.');
@@ -541,43 +537,6 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
     void handleTopUp(Number(topUpAmount));
   };
 
-  const handleUpdateAiConfig = async (patch: Partial<AIConfig>) => {
-    const nextConfig: AIConfig = { ...aiConfig, ...patch };
-    setConfigBusy(true);
-    try {
-      const updated = await apiClient.updateAiConfig({
-        enabled: nextConfig.enabled,
-        risk_profile: nextConfig.risk_profile,
-        interval_minutes: nextConfig.interval_minutes,
-      });
-      setAiConfig(updated);
-      onActionSuccess('Yapay Zekâ portföy ayarları güncellendi');
-    } catch (err) {
-      onActionError(err instanceof ApiError ? err.message : 'YZ ayarları güncellenemedi');
-    } finally {
-      setConfigBusy(false);
-    }
-  };
-
-  const handleRunAiTurn = async () => {
-    if (onRunAiTurnExternal) {
-      await onRunAiTurnExternal();
-      await loadArenaData();
-      return;
-    }
-    setLocalAiBusy(true);
-    try {
-      const log = await apiClient.runAiTurn();
-      onActionSuccess(`YZ karar turu tamamlandı (${formatEngineBadge(log.engine_mode, log.model_name)})`);
-      await loadArenaData();
-    } catch (err) {
-      onActionError(err instanceof ApiError ? err.message : 'YZ karar turu çalıştırılamadı');
-    } finally {
-      setLocalAiBusy(false);
-    }
-  };
-
-  const isAiRunning = aiRunBusy || localAiBusy;
   const activeUserPositions = userPositions.filter(isActivePosition);
   const activeAiPositions = aiPositions.filter(isActivePosition);
 
@@ -1043,7 +1002,7 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
             aiSnap.equity_usd,
             aiHoldingsExpanded,
             () => setAiHoldingsExpanded((prev) => !prev),
-            'Yapay Zekâ henüz yatırım açmadı — "YZ Karar Turu Çalıştır" ile başlat.',
+            'Yapay Zekâ henüz yatırım açmadı — "YZ Turu Çalıştır" ile başlat.',
           )}
 
           {decisions[0] && (
@@ -1058,6 +1017,90 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
             </div>
           )}
         </article>
+      </div>
+
+      {/* 1.2 İkili Hızlı Portföy Tanımlama (Sen + YZ) */}
+      <div className="duel-quick-grid" aria-label="Hızlı Portföy Tanımlama">
+        {/* Sol Kart: Hızlı Portföy Tanımlama (Senin Portföyün) */}
+        <div className="panel-card" style={{ marginBottom: 0 }} data-testid="quick-define-user">
+          <div className="panel-header">
+            <div>
+              <h2 className="panel-title">
+                <span className="duel-legend-dot" style={{ background: '#10b981' }} aria-hidden="true" />{' '}
+                Hızlı Portföy Tanımlama (Senin Portföyün)
+              </h2>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                Tek tıkla hazır stratejiyle başla ya da 16+ BIST hissesi ve 10+ TEFAS fonundan dilediğini tek tek al.
+              </div>
+            </div>
+            <button type="button" className="btn" onClick={onJumpMarkets}>
+              Piyasalardan Tek Tek Seç (BIST • TEFAS • Kripto) →
+            </button>
+          </div>
+
+          <div className="quick-alloc-bar">
+            {QUICK_TEMPLATES.map((tpl) => {
+              const isBusy = quickAllocBusy === tpl.id;
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  className="quick-alloc-btn"
+                  disabled={quickAllocBusy !== null}
+                  onClick={() => void handleQuickAllocate(tpl.id)}
+                >
+                  <span className="quick-alloc-title">
+                    {isBusy ? 'Uygulanıyor...' : tpl.title}
+                  </span>
+                  <span className="quick-alloc-desc">{tpl.desc}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Sağ Kart: Hızlı Portföy Tanımlama (Yapay Zekâ Portföyü) */}
+        <div className="panel-card" style={{ marginBottom: 0 }} data-testid="quick-define-ai">
+          <div className="panel-header">
+            <div>
+              <h2 className="panel-title">
+                <span className="duel-legend-dot" style={{ background: '#8b5cf6' }} aria-hidden="true" />{' '}
+                Hızlı Portföy Tanımlama (Yapay Zekâ Portföyü)
+              </h2>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                Yapay Zekâ portföyünü hazır stratejiyle başlat ya da güncel piyasayı analiz ettirip otomatik kurdur.
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-ai"
+              disabled={aiPickBusy || aiQuickAllocBusy !== null}
+              onClick={() => void handleAiMarketPick()}
+            >
+              {aiPickBusy ? 'YZ Analiz Ediyor...' : "✨ YZ'ye Piyasadan Seçtir"}
+            </button>
+          </div>
+
+          <div className="quick-alloc-bar">
+            {QUICK_TEMPLATES.map((tpl) => {
+              const isBusy = aiQuickAllocBusy === tpl.id;
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  className="quick-alloc-btn"
+                  disabled={aiQuickAllocBusy !== null || aiPickBusy}
+                  onClick={() => void handleAiQuickAllocate(tpl.id)}
+                >
+                  <span className="quick-alloc-title">
+                    {isBusy ? 'Uygulanıyor...' : tpl.title}
+                  </span>
+                  <span className="quick-alloc-desc">{tpl.desc}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {/* 1.5 Eşit Sermaye Ekle (Sen + YZ) */}
@@ -1108,258 +1151,70 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
         </p>
       </div>
 
-      {/* 2. Çift Çizgili Karşılaştırmalı Equity Curve + YZ Kontrol & Karar Günlüğü */}
+      {/* 2. Çift Çizgili Karşılaştırmalı Equity Curve */}
       <div className="duel-main-grid">
-        {/* Sol Kolon: Karşılaştırmalı Grafik + Hızlı Portföy Tanımlama */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div className="panel-card" style={{ marginBottom: 0 }}>
-            <div className="panel-header">
-              <div>
-                <h2 className="panel-title">Karşılaştırmalı Portföy Eğrisi</h2>
-                <div className="duel-chart-legend" style={{ marginTop: 4 }}>
-                  <span className="duel-legend-item">
-                    <span className="duel-legend-dot" style={{ background: '#10b981' }} />
-                    Sen (<strong className="mono">{formatUsd(userSnap.equity_usd)}</strong>)
-                  </span>
-                  <span className="duel-legend-item">
-                    <span className="duel-legend-dot" style={{ background: '#8b5cf6' }} />
-                    Yapay Zekâ (<strong className="mono">{formatUsd(aiSnap.equity_usd)}</strong>)
-                  </span>
-                  {benchmark !== 'NONE' && (
-                    <span className="duel-legend-item" data-testid="duel-benchmark-legend">
-                      <span className="duel-legend-dash" aria-hidden="true" />
-                      {curve.benchmark_label ||
-                        BENCHMARKS.find((b) => b.key === benchmark)?.label ||
-                        benchmark}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="duel-chart-controls">
-                <div className="filter-chips" role="group" aria-label="Karşılaştırma zaman aralığı">
-                  {RANGES.map((r) => (
-                    <button
-                      key={r.key}
-                      type="button"
-                      className={`chip mono ${curveRange === r.key ? 'active' : ''}`}
-                      aria-pressed={curveRange === r.key}
-                      onClick={() => handleRangeChange(r.key)}
-                    >
-                      {r.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="benchmark-chips" role="group" aria-label="Benchmark kıyaslama">
-                  <span className="benchmark-label">Kıyasla:</span>
-                  {BENCHMARKS.map((bm) => (
-                    <button
-                      key={bm.key}
-                      type="button"
-                      className={`chip ${benchmark === bm.key ? 'active is-benchmark' : ''}`}
-                      aria-pressed={benchmark === bm.key}
-                      onClick={() => handleBenchmarkChange(bm.key)}
-                    >
-                      {bm.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <DuelEquityChart
-              userPoints={curve.user ?? []}
-              aiPoints={curve.ai ?? []}
-              benchmarkPoints={benchmark !== 'NONE' ? (curve.benchmark_series ?? []) : []}
-              benchmarkLabel={benchmark !== 'NONE' ? (curve.benchmark_label ?? undefined) : undefined}
-              height={260}
-              ariaLabel={`Sen (${formatUsd(userSnap.equity_usd)}) ve Yapay Zekâ (${formatUsd(aiSnap.equity_usd)}) karşılaştırmalı portföy eğrisi`}
-            />
-          </div>
-
-          {/* Hızlı Portföy Tanımlama (Senin Portföyün) */}
-          <div className="panel-card" style={{ marginBottom: 0 }}>
-            <div className="panel-header">
-              <div>
-                <h2 className="panel-title">Hızlı Portföy Tanımlama (Senin Portföyün)</h2>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-                  Tek tıkla hazır stratejiyle başla ya da 16+ BIST hissesi ve 10+ TEFAS fonundan dilediğini tek tek al.
-                </div>
-              </div>
-              <button type="button" className="btn" onClick={onJumpMarkets}>
-                Piyasalardan Tek Tek Seç (BIST • TEFAS • Kripto) →
-              </button>
-            </div>
-
-            <div className="quick-alloc-bar">
-              {QUICK_TEMPLATES.map((tpl) => {
-                const isBusy = quickAllocBusy === tpl.id;
-                return (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    className="quick-alloc-btn"
-                    disabled={quickAllocBusy !== null}
-                    onClick={() => void handleQuickAllocate(tpl.id)}
-                  >
-                    <span className="quick-alloc-title">
-                      {isBusy ? 'Uygulanıyor...' : tpl.title}
-                    </span>
-                    <span className="quick-alloc-desc">{tpl.desc}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* Sağ Kolon: Yapay Zekâ Kontrol Paneli & Karar Günlüğü */}
         <div className="panel-card" style={{ marginBottom: 0 }}>
           <div className="panel-header">
-            <h2 className="panel-title">Yapay Zekâ Kontrol Paneli</h2>
-            <span className="pill pill-ai">{latestEngineLabel}</span>
-          </div>
-
-          <div className="ai-controls-grid" style={{ marginBottom: 14 }}>
-            {isAdmin && (
-              <>
-                <div className="ai-control-row">
-                  <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600 }}>
-                    Risk Profili
+            <div>
+              <h2 className="panel-title">Karşılaştırmalı Portföy Eğrisi</h2>
+              <div className="duel-chart-legend" style={{ marginTop: 4 }}>
+                <span className="duel-legend-item">
+                  <span className="duel-legend-dot" style={{ background: '#10b981' }} />
+                  Sen (<strong className="mono">{formatUsd(userSnap.equity_usd)}</strong>)
+                </span>
+                <span className="duel-legend-item">
+                  <span className="duel-legend-dot" style={{ background: '#8b5cf6' }} />
+                  Yapay Zekâ (<strong className="mono">{formatUsd(aiSnap.equity_usd)}</strong>)
+                </span>
+                {benchmark !== 'NONE' && (
+                  <span className="duel-legend-item" data-testid="duel-benchmark-legend">
+                    <span className="duel-legend-dash" aria-hidden="true" />
+                    {curve.benchmark_label ||
+                      BENCHMARKS.find((b) => b.key === benchmark)?.label ||
+                      benchmark}
                   </span>
-                  <div className="filter-chips" role="group" aria-label="YZ Risk Profili">
-                    {RISK_PROFILES.map((rp) => (
-                      <button
-                        key={rp.value}
-                        type="button"
-                        className={`chip ${aiConfig.risk_profile === rp.value ? 'active' : ''}`}
-                        aria-pressed={aiConfig.risk_profile === rp.value}
-                        disabled={configBusy}
-                        onClick={() => void handleUpdateAiConfig({ risk_profile: rp.value })}
-                      >
-                        {rp.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="ai-control-row">
-                  <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600 }}>
-                    Otomatik Tur Periyodu
-                  </span>
-                  <div className="filter-chips" role="group" aria-label="YZ Otomatik Tur Periyodu">
-                    {INTERVAL_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        className={`chip mono ${aiConfig.interval_minutes === opt.value ? 'active' : ''}`}
-                        aria-pressed={aiConfig.interval_minutes === opt.value}
-                        disabled={configBusy}
-                        onClick={() =>
-                          void handleUpdateAiConfig({
-                            interval_minutes: opt.value,
-                            enabled: opt.value > 0 ? true : aiConfig.enabled,
-                          })
-                        }
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
-
-            <div className="ai-control-row">
-              {isAdmin && (
-                <button
-                  type="button"
-                  className={`btn ${aiConfig.enabled ? 'btn-ai' : ''}`}
-                  aria-pressed={aiConfig.enabled}
-                  disabled={configBusy}
-                  onClick={() => void handleUpdateAiConfig({ enabled: !aiConfig.enabled })}
-                >
-                  {aiConfig.enabled ? 'Otomatik YZ: AÇIK' : 'Otomatik YZ: KAPALI'}
-                </button>
-              )}
-
-              <button
-                type="button"
-                className="btn btn-ai"
-                disabled={isAiRunning}
-                onClick={() => void handleRunAiTurn()}
-                style={{ fontWeight: 700 }}
-              >
-                {isAiRunning ? 'YZ Analiz Ediyor...' : 'YZ Karar Turu Çalıştır'}
-              </button>
+                )}
+              </div>
+            </div>
+            <div className="duel-chart-controls">
+              <div className="filter-chips" role="group" aria-label="Karşılaştırma zaman aralığı">
+                {RANGES.map((r) => (
+                  <button
+                    key={r.key}
+                    type="button"
+                    className={`chip mono ${curveRange === r.key ? 'active' : ''}`}
+                    aria-pressed={curveRange === r.key}
+                    onClick={() => handleRangeChange(r.key)}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+              <div className="benchmark-chips" role="group" aria-label="Benchmark kıyaslama">
+                <span className="benchmark-label">Kıyasla:</span>
+                {BENCHMARKS.map((bm) => (
+                  <button
+                    key={bm.key}
+                    type="button"
+                    className={`chip ${benchmark === bm.key ? 'active is-benchmark' : ''}`}
+                    aria-pressed={benchmark === bm.key}
+                    onClick={() => handleBenchmarkChange(bm.key)}
+                  >
+                    {bm.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
-          <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 12 }}>
-            <div className="panel-header" style={{ marginBottom: 10 }}>
-              <h3 className="panel-title" style={{ fontSize: 14 }}>
-                YZ Karar Günlüğü
-              </h3>
-              <span className="pill pill-neutral mono">{decisions.length} Kayıt</span>
-            </div>
-
-            <div className="ai-decision-list" aria-label="Yapay Zekâ Karar Günlüğü">
-              {decisions.length === 0 ? (
-                <div style={{ color: 'var(--text-secondary)', fontSize: 13, padding: '12px 4px' }}>
-                  Henüz YZ karar turu kaydı yok. İlk turu başlatmak için yukarıdaki &ldquo;YZ Karar Turu Çalıştır&rdquo; düğmesine tıklayın.
-                </div>
-              ) : (
-                decisions.map((dec) => {
-                  const regimePill = formatRegimePill(dec.market_regime);
-                  const engineLabel = formatEngineBadge(dec.engine_mode, dec.model_name);
-                  return (
-                    <article key={dec.id} className="ai-decision-item">
-                      <div className="ai-decision-meta">
-                        <span className="mono">{formatDecisionTime(dec.created_at)}</span>
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          <span className="pill pill-ai">{engineLabel}</span>
-                          <span className={`pill ${regimePill.cls} mono`}>{regimePill.label}</span>
-                        </div>
-                      </div>
-
-                      <p className="ai-decision-summary">{dec.summary_tr}</p>
-
-                      {Array.isArray(dec.actions) && dec.actions.length > 0 && (
-                        <ul className="ai-action-list">
-                          {dec.actions.map((act, idx) => {
-                            const actMeta = ACTION_LABELS[act.action_type] ?? {
-                              label: act.action_type,
-                              pill: 'pill-neutral',
-                            };
-                            return (
-                              <li key={`${dec.id}-${act.symbol}-${idx}`} className="ai-action-row">
-                                <div className="ai-action-head">
-                                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                                    <span className={`pill ${actMeta.pill}`}>{actMeta.label}</span>
-                                    <AssetTooltip
-                                      symbol={act.symbol}
-                                      assetType={
-                                        act.action_type.startsWith('INTEREST') ? 'INTEREST' : undefined
-                                      }
-                                    >
-                                      <strong className="mono">{act.symbol}</strong>
-                                    </AssetTooltip>
-                                  </div>
-                                  {act.action_type !== 'HOLD' && (
-                                    <span className="mono">{formatUsd(act.amount_usd)}</span>
-                                  )}
-                                </div>
-                                <span className="ai-action-reason">{act.reason_tr}</span>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      )}
-                    </article>
-                  );
-                })
-              )}
-            </div>
-          </div>
+          <DuelEquityChart
+            userPoints={curve.user ?? []}
+            aiPoints={curve.ai ?? []}
+            benchmarkPoints={benchmark !== 'NONE' ? (curve.benchmark_series ?? []) : []}
+            benchmarkLabel={benchmark !== 'NONE' ? (curve.benchmark_label ?? undefined) : undefined}
+            height={320}
+            ariaLabel={`Sen (${formatUsd(userSnap.equity_usd)}) ve Yapay Zekâ (${formatUsd(aiSnap.equity_usd)}) karşılaştırmalı portföy eğrisi`}
+          />
         </div>
       </div>
 
@@ -1375,7 +1230,7 @@ export const DuelArenaTab: React.FC<DuelArenaTabProps> = ({
           'Yapay Zekâ Pozisyonları',
           activeAiPositions,
           'pill-ai',
-          'Yapay Zekâ henüz pozisyon açmadı. "YZ Karar Turu Çalıştır" ile ilk hamleyi başlat.',
+          'Yapay Zekâ henüz pozisyon açmadı. "YZ Turu Çalıştır" ile ilk hamleyi başlat.',
         )}
       </div>
 

@@ -403,10 +403,14 @@ async def test_duel_overview_equity_curve_quick_allocate_and_ws_brief(app_client
     assert len(curve["ai"]) >= 1
     assert "ts_ms" in curve["user"][0] and "equity_usd" in curve["user"][0]
 
-    # Market snapshot includes lightweight duel brief
+    # Market snapshot includes lightweight duel brief and AI portfolio allocation
     snap = (await client.get("/api/market/snapshot")).json()
     assert "duel" in snap
     assert {"user_equity_usd", "ai_equity_usd", "leader", "spread_pct"}.issubset(snap["duel"].keys())
+    assert "ai_portfolio" in snap
+    assert snap["ai_portfolio"]["portfolio_id"].endswith("AI")
+    assert isinstance(snap["ai_portfolio"].get("allocation"), list)
+    assert len(snap["ai_portfolio"]["allocation"]) >= 1
 
 
 @pytest.mark.asyncio
@@ -437,3 +441,62 @@ async def test_duel_top_up_equal_for_both(app_client) -> None:
     settings_row = await app.state.db.get_settings()
     assert float(settings_row["cash_usd"]) == 6000.0
     assert float(settings_row["initial_balance_usd"]) == 6000.0
+
+
+@pytest.mark.asyncio
+async def test_quick_allocate_ai_portfolio_and_risk_profile_update(app_client) -> None:
+    client, app = app_client
+    app.state.yahoo_feed.set_quote(
+        StockQuote(
+            symbol="NVDA",
+            asset_type="US_STOCK",
+            display_name="NVIDIA Corp.",
+            currency="USD",
+            price_local=140.0,
+            prev_close=135.0,
+            change_pct=3.7,
+            sparkline=[135.0, 138.0, 140.0],
+            market_closed=False,
+            is_stale=False,
+            fetched_at_mono=time.monotonic(),
+        )
+    )
+
+    # Allocate all AI cash ($1,000) with AGGRESSIVE_CRYPTO_TECH preset
+    resp = await client.post(
+        "/api/duel/quick-allocate",
+        json={"portfolio_id": "AI", "preset": "AGGRESSIVE_CRYPTO_TECH"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["portfolio_id"] == "AI"
+    assert data["risk_profile"] == "AGGRESSIVE"
+    assert data["executed_count"] == 5
+    assert data["cash_after_usd"] < 10.0
+
+    # USER portfolio remains untouched ($1,000 cash, 0 positions)
+    ov = (await client.get("/api/duel/overview")).json()
+    assert ov["user"]["cash_usd"] == 1000.0
+    assert ov["ai"]["cash_usd"] < 10.0
+    assert ov["ai_config"]["ai_risk_profile"] == "AGGRESSIVE"
+
+    # When AI cash < $10, quick-allocate on AI updates ai_risk_profile without raising InsufficientFundsError
+    resp_low = await client.post(
+        "/api/duel/quick-allocate",
+        json={"portfolio_id": "AI", "preset": "DEFENSIVE_GOLD_FAIZ"},
+    )
+    assert resp_low.status_code == 200
+    low_data = resp_low.json()
+    assert low_data["portfolio_id"] == "AI"
+    assert low_data["risk_profile"] == "CONSERVATIVE"
+    assert low_data["executed_count"] == 0
+    assert low_data["budget_usd"] == 0.0
+
+    ov2 = (await client.get("/api/duel/overview")).json()
+    assert ov2["ai_config"]["ai_risk_profile"] == "CONSERVATIVE"
+
+    # USER portfolio still raises InsufficientFundsError when cash < $10
+    await client.post("/api/duel/quick-allocate", json={"preset": "DEFENSIVE_GOLD_FAIZ"})
+    user_low = await client.post("/api/duel/quick-allocate", json={"preset": "DEFENSIVE_GOLD_FAIZ"})
+    assert user_low.status_code == 400
+    assert user_low.json()["code"] == "INSUFFICIENT_FUNDS"

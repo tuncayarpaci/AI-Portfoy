@@ -147,6 +147,7 @@ class QuickAllocationItem(BaseModel):
 
 
 class QuickAllocateRequest(BaseModel):
+    portfolio_id: Literal["USER", "AI"] = "USER"
     preset: Literal["BALANCED_TR_GLOBAL", "AGGRESSIVE_CRYPTO_TECH", "DEFENSIVE_GOLD_FAIZ"] | None = None
     allocations: list[QuickAllocationItem] | None = None
     amount_usd: float | None = Field(default=None, gt=0.0, le=10_000_000.0)

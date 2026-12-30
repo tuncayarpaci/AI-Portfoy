@@ -198,6 +198,7 @@ export interface MarketTick {
   };
   options: Record<string, OptionCoinSnapshot>;
   portfolio?: PortfolioSummary;
+  ai_portfolio?: PortfolioSummary;
 }
 
 export interface OptionOrderRequest {

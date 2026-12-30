@@ -317,19 +317,22 @@ describe('AuthGateScreen, RBAC ve Yönetici Onay Paneli', () => {
     // /api/portfolio/settings çağrılmamalı
     expect(apiClient.getPortfolioSettings).not.toHaveBeenCalled();
 
-    // DuelArenaTab içinde yöneticiye özel YZ ayarları ve API/Model butonu YOK
+    // DuelArenaTab içinde yöneticiye özel API/Model butonu ve kaldırılan sağ kolon YOK
     expect(screen.queryByRole('button', { name: /API ve Model Ayarları/i })).not.toBeInTheDocument();
+    expect(screen.queryByText('Yapay Zekâ Kontrol Paneli')).not.toBeInTheDocument();
+    expect(screen.queryByText('YZ Karar Günlüğü')).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'YZ Risk Profili' })).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'YZ Otomatik Tur Periyodu' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Otomatik YZ:/i)).not.toBeInTheDocument();
 
-    // Üst 3'lü özet KPI şeridi (KpiStrip) kaldırılmış olmalı
+    // Üst 3'lü özet KPI şeridi (KpiStrip) ve alttaki mükerrer Canlı Portföy Eğrisi kaldırılmış olmalı
     expect(screen.queryByText(/Toplam Portföy \(Equity\)/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Net Realize Kâr \/ Zarar/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Kazanma Oranı \(Win Rate\)/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Canlı Portföy Eğrisi/i)).not.toBeInTheDocument();
 
-    // Normal kullanıcı kendi YZ turunu çalıştırabilir
-    expect(screen.getByRole('button', { name: 'YZ Karar Turu Çalıştır' })).toBeInTheDocument();
+    // Normal kullanıcı üst bardaki kendi YZ turunu çalıştırabilir
+    expect(screen.getByRole('button', { name: 'YZ Turu Çalıştır' })).toBeInTheDocument();
   });
 
   it('SpotMarketTab isAdmin=false iken izleme listesinden sembol silme (✕) butonunu gizler', async () => {
