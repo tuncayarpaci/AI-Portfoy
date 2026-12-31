@@ -661,7 +661,7 @@ export const TefasScreenerView: React.FC<TefasScreenerViewProps> = ({
                       3A {renderSortIndicator('return_3m')}
                     </th>
                     <th
-                      className={`num tefas-sortable ${sortBy === 'return_6m' ? 'sorted' : ''}`}
+                      className={`num tefas-sortable tefas-col-6m ${sortBy === 'return_6m' ? 'sorted' : ''}`}
                       aria-sort={getAriaSort('return_6m')}
                       onClick={() => handleSort('return_6m')}
                     >
@@ -682,14 +682,14 @@ export const TefasScreenerView: React.FC<TefasScreenerViewProps> = ({
                       1Y {renderSortIndicator('return_1y')}
                     </th>
                     <th
-                      className={`num tefas-sortable ${sortBy === 'return_3y' ? 'sorted' : ''}`}
+                      className={`num tefas-sortable tefas-col-3y ${sortBy === 'return_3y' ? 'sorted' : ''}`}
                       aria-sort={getAriaSort('return_3y')}
                       onClick={() => handleSort('return_3y')}
                     >
                       3Y {renderSortIndicator('return_3y')}
                     </th>
                     <th
-                      className={`num tefas-sortable ${sortBy === 'return_5y' ? 'sorted' : ''}`}
+                      className={`num tefas-sortable tefas-col-5y ${sortBy === 'return_5y' ? 'sorted' : ''}`}
                       aria-sort={getAriaSort('return_5y')}
                       onClick={() => handleSort('return_5y')}
                     >
@@ -778,11 +778,11 @@ export const TefasScreenerView: React.FC<TefasScreenerViewProps> = ({
                         <td className={`num mono ${daily.cls}`}>{daily.text}</td>
                         <td className={`num mono ${r1m.cls}`}>{r1m.text}</td>
                         <td className={`num mono ${r3m.cls}`}>{r3m.text}</td>
-                        <td className={`num mono ${r6m.cls}`}>{r6m.text}</td>
+                        <td className={`num mono tefas-col-6m ${r6m.cls}`}>{r6m.text}</td>
                         <td className={`num mono ${rytd.cls}`}>{rytd.text}</td>
                         <td className={`num mono tefas-col-1y ${r1y.cls}`}>{r1y.text}</td>
-                        <td className={`num mono ${r3y.cls}`}>{r3y.text}</td>
-                        <td className={`num mono ${r5y.cls}`}>{r5y.text}</td>
+                        <td className={`num mono tefas-col-3y ${r3y.cls}`}>{r3y.text}</td>
+                        <td className={`num mono tefas-col-5y ${r5y.cls}`}>{r5y.text}</td>
                         <td>
                           <RiskMeter level={item.risk_level} />
                         </td>

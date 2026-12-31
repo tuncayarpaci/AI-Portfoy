@@ -87,7 +87,7 @@ body {
 }
 
 .terminal-container {
-  max-width: 1320px;
+  max-width: 1400px;
   margin: 0 auto;
   padding: 0 24px 36px;
 }
@@ -6256,11 +6256,16 @@ th.num, td.num {
   padding: 0 10px;
 }
 
+.panel-card.tefas-screener-panel {
+  padding: 14px;
+}
+
 /* Masaüstü Akıllı Tablo + Sticky İlk Sütun */
 .tefas-desktop-table-wrap {
   position: relative;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
 }
@@ -6269,8 +6274,8 @@ table.tefas-smart-table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 12.5px;
-  min-width: 1160px;
+  font-size: 12px;
+  min-width: 0;
 }
 
 .tefas-smart-table th {
@@ -6279,11 +6284,11 @@ table.tefas-smart-table {
   z-index: 2;
   background: var(--bg-surface-2);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 10px 9px;
+  letter-spacing: 0.02em;
+  padding: 9px 5px;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
   text-align: left;
@@ -6310,8 +6315,8 @@ table.tefas-smart-table {
 }
 
 .tefas-sort-ind {
-  margin-left: 3px;
-  font-size: 10px;
+  margin-left: 2px;
+  font-size: 9.5px;
 }
 
 .tefas-smart-table th.tefas-col-sticky,
@@ -6322,8 +6327,9 @@ table.tefas-smart-table {
   background: var(--bg-surface);
   border-right: 1px solid var(--border);
   box-shadow: 6px 0 12px rgba(0, 0, 0, 0.35);
-  min-width: 245px;
-  max-width: 275px;
+  min-width: 185px;
+  max-width: 215px;
+  width: 205px;
 }
 
 .tefas-smart-table th.tefas-col-sticky {
@@ -6332,10 +6338,21 @@ table.tefas-smart-table {
 }
 
 .tefas-smart-table td {
-  padding: 9px 9px;
+  padding: 8px 5px;
   border-bottom: 1px solid var(--border-subtle);
   vertical-align: middle;
   white-space: nowrap;
+  font-size: 11.5px;
+}
+
+.tefas-smart-table th:first-child,
+.tefas-smart-table td:first-child {
+  padding-left: 10px;
+}
+
+.tefas-smart-table th:last-child,
+.tefas-smart-table td:last-child {
+  padding-right: 10px;
 }
 
 .tefas-smart-table tbody tr:last-child td {
@@ -6364,8 +6381,14 @@ table.tefas-smart-table {
 .tefas-fund-head {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex-wrap: wrap;
+}
+
+.tefas-fund-head .pill {
+  padding: 1px 6px;
+  font-size: 10px;
+  line-height: 1.35;
 }
 
 .tefas-fund-code-btn {
@@ -6375,7 +6398,7 @@ table.tefas-smart-table {
   margin: 0;
   color: var(--text-primary);
   font-weight: 700;
-  font-size: 13px;
+  font-size: 12.5px;
   cursor: pointer;
   text-align: left;
 }
@@ -6386,39 +6409,39 @@ table.tefas-smart-table {
 }
 
 .tefas-fund-name {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 245px;
+  max-width: 195px;
 }
 
 .tefas-fund-cat {
-  font-size: 10.5px;
+  font-size: 10px;
   color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 245px;
+  max-width: 195px;
 }
 
 /* Risk Metre (1-7) */
 .tefas-risk-meter {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
+  gap: 4px;
+  font-size: 11px;
 }
 
 .tefas-risk-bars {
   display: inline-flex;
-  gap: 2px;
+  gap: 1.5px;
 }
 
 .tefas-risk-bars span {
-  width: 3px;
-  height: 11px;
+  width: 2.5px;
+  height: 10px;
   border-radius: 1px;
   background: var(--bg-elevated);
 }
@@ -6440,11 +6463,11 @@ table.tefas-smart-table {
   flex-direction: column;
   align-items: flex-end;
   gap: 1px;
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .tefas-inv-sub {
-  font-size: 10.5px;
+  font-size: 10px;
   color: var(--text-muted);
 }
 
@@ -6452,7 +6475,29 @@ table.tefas-smart-table {
 .tefas-act-row {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  justify-content: flex-end;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+
+#panel-spot .tefas-smart-table .tefas-act-row .mini-btn,
+.tefas-smart-table .tefas-act-row .mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 0 7px;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+#panel-spot .tefas-smart-table .tefas-act-row .mini-btn-detail,
+.tefas-smart-table .tefas-act-row .mini-btn-detail {
+  min-width: 26px;
+  width: 26px;
+  padding: 0;
+  font-size: 12px;
 }
 
 .tefas-btn-watch {
@@ -6478,8 +6523,73 @@ table.tefas-smart-table {
   color: var(--text-muted);
   border: 1px dashed var(--border);
   cursor: not-allowed;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
+}
+
+#panel-spot .tefas-smart-table .tefas-act-row .tefas-btn-readonly,
+.tefas-smart-table .tefas-act-row .tefas-btn-readonly {
+  font-size: 10.5px;
+  padding: 0 6px;
+}
+
+@media (min-width: 1400px) {
+  .tefas-smart-table th,
+  .tefas-smart-table td {
+    padding-inline: 7px;
+  }
+
+  .tefas-smart-table th.tefas-col-sticky,
+  .tefas-smart-table td.tefas-col-sticky {
+    min-width: 215px;
+    max-width: 250px;
+    width: 235px;
+  }
+
+  .tefas-fund-name,
+  .tefas-fund-cat {
+    max-width: 225px;
+  }
+}
+
+@media (max-width: 1180px) and (min-width: 769px) {
+  .tefas-smart-table .tefas-col-3y,
+  .tefas-smart-table .tefas-col-5y {
+    display: none;
+  }
+}
+
+@media (max-width: 1080px) and (min-width: 769px) {
+  .tefas-smart-table .tefas-col-6m {
+    display: none;
+  }
+
+  .tefas-smart-table th,
+  .tefas-smart-table td {
+    padding-inline: 4px;
+  }
+
+  .tefas-smart-table th:first-child,
+  .tefas-smart-table td:first-child {
+    padding-left: 8px;
+  }
+
+  .tefas-smart-table th:last-child,
+  .tefas-smart-table td:last-child {
+    padding-right: 8px;
+  }
+
+  .tefas-smart-table th.tefas-col-sticky,
+  .tefas-smart-table td.tefas-col-sticky {
+    min-width: 160px;
+    max-width: 175px;
+    width: 165px;
+  }
+
+  .tefas-fund-name,
+  .tefas-fund-cat {
+    max-width: 155px;
+  }
 }
 
 /* Mobil 2 Sütunlu Kompakt Fon Kartları (Seçenek B) */
