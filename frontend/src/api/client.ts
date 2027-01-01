@@ -433,12 +433,18 @@ export const apiClient = {
       body: JSON.stringify({ currency, amount_usd: amountUsd }),
     }),
 
-  withdrawInterest: (currency: 'USD' | 'TRY', amountLocal: number, withdrawAll = false) =>
+  withdrawInterest: (
+    currency: 'USD' | 'TRY',
+    amountLocal: number | null,
+    withdrawAll = false,
+    amountUsd: number | null = null,
+  ) =>
     request<{ status?: string; cash_after_usd?: number }>('/api/interest/withdraw', {
       method: 'POST',
       body: JSON.stringify({
         currency,
         amount_local: withdrawAll ? null : amountLocal,
+        amount_usd: withdrawAll ? null : amountUsd,
         withdraw_all: withdrawAll,
       }),
     }),
